@@ -1,0 +1,628 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Punch-Card Box</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  /* Layout: title and controls on the left, punch strip / optical reader on the right (.stage-first puts the strip first on phones) */
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 28px max(16px, 3vw) 64px; }
+  .stage-first { --side: 300px; display: grid; gap: 0 32px; align-items: start;
+                 grid-template-columns: minmax(0, var(--side)) minmax(0, 1fr); grid-template-rows: auto 1fr;
+                 grid-template-areas: "intro stage" "controls stage"; }
+  .stage-first > .intro { grid-area: intro; }
+  .stage-first > .controls { grid-area: controls; }
+  .stage-first > .stagewrap { grid-area: stage; min-width: 0; }
+  @media (max-width: 920px) {
+    .stage-first { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "intro" "stage" "controls"; }
+    .stage-first > .stagewrap { margin-bottom: 28px; }
+  }
+  h1 { font: 400 clamp(50px, 6.5vw, 88px)/.85 var(--display); text-transform: uppercase; margin: 14px 0 12px; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); margin: 0 0 20px; }
+  fieldset { display: grid; gap: 6px; margin: 0 0 16px; border: 0; padding: 0; }
+  legend, label { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 0; }
+  label { display: grid; gap: 5px; margin-bottom: 12px; }
+  .lhead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .lhead .val { color: var(--dim); font-weight: 400; letter-spacing: .02em; }
+  label.inline { display: flex; align-items: center; gap: 8px; font-weight: 400; letter-spacing: 0; text-transform: none; font-size: 12px; color: var(--dim); cursor: pointer; margin-bottom: 12px; }
+  label.inline input { accent-color: var(--acc); width: 16px; height: 16px; margin: 0; flex: none; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .seg button { padding: 6px 9px; font-size: 11px; }
+  select { font: 13px var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 7px 9px; border-radius: 0; min-width: 0; }
+  input[type=range] { width: 100%; accent-color: var(--acc); margin: 0; }
+  .stagebar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .meta { color: var(--dim); font-size: 12px; }
+  .frame { border: 3px solid var(--line); background: var(--field); position: relative; }
+  .scrollx { overflow-x: auto; overscroll-behavior-x: contain; }
+  #tape { display: block; width: 100%; min-width: 680px; height: auto; cursor: crosshair; }
+  #scan { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #141413; }
+  .caption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 14px; margin-top: 12px; }
+  .caption .what { display: grid; gap: 2px; min-width: 0; }
+  .caption b { font: 400 clamp(24px, 3vw, 34px)/1 var(--display); text-transform: uppercase; }
+  .caption .what span { color: var(--dim); font-size: 12px; }
+  .status { font-size: 12px; color: var(--dim); margin: 10px 0 0; min-height: 1.5em; }
+  .status.warn { color: var(--acc-text); font-weight: 700; }
+  .scan-ctrl { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: end; margin-top: 12px; padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--line) 20%, transparent); }
+  .scan-ctrl label { margin: 0; min-width: 150px; flex: 1; }
+  .note { color: var(--dim); font-size: 12px; margin: 14px 0 0; }
+  .note b { color: var(--fg); }
+  #print-sheet { display: none; }
+  @media (prefers-reduced-motion: reduce) { button, .btn { transition: none; } }
+  @media print {
+    body { background: #fff; color: #000; }
+    .wrap { display: none !important; }
+    #print-sheet { display: block !important; width: var(--sheet-w); height: var(--sheet-h); margin: 0; padding: 0; }
+    #print-sheet svg { display: block; width: var(--sheet-w); height: var(--sheet-h); }
+    #print-sheet .hole { fill: #111; stroke: #111; }
+    #print-sheet .xhair { stroke: #fff; stroke-width: .18; }
+  }
+</style>
+<style id="pagesize">@page { size: A4 landscape; margin: 0; }</style>
+</head>
+<body>
+<main class="wrap stage-first">
+  <header class="intro">
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>Punch-Card<br>Box<span>.</span></h1>
+    <p class="lede">Compose for a hand-crank music box and print punchable paper strips—or slide a real punched strip under your webcam to hear it play.</p>
+  </header>
+
+  <section class="stagewrap" aria-label="Music box strip workbench">
+    <div class="stagebar">
+      <div class="seg" role="group" aria-label="Mode">
+        <button type="button" id="m-compose" aria-pressed="true">Compose</button>
+        <button type="button" id="m-scan" aria-pressed="false">Read Strip</button>
+      </div>
+      <span class="meta" id="stripmeta"></span>
+    </div>
+
+    <div id="compose-pane">
+      <div class="frame scrollx"><canvas id="tape" role="img" aria-label="Interactive music box punch-card strip"></canvas></div>
+      <div class="caption">
+        <div class="what"><b id="pname"></b><span id="pmeta"></span></div>
+        <div class="row">
+          <button type="button" class="primary" id="play" aria-pressed="false">Play <span class="kbd-hint">(Space)</span></button>
+          <button type="button" id="wav">Save WAV</button>
+          <button type="button" id="print">Print / PDF</button>
+          <button type="button" id="svg">Save SVG</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="scan-pane" hidden>
+      <div class="frame"><canvas id="scan" role="img" aria-label="Optical punch-card strip reader"></canvas></div>
+      <div class="caption">
+        <div class="what"><b id="sname">Optical Reader</b><span id="smeta">Align printed rails with the red guides, or test with the simulated paper feed.</span></div>
+        <div class="row">
+          <button type="button" class="primary" id="sim" aria-pressed="false">Simulate Paper Feed</button>
+          <button type="button" id="cam" aria-pressed="false">Start Camera</button>
+          <button type="button" id="mirror" aria-pressed="false">Mirror</button>
+        </div>
+      </div>
+      <div class="scan-ctrl">
+        <label><span class="lhead">Darkness threshold <span class="val" id="thr-v">118</span></span><input type="range" id="thr" min="40" max="200" value="118"></label>
+        <label><span class="lhead">Sim feed speed <span class="val" id="spd-v">1.0×</span></span><input type="range" id="spd" min="50" max="180" value="100"></label>
+      </div>
+    </div>
+
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <div class="controls">
+    <fieldset><legend>Melodies</legend><div class="seg" id="presets"></div></fieldset>
+    <fieldset><legend>Music-box comb</legend><div class="seg" id="scales">
+      <button type="button" data-s="15" aria-pressed="true">15-note · 41 mm</button>
+      <button type="button" data-s="30" aria-pressed="false">30-note · 70 mm</button>
+    </div></fieldset>
+    <div class="row" style="margin-bottom:12px">
+      <label style="flex:1;margin:0">Strip length
+        <select id="steps"><option value="32">32 steps</option><option value="48">48 steps</option><option value="64">64 steps</option><option value="96">96 steps</option></select>
+      </label>
+      <label style="flex:1;margin:0">Print paper
+        <select id="paper"><option value="A4">A4</option><option value="Letter">Letter</option></select>
+      </label>
+    </div>
+    <label><span class="lhead">Crank tempo <span class="val" id="bpm-v">118 BPM</span></span><input type="range" id="bpm" min="60" max="200" value="118"></label>
+    <label class="inline"><input type="checkbox" id="guard" checked> Physical repeat-spacing guard (8 mm tine reset)</label>
+    <div class="row">
+      <button type="button" id="clear">Clear strip</button>
+      <button type="button" id="copy">Copy link</button>
+    </div>
+    <p class="note"><b>How it works:</b> click or drag on the paper strip to punch holes. Print at <b>100% (no fit to page)</b> and check the 50 mm scale bar, or save a 3-layer SVG (<code>1 cut</code>, <code>2 punch</code>, <code>3 labels</code>) for a plotter or laser. Slide a printed or punched strip under your camera in <b>Read Strip</b> mode.</p>
+  </div>
+</main>
+<div id="print-sheet" aria-hidden="true"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const noteName = m => NAMES[m % 12] + (Math.floor(m / 12) - 1);
+const isSharp = m => [1, 3, 6, 8, 10].includes(m % 12);
+const midiHz = m => 440 * 2 ** ((m - 69) / 12);
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const slug = s => (s || 'strip').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'strip';
+
+/* ---------- Authentic music-box scales (lane 0 = bottom / lowest pitch) ---------- */
+const SCALES = {
+  15: { label: '15-note C major', widthMm: 41, pitchMm: 2.0, marginMm: 6.5,
+        midis: [60,62,64,65,67,69,71,72,74,76,77,79,81,83,84] },
+  30: { label: '30-note Sankyo', widthMm: 70, pitchMm: 2.0, marginMm: 6.0,
+        midis: [48,50,55,57,59,60,62,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,86,88] },
+};
+const PAPERS = { A4: [297, 210], Letter: [279.4, 215.9] };
+
+/* ---------- Built-in melodies (all verified for physical 8 mm repeat spacing) ---------- */
+const PRESETS = [
+  { name: 'Satie Waltz', scale: 15, steps: 48, bpm: 118, bar: 6, notes: [
+    [0,65],[2,72],[2,76],[2,81],[4,79],[5,77],[6,60],[8,67],[8,71],[8,76],[10,74],[11,72],
+    [12,65],[14,69],[14,72],[14,76],[16,83],[17,81],[18,60],[20,67],[20,71],[20,76],[22,81],[23,79],
+    [24,62],[26,69],[26,72],[26,77],[28,76],[29,74],[30,60],[30,69],[32,64],[32,72],[32,79],[34,77],[35,76],
+    [36,67],[38,71],[38,74],[38,76],[40,79],[41,77],[42,60],[42,76],[44,67],[44,71],[44,74],[44,84],[46,79]] },
+  { name: 'Glass Arpeggio', scale: 15, steps: 64, bpm: 154, bar: 8, notes: [
+    [[60,67,72,76,79,76,72,67],[0,76],[4,84]], [[64,69,72,76,81,76,72,69],[0,72],[4,83]],
+    [[65,69,72,77,81,77,72,69],[0,84],[4,79]], [[67,71,74,79,83,79,74,71],[0,74],[4,81]],
+    [[64,67,71,76,79,76,71,67],[0,83],[4,83]], [[62,65,69,74,77,74,69,65],[0,81],[4,79]],
+    [[67,71,74,77,79,77,74,71],[0,83],[4,81]], [[60,64,67,72,76,79,84,79],[0,79],[4,84]]
+  ].flatMap(([a, p, q], i) => [...a.map((m, k) => [i * 8 + k, m]), [i * 8 + p[0], p[1]], [i * 8 + q[0], q[1]]]) },
+  { name: 'Pendulum Canon', scale: 30, steps: 64, bpm: 124, bar: 8, notes: [
+    [0,48],[0,76],[2,67],[2,79],[4,64],[4,84],[6,72],[6,83],[8,57],[8,81],[10,64],[10,76],[12,72],[12,79],[14,71],[14,78],
+    [16,50],[16,74],[18,66],[18,81],[20,69],[20,86],[22,74],[22,84],[24,55],[24,83],[26,67],[26,79],[28,71],[28,76],[30,74],[30,78],
+    [32,48],[32,79],[34,67],[34,84],[36,72],[36,88],[38,76],[38,86],[40,59],[40,80],[42,68],[42,76],[44,71],[44,83],[46,76],[46,81],
+    [48,57],[48,73],[50,69],[50,76],[52,73],[52,81],[54,76],[54,79],[56,55],[56,74],[58,67],[58,79],[60,71],[60,83],[62,74],[62,84]] },
+  { name: 'Rain Chimes', scale: 30, steps: 48, bpm: 108, bar: 6, notes: [
+    [0,48],[0,67],[0,84],[2,76],[3,88],[4,79],[5,86],[6,50],[6,69],[6,78],[8,81],[9,84],[10,76],[11,83],
+    [12,55],[12,71],[12,79],[14,86],[15,83],[16,74],[17,81],[18,57],[18,64],[18,76],[20,84],[21,79],[22,72],[23,78],
+    [24,48],[24,67],[24,88],[26,84],[27,79],[28,74],[29,81],[30,50],[30,66],[30,86],[32,81],[33,78],[34,72],[35,76],
+    [36,55],[36,67],[36,83],[38,79],[39,74],[40,71],[41,84],[42,48],[42,64],[42,72],[44,79],[44,88],[46,84]] },
+];
+
+/* ---------- State & URL hash persistence ---------- */
+const state = { scale: 15, steps: 48, bpm: 118, bar: 6, paper: 'A4', title: 'Satie Waltz', guard: true, mode: 'compose', holes: new Set() };
+const key = (s, l) => `${s}:${l}`, parseKey = k => k.split(':').map(Number);
+function loadPreset(p) {
+  warnFlash = null; Object.assign(state, { scale: p.scale, steps: p.steps, bpm: p.bpm, bar: p.bar, title: p.name, holes: new Set() });
+  const midis = SCALES[p.scale].midis;
+  for (const [s, m] of p.notes) { const l = midis.indexOf(m); if (l >= 0 && s < state.steps) state.holes.add(key(s, l)); }
+  syncUI(); persist(); changed();
+}
+function setScale(nextScale) {
+  if (nextScale === state.scale) return;
+  warnFlash = null;
+  const oldM = SCALES[state.scale].midis, newM = SCALES[nextScale].midis, next = new Set();
+  for (const k of state.holes) { const [s, l] = parseKey(k), nl = newM.indexOf(oldM[l]); if (nl >= 0) next.add(key(s, nl)); }
+  state.scale = nextScale; state.holes = next; syncUI(); persist(); changed();
+}
+function persist() {
+  const p = [...state.holes].map(k => { const [s, l] = parseKey(k); return s.toString(36) + '.' + l.toString(36); }).join(',');
+  history.replaceState(null, '', '#' + new URLSearchParams({ s: state.scale, n: state.steps, b: state.bpm, r: state.bar, t: state.title, p }));
+}
+function restoreHash() {
+  const h = new URLSearchParams(location.hash.slice(1)), sc = +h.get('s');
+  if (!SCALES[sc]) return false;
+  state.scale = sc; state.steps = [32,48,64,96].includes(+h.get('n')) ? +h.get('n') : 48;
+  state.bpm = Math.max(60, Math.min(200, +h.get('b') || 120)); state.bar = +h.get('r') === 6 ? 6 : 8;
+  state.title = (h.get('t') || 'Custom Strip').slice(0, 28); state.holes = new Set();
+  const maxL = SCALES[sc].midis.length;
+  for (const tok of (h.get('p') || '').split(',').filter(Boolean)) {
+    const [a, b] = tok.split('.'), s = parseInt(a, 36), l = parseInt(b, 36);
+    if (s >= 0 && s < state.steps && l >= 0 && l < maxL) state.holes.add(key(s, l));
+  }
+  return true;
+}
+
+/* ---------- Modal steel-tine synthesis (live + OfflineAudioContext 16-bit WAV) ---------- */
+let actx = null, liveBus = null, livePluckNoise = null;
+function makeNoise(ctx, secs = .012) {
+  const len = Math.max(1, Math.floor(ctx.sampleRate * secs)), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0, s = 1337; i < len; i++) { s = (s * 16807) % 2147483647; d[i] = (s / 2147483647 * 2 - 1) * (1 - i / len) ** 2.4; }
+  return buf;
+}
+function boxIR(ctx, secs = 1.4) {
+  const len = Math.floor(ctx.sampleRate * secs), buf = ctx.createBuffer(2, len, ctx.sampleRate);
+  let s = 42; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (rnd() * 2 - 1) * (1 - i / len) ** 3.2; }
+  return buf;
+}
+function makeBus(ctx) {
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 3.5; comp.connect(ctx.destination);
+  const body = ctx.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 420; body.Q.value = 1.2; body.gain.value = 2.5; body.connect(comp);
+  const dry = ctx.createGain(); dry.gain.value = .86; dry.connect(body);
+  const verb = ctx.createConvolver(); verb.buffer = boxIR(ctx);
+  const wet = ctx.createGain(); wet.gain.value = .22; verb.connect(wet).connect(comp);
+  const bus = ctx.createGain(); bus.connect(dry); bus.connect(verb); return bus;
+}
+function ensureAudio() {
+  if (!actx) { actx = new AudioContext(); liveBus = makeBus(actx); livePluckNoise = makeNoise(actx); }
+  if (actx.state === 'suspended') actx.resume();
+}
+function pluckTine(ctx, dest, noiseBuf, midi, t, vel = .75) {
+  const f = midiHz(midi), decay = Math.max(.9, Math.min(2.6, 2.3 - (midi - 48) * .032));
+  const pan = ctx.createStereoPanner(); pan.pan.value = Math.max(-.7, Math.min(.7, (midi - 68) / 28)); pan.connect(dest);
+  // Clamped cantilever beam modes: fundamental + bright metallic partials (2.92x, 6.27x)
+  for (const [ratio, amp, d] of [[1, .22, decay], [2.92, .055, decay * .24], [6.27, .028, .085]]) {
+    if (f * ratio > ctx.sampleRate * .44) continue;
+    const g = ctx.createGain(); g.gain.setValueAtTime(.0001, t);
+    g.gain.linearRampToValueAtTime(amp * vel, t + (ratio === 1 ? .003 : .0015));
+    g.gain.exponentialRampToValueAtTime(.0003, t + d);
+    const o = ctx.createOscillator(); o.frequency.value = f * ratio; o.connect(g).connect(pan); o.start(t); o.stop(t + d + .04);
+  }
+  // Tiny star-wheel pluck transient
+  const n = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), gn = ctx.createGain();
+  n.buffer = noiseBuf; bp.type = 'bandpass'; bp.frequency.value = Math.min(6800, f * 3.5); bp.Q.value = 2.5; gn.gain.value = .14 * vel;
+  n.connect(bp).connect(gn).connect(pan); n.start(t);
+}
+const previewNote = m => { ensureAudio(); pluckTine(actx, liveBus, livePluckNoise, m, actx.currentTime, .65); };
+
+async function exportWav() {
+  const rate = 44100, stepDur = 30 / state.bpm, dur = state.steps * stepDur, tail = 2.8;
+  const ctx = new OfflineAudioContext(2, Math.ceil((dur + tail) * rate), rate);
+  const bus = makeBus(ctx), noise = makeNoise(ctx), midis = SCALES[state.scale].midis;
+  for (const k of state.holes) { const [s, l] = parseKey(k); if (s < state.steps && midis[l] != null) pluckTine(ctx, bus, noise, midis[l], .05 + s * stepDur, .8); }
+  const buf = await ctx.startRendering();
+  let peak = 0; for (let c = 0; c < 2; c++) for (const v of buf.getChannelData(c)) peak = Math.max(peak, Math.abs(v));
+  if (peak > 0) { const k = .89 / peak; for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] *= k; } }
+  const n = buf.length, out = new DataView(new ArrayBuffer(44 + n * 4));
+  const w = (o, s) => [...s].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); out.setUint32(4, 36 + n * 4, true); w(8, 'WAVE'); w(12, 'fmt '); out.setUint32(16, 16, true);
+  out.setUint16(20, 1, true); out.setUint16(22, 2, true); out.setUint32(24, rate, true); out.setUint32(28, rate * 4, true);
+  out.setUint16(32, 4, true); out.setUint16(34, 16, true); w(36, 'data'); out.setUint32(40, n * 4, true);
+  const L = buf.getChannelData(0), R = buf.getChannelData(1);
+  for (let i = 0, o = 44; i < n; i++) for (const d of [L, R]) { const v = Math.max(-1, Math.min(1, d[i])); out.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true); o += 2; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([out], { type: 'audio/wav' }));
+  a.download = `punch-card-${slug(state.title)}.wav`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  setStatus(`Saved WAV (${(dur + tail).toFixed(1)} s, 16-bit 44.1 kHz).`);
+}
+
+/* ---------- Live playback scheduler ---------- */
+let playing = false, playTimer = 0, playRaf = 0, nextStep = 0, nextTime = 0, playhead = -1;
+const tineGlow = new Float32Array(30);
+function startPlay() {
+  ensureAudio(); playing = true; nextStep = 0; nextTime = actx.currentTime + .05;
+  $('play').setAttribute('aria-pressed', 'true');
+  const midis = SCALES[state.scale].midis, stepDur = () => 30 / state.bpm;
+  const schedule = () => {
+    if (!playing) return;
+    while (nextTime < actx.currentTime + .12) {
+      const s = nextStep, t = nextTime;
+      for (let l = 0; l < midis.length; l++) if (state.holes.has(key(s, l))) {
+        pluckTine(actx, liveBus, livePluckNoise, midis[l], t, .8);
+        setTimeout(() => { if (playing) tineGlow[l] = 1; }, Math.max(0, (t - actx.currentTime) * 1000));
+      }
+      nextTime += stepDur(); nextStep = (nextStep + 1) % state.steps;
+    }
+  };
+  playTimer = setInterval(schedule, 25); schedule();
+  const loop = () => {
+    if (!playing) return;
+    const frac = Math.max(0, Math.min(1, 1 - (nextTime - actx.currentTime) / stepDur()));
+    playhead = ((nextStep - 1 + state.steps) % state.steps) + frac;
+    for (let i = 0; i < 30; i++) tineGlow[i] *= .88;
+    drawTape(); playRaf = requestAnimationFrame(loop);
+  };
+  playRaf = requestAnimationFrame(loop);
+}
+function stopPlay() {
+  playing = false; clearInterval(playTimer); cancelAnimationFrame(playRaf);
+  playhead = -1; tineGlow.fill(0); $('play').setAttribute('aria-pressed', 'false'); drawTape();
+}
+
+/* ---------- Tactile punch-card strip editor ---------- */
+const tape = $('tape'), tctx = tape.getContext('2d');
+let warnFlash = null, dragAction = null;
+function tapeGeom() {
+  const sc = SCALES[state.scale], N = sc.midis.length, W = 980, H = state.scale === 15 ? 430 : 620;
+  const left = 54, right = 18, top = 34, bot = 26, gridW = W - left - right, gridH = H - top - bot;
+  return { W, H, left, right, top, bot, gridW, gridH, cellW: gridW / state.steps, cellH: gridH / N, N, sc };
+}
+const hasSpacingConflict = (s, l) => state.holes.has(key((s - 1 + state.steps) % state.steps, l)) || state.holes.has(key((s + 1) % state.steps, l));
+function drawTape() {
+  const g = tapeGeom(), dpr = Math.min(2, devicePixelRatio || 1);
+  if (tape.width !== Math.round(g.W * dpr) || tape.height !== Math.round(g.H * dpr)) { tape.width = Math.round(g.W * dpr); tape.height = Math.round(g.H * dpr); }
+  tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  const paper = dark ? '#201f1c' : '#f7f3e8', rail = dark ? '#e8e4da' : '#181817', ink = dark ? '#f2f0eb' : '#141413', acc = '#ff3b1f';
+  const lSoft = dark ? 'rgba(242,240,235,.12)' : 'rgba(17,17,17,.11)', lBeat = dark ? 'rgba(242,240,235,.22)' : 'rgba(17,17,17,.20)', lBar = dark ? 'rgba(242,240,235,.48)' : 'rgba(17,17,17,.45)';
+
+  tctx.fillStyle = paper; tctx.fillRect(0, 0, g.W, g.H);
+  tctx.fillStyle = dark ? '#161614' : '#e4dfd2'; tctx.fillRect(0, 0, g.left, g.H);
+  tctx.strokeStyle = rail; tctx.lineWidth = 2; tctx.beginPath(); tctx.moveTo(g.left, 0); tctx.lineTo(g.left, g.H); tctx.stroke();
+  tctx.fillStyle = rail; tctx.fillRect(g.left + 4, 8, g.gridW - 8, 5); tctx.fillRect(g.left + 4, g.H - 13, g.gridW - 8, 5);
+
+  const midis = g.sc.midis;
+  tctx.font = `700 ${state.scale === 15 ? 11 : 9}px "Space Mono", monospace`; tctx.textBaseline = 'middle';
+  for (let l = 0; l < g.N; l++) {
+    const y = g.top + (g.N - 1 - l + .5) * g.cellH, m = midis[l], glow = reducedMotion ? 0 : tineGlow[l];
+    if (isSharp(m)) { tctx.fillStyle = dark ? 'rgba(255,255,255,.045)' : 'rgba(17,17,17,.045)'; tctx.fillRect(g.left, y - g.cellH / 2, g.gridW, g.cellH); }
+    tctx.strokeStyle = m % 12 === 0 ? lBeat : lSoft; tctx.lineWidth = m % 12 === 0 ? 1.2 : 1;
+    tctx.beginPath(); tctx.moveTo(g.left, y); tctx.lineTo(g.W - g.right, y); tctx.stroke();
+    if (glow > .04) { tctx.fillStyle = `rgba(255,59,31,${(glow * .75).toFixed(2)})`; tctx.fillRect(2, y - g.cellH * .4, g.left - 5, g.cellH * .8); }
+    tctx.fillStyle = glow > .25 ? '#fff' : (m % 12 === 0 ? ink : (dark ? '#9c988e' : '#57544f'));
+    tctx.textAlign = 'right'; tctx.fillText(noteName(m), g.left - 8, y);
+  }
+  tctx.textAlign = 'left'; tctx.font = '700 10px "Space Mono", monospace';
+  for (let s = 0; s <= state.steps; s++) {
+    const x = g.left + s * g.cellW, isBar = s % state.bar === 0, isBeat = s % 2 === 0;
+    tctx.strokeStyle = isBar ? lBar : (isBeat ? lBeat : lSoft); tctx.lineWidth = isBar ? 1.5 : 1;
+    tctx.beginPath(); tctx.moveTo(x, g.top - 4); tctx.lineTo(x, g.H - g.bot + 4); tctx.stroke();
+    if (isBar && s < state.steps) { tctx.fillStyle = dark ? '#9c988e' : '#57544f'; tctx.fillText(String(s / state.bar + 1), x + 3, 22); }
+  }
+  const r = Math.min(g.cellW, g.cellH) * .36;
+  for (const k of state.holes) {
+    const [s, l] = parseKey(k); if (s >= state.steps || l >= g.N) continue;
+    const cx = g.left + (s + .5) * g.cellW, cy = g.top + (g.N - 1 - l + .5) * g.cellH;
+    const active = playing && Math.abs(playhead - (s + .5)) < .65;
+    tctx.beginPath(); tctx.arc(cx, cy, r, 0, Math.PI * 2); tctx.fillStyle = active ? acc : ink; tctx.fill();
+    tctx.strokeStyle = dark ? '#000' : '#fff'; tctx.lineWidth = 1; tctx.stroke();
+    if (hasSpacingConflict(s, l)) { tctx.beginPath(); tctx.arc(cx, cy, r + 3, 0, Math.PI * 2); tctx.strokeStyle = acc; tctx.lineWidth = 1.6; tctx.stroke(); }
+  }
+  if (warnFlash && performance.now() < warnFlash.until) {
+    const cx = g.left + (warnFlash.s + .5) * g.cellW, cy = g.top + (g.N - 1 - warnFlash.l + .5) * g.cellH;
+    tctx.beginPath(); tctx.arc(cx, cy, r + 4, 0, Math.PI * 2); tctx.strokeStyle = acc; tctx.lineWidth = 2.5; tctx.stroke();
+  }
+  if (playing && playhead >= 0) {
+    const px = g.left + playhead * g.cellW;
+    tctx.strokeStyle = acc; tctx.lineWidth = 2.5; tctx.beginPath(); tctx.moveTo(px, 14); tctx.lineTo(px, g.H - 14); tctx.stroke();
+  }
+}
+function cellFromEvent(e) {
+  const g = tapeGeom(), rect = tape.getBoundingClientRect();
+  const x = (e.clientX - rect.left) * g.W / rect.width, y = (e.clientY - rect.top) * g.H / rect.height;
+  const s = Math.floor((x - g.left) / g.cellW), l = g.N - 1 - Math.floor((y - g.top) / g.cellH);
+  return s >= 0 && s < state.steps && l >= 0 && l < g.N ? { s, l } : null;
+}
+function applyPunch(cell, action) {
+  const k = key(cell.s, cell.l);
+  if (action === 'add') {
+    if (state.holes.has(k)) return;
+    if (state.guard && hasSpacingConflict(cell.s, cell.l)) {
+      warnFlash = { s: cell.s, l: cell.l, until: performance.now() + 700 };
+      setStatus(`Tine reset guard: ${noteName(SCALES[state.scale].midis[cell.l])} needs 1 empty step (8 mm) between punches.`, true);
+      drawTape(); setTimeout(drawTape, 720); return;
+    }
+    state.holes.add(k); previewNote(SCALES[state.scale].midis[cell.l]);
+  } else if (!state.holes.delete(k)) return;
+  if (PRESETS.some(p => p.name === state.title)) state.title = state.title.replace(/ \*$/, '') + ' *';
+  persist(); changed();
+}
+tape.addEventListener('pointerdown', e => {
+  const c = cellFromEvent(e); if (!c) return;
+  dragAction = state.holes.has(key(c.s, c.l)) ? 'del' : 'add'; applyPunch(c, dragAction);
+  if (e.pointerType !== 'touch') tape.setPointerCapture(e.pointerId);
+});
+tape.addEventListener('pointermove', e => { if (dragAction && e.pointerType !== 'touch') { const c = cellFromEvent(e); if (c) applyPunch(c, dragAction); } });
+window.addEventListener('pointerup', () => { dragAction = null; });
+
+/* ---------- 1:1 mm-exact Print & 3-Layer Inkscape / AxiDraw / Laser SVG ---------- */
+function stripTiles() {
+  const count = Math.ceil(state.steps / 48), per = Math.ceil((state.steps / count) / state.bar) * state.bar, tiles = [];
+  for (let start = 0; start < state.steps; start += per) tiles.push([start, Math.min(state.steps, start + per)]);
+  return tiles;
+}
+function buildSheetSvg() {
+  const sc = SCALES[state.scale], [PW, PH] = PAPERS[state.paper];
+  const stepMm = 4.0, leadMm = 14.0, tabMm = 12.0, mx = 12, topY = 25, gapY = 8;
+  const tiles = stripTiles(), cut = [], punch = [], labels = [];
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+  labels.push(`<text x="${mx}" y="15.5" font-size="3.4" font-weight="700">${esc(state.title.toUpperCase())} · ${sc.label.toUpperCase()} (${sc.widthMm} MM) · ${state.bpm} BPM</text>`);
+  labels.push(`<text x="${mx}" y="19.8" font-size="2.2" fill="#555">PRINT AT 100% (NO FIT TO PAGE) · CUT ALONG SOLID BORDER · ALIGN REGISTRATION RAILS FOR OPTICAL READER</text>`);
+  const bx = PW - mx - 50, by = 14.5;
+  labels.push(`<path d="M${bx} ${by}H${bx + 50}" stroke="#111" stroke-width=".45" fill="none"/>`);
+  for (let m = 0; m <= 50; m += 10) {
+    labels.push(`<path d="M${bx + m} ${by - 2.2}V${by + .8}" stroke="#111" stroke-width=".3" fill="none"/>`);
+    labels.push(`<text x="${bx + m}" y="${by + 3.4}" font-size="2" text-anchor="middle">${m}</text>`);
+  }
+  labels.push(`<text x="${bx + 25}" y="${by - 3}" font-size="2" text-anchor="middle" font-weight="700">50 MM SCALE CHECK</text>`);
+
+  tiles.forEach(([s0, s1], ti) => {
+    const nSteps = s1 - s0, hasNext = ti < tiles.length - 1, tail = hasNext ? tabMm : 8;
+    const sx = mx, sy = topY + ti * (sc.widthMm + gapY), w = leadMm + nSteps * stepMm + tail, h = sc.widthMm;
+    cut.push(ti === 0 ? `<path d="M${sx + 4} ${sy} H${sx + w} V${sy + h} H${sx + 4} L${sx} ${sy + h - 4} V${sy + 4} Z"/>`
+                      : `<rect x="${sx}" y="${sy}" width="${w}" height="${h}"/>`);
+    if (hasNext) {
+      const spX = sx + leadMm + nSteps * stepMm;
+      labels.push(`<path d="M${spX} ${sy}V${sy + h}" stroke="#111" stroke-width=".25" stroke-dasharray="1.5 1.5" fill="none"/>`);
+      labels.push(`<text x="${spX + 6}" y="${sy + h / 2}" font-size="2.1" text-anchor="middle" transform="rotate(-90 ${spX + 6} ${sy + h / 2})">SPLICE → STRIP ${ti + 2}</text>`);
+    }
+    const railX = sx + leadMm, railW = nSteps * stepMm;
+    labels.push(`<rect x="${railX}" y="${sy + 2.0}" width="${railW}" height="1.3" fill="#111"/>`);
+    labels.push(`<rect x="${railX}" y="${sy + h - 3.3}" width="${railW}" height="1.3" fill="#111"/>`);
+    labels.push(`<text x="${sx + 5.2}" y="${sy + 3.4}" font-size="1.9" font-weight="700">${ti + 1}/${tiles.length} ▶</text>`);
+
+    sc.midis.forEach((m, l) => {
+      const ly = sy + h - sc.marginMm - l * sc.pitchMm;
+      labels.push(`<path d="M${railX} ${ly.toFixed(2)}H${(railX + railW).toFixed(2)}" stroke="${m % 12 === 0 ? '#666' : '#bbb'}" stroke-width="${m % 12 === 0 ? '.2' : '.12'}" fill="none"/>`);
+      if (state.scale === 15 || l % 2 === 0 || m % 12 === 0 || l === sc.midis.length - 1) {
+        labels.push(`<text x="${(railX - 1.2).toFixed(2)}" y="${(ly + .55).toFixed(2)}" font-size="${state.scale === 15 ? 1.7 : 1.45}" text-anchor="end">${noteName(m)}</text>`);
+      }
+    });
+    for (let i = 0; i <= nSteps; i++) {
+      const x = railX + i * stepMm, absS = s0 + i, isBar = absS % state.bar === 0, isBeat = absS % 2 === 0;
+      if (isBar || isBeat) labels.push(`<path d="M${x.toFixed(2)} ${(sy + 4.2).toFixed(2)}V${(sy + h - 4.2).toFixed(2)}" stroke="${isBar ? '#444' : '#bbb'}" stroke-width="${isBar ? '.25' : '.12'}" fill="none"/>`);
+      if (isBar && i < nSteps) labels.push(`<text x="${(x + .8).toFixed(2)}" y="${(sy + 5.2).toFixed(2)}" font-size="1.8" fill="#444">${absS / state.bar + 1}</text>`);
+    }
+    for (const k of state.holes) {
+      const [s, l] = parseKey(k); if (s < s0 || s >= s1 || l >= sc.midis.length) continue;
+      const cx = (railX + (s - s0 + .5) * stepMm).toFixed(2), cy = (sy + h - sc.marginMm - l * sc.pitchMm).toFixed(2);
+      punch.push(`<circle class="hole" cx="${cx}" cy="${cy}" r="0.9"/>`);
+      punch.push(`<path class="xhair" d="M${(+cx - .45).toFixed(2)} ${cy}H${(+cx + .45).toFixed(2)}M${cx} ${(+cy - .45).toFixed(2)}V${(+cy + .45).toFixed(2)}"/>`);
+    }
+  });
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${PW}mm" height="${PH}mm" viewBox="0 0 ${PW} ${PH}" role="img" aria-label="Printable music box punch-card strip sheet">`
+    + `<g id="cut" inkscape:groupmode="layer" inkscape:label="1 cut" fill="none" stroke="#111" stroke-width="0.25">${cut.join('')}</g>`
+    + `<g id="punch" inkscape:groupmode="layer" inkscape:label="2 punch" fill="none" stroke="#c2210b" stroke-width="0.22">${punch.join('')}</g>`
+    + `<g id="labels" inkscape:groupmode="layer" inkscape:label="3 labels" fill="#111" font-family="Space Mono, monospace">${labels.join('')}</g></svg>`;
+}
+function updatePrintSheet() {
+  const [PW, PH] = PAPERS[state.paper];
+  document.documentElement.style.setProperty('--sheet-w', PW + 'mm');
+  document.documentElement.style.setProperty('--sheet-h', PH + 'mm');
+  $('pagesize').textContent = `@page { size: ${state.paper} landscape; margin: 0; }`;
+  $('print-sheet').innerHTML = buildSheetSvg();
+}
+
+/* ---------- Bidirectional Optical Reader (live webcam OR simulated paper feed) ---------- */
+const scanCv = $('scan'), sctx = scanCv.getContext('2d');
+const frameCv = document.createElement('canvas'); frameCv.width = scanCv.width = 960; frameCv.height = scanCv.height = 540;
+const fctx = frameCv.getContext('2d', { willReadFrequently: true });
+const video = document.createElement('video'); video.playsInline = true; video.muted = true;
+const reader = { cam: false, sim: false, mirror: false, threshold: 118, speed: 1.0, raf: 0, simPos: 0, lastTs: 0,
+                 armed: new Uint8Array(30), lastTrig: new Float64Array(30), flash: new Float32Array(30), recent: [], totalHits: 0 };
+
+function scanGeom() {
+  const sc = SCALES[state.scale], N = sc.midis.length, W = 960, H = 540, scanX = 250, stripY = 66, stripH = 408, pxPerMm = stripH / sc.widthMm;
+  return { W, H, scanX, stripY, stripH, pxPerMm, N, sc,
+           laneY: i => stripY + stripH - (sc.marginMm + i * sc.pitchMm) * pxPerMm,
+           railTop: stripY + 2.65 * pxPerMm, railBot: stripY + stripH - 2.65 * pxPerMm };
+}
+function drawSimPaper(dt) {
+  const g = scanGeom(), pxStep = 4.0 * g.pxPerMm, loopPx = (state.steps + 6) * pxStep;
+  reader.simPos = (reader.simPos + dt * (state.bpm / 30) * reader.speed * pxStep) % loopPx;
+  fctx.fillStyle = '#1b1a18'; fctx.fillRect(0, 0, g.W, g.H);
+  fctx.fillStyle = '#f4efe3'; fctx.fillRect(0, g.stripY, g.W, g.stripH);
+  fctx.fillStyle = '#141413'; fctx.fillRect(0, g.railTop - 6, g.W, 12); fctx.fillRect(0, g.railBot - 6, g.W, 12);
+  const baseOffset = g.scanX + 120 - reader.simPos, hr = Math.max(4.5, .92 * g.pxPerMm);
+  for (let rep = -1; rep <= 2; rep++) {
+    const ox = baseOffset + rep * loopPx; if (ox > g.W + 40 || ox + loopPx < -40) continue;
+    fctx.strokeStyle = 'rgba(20,20,19,.16)'; fctx.lineWidth = 1.2;
+    for (let s = 0; s <= state.steps; s += 2) {
+      const x = ox + s * pxStep; if (x < -10 || x > g.W + 10) continue;
+      fctx.beginPath(); fctx.moveTo(x, g.railTop + 10); fctx.lineTo(x, g.railBot - 10); fctx.stroke();
+    }
+    fctx.fillStyle = '#111110';
+    for (const k of state.holes) {
+      const [s, l] = parseKey(k); if (s >= state.steps || l >= g.N) continue;
+      const cx = ox + (s + .5) * pxStep; if (cx < -20 || cx > g.W + 20) continue;
+      fctx.beginPath(); fctx.arc(cx, g.laneY(l), hr, 0, Math.PI * 2); fctx.fill();
+    }
+  }
+}
+function drawCamFrame() {
+  const W = frameCv.width, H = frameCv.height; fctx.fillStyle = '#141413'; fctx.fillRect(0, 0, W, H);
+  if (video.readyState < 2) return;
+  const vw = video.videoWidth || W, vh = video.videoHeight || H, s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+  fctx.save(); if (reader.mirror) { fctx.translate(W, 0); fctx.scale(-1, 1); }
+  fctx.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh); fctx.restore();
+}
+function opticalStep(ts) {
+  const dt = Math.min(.06, reader.lastTs ? (ts - reader.lastTs) / 1000 : .016), g = scanGeom(); reader.lastTs = ts;
+  if (reader.sim) drawSimPaper(dt); else if (reader.cam) drawCamFrame();
+  else { fctx.fillStyle = '#1b1a18'; fctx.fillRect(0, 0, g.W, g.H); fctx.fillStyle = '#252421'; fctx.fillRect(0, g.stripY, g.W, g.stripH); }
+
+  const sample = (reader.sim || (reader.cam && video.readyState >= 2)) ? fctx.getImageData(g.scanX - 3, 0, 7, g.H).data : null;
+  const now = performance.now();
+  sctx.drawImage(frameCv, 0, 0);
+  // Dashed rail alignment guides + crisp scanline + dark note-label rail for high contrast over cream paper
+  sctx.strokeStyle = 'rgba(255,59,31,.88)'; sctx.lineWidth = 2; sctx.setLineDash([8, 6]);
+  sctx.beginPath(); sctx.moveTo(0, g.railTop); sctx.lineTo(g.W, g.railTop); sctx.moveTo(0, g.railBot); sctx.lineTo(g.W, g.railBot); sctx.stroke(); sctx.setLineDash([]);
+  sctx.fillStyle = 'rgba(17,17,16,.84)'; sctx.fillRect(g.scanX - 44, g.railTop + 8, 34, g.railBot - g.railTop - 16);
+  sctx.strokeStyle = '#ff3b1f'; sctx.lineWidth = 2.5; sctx.beginPath(); sctx.moveTo(g.scanX, 18); sctx.lineTo(g.scanX, g.H - 18); sctx.stroke();
+
+  sctx.font = `700 ${state.scale === 15 ? 11 : 9}px "Space Mono", monospace`; sctx.textBaseline = 'middle'; sctx.textAlign = 'right';
+  const midis = g.sc.midis;
+  for (let l = 0; l < g.N; l++) {
+    const y = Math.round(g.laneY(l)); let lum = 255;
+    if (sample) {
+      let sum = 0;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = 0; dx < 7; dx++) {
+        const idx = (Math.max(0, Math.min(g.H - 1, y + dy)) * 7 + dx) * 4;
+        sum += sample[idx] * .299 + sample[idx + 1] * .587 + sample[idx + 2] * .114;
+      }
+      lum = sum / 35; const dark = lum < reader.threshold;
+      if (dark && !reader.armed[l] && now - reader.lastTrig[l] > 110) {
+        reader.armed[l] = 1; reader.lastTrig[l] = now; reader.flash[l] = 1; reader.totalHits++;
+        if (actx) pluckTine(actx, liveBus, livePluckNoise, midis[l], actx.currentTime, .82);
+        reader.recent.unshift(noteName(midis[l])); if (reader.recent.length > 8) reader.recent.pop();
+        $('smeta').textContent = `Detected (${reader.totalHits}): ${reader.recent.join(' · ')}`;
+      } else if (!dark && lum > reader.threshold + 16) reader.armed[l] = 0;
+    }
+    reader.flash[l] *= .86; const f = reader.flash[l];
+    sctx.beginPath(); sctx.arc(g.scanX, y, f > .1 ? 7 : 3.5, 0, Math.PI * 2);
+    sctx.fillStyle = (f > .1 || lum < reader.threshold) ? '#ff3b1f' : '#f2f0eb'; sctx.fill();
+    if (state.scale === 15 || l % 2 === 0 || midis[l] % 12 === 0 || l === g.N - 1) {
+      sctx.fillStyle = f > .15 ? '#ff6248' : '#f2f0eb'; sctx.fillText(noteName(midis[l]), g.scanX - 14, y);
+    }
+  }
+  sctx.fillStyle = 'rgba(17,17,16,.84)'; sctx.fillRect(14, 14, 344, 28);
+  sctx.fillStyle = '#f2f0eb'; sctx.textAlign = 'left'; sctx.font = '700 12px "Space Mono", monospace';
+  sctx.fillText(reader.sim ? 'SIMULATED PAPER FEED · OPTICAL SCAN' : reader.cam ? 'LIVE CAMERA · ALIGN BLACK RAILS' : 'IDLE · START CAMERA OR SIMULATE FEED', 24, 28);
+  if (state.mode === 'scan') reader.raf = requestAnimationFrame(opticalStep);
+}
+async function toggleCam() {
+  if (reader.cam) { video.srcObject?.getTracks().forEach(t => t.stop()); video.srcObject = null; reader.cam = false; $('cam').setAttribute('aria-pressed', 'false'); setStatus('Camera stopped.'); return; }
+  stopSim();
+  try {
+    ensureAudio();
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });
+    video.srcObject = stream; await video.play(); reader.cam = true; reader.armed.fill(0); $('cam').setAttribute('aria-pressed', 'true');
+    setStatus('Camera active. Align printed top and bottom rails with the dashed red guides and slide the strip left.');
+  } catch { setStatus('Camera unavailable or permission denied. Use Simulate Paper Feed to test the optical scanner.', true); }
+}
+const stopSim = () => { reader.sim = false; $('sim').setAttribute('aria-pressed', 'false'); };
+function toggleSim() {
+  if (reader.sim) { stopSim(); setStatus('Simulated feed paused.'); return; }
+  if (reader.cam) toggleCam(); try { ensureAudio(); } catch {}
+  Object.assign(reader, { sim: true, simPos: 0, recent: [], totalHits: 0 }); reader.armed.fill(0); reader.lastTrig.fill(0);
+  $('sim').setAttribute('aria-pressed', 'true'); setStatus('Streaming simulated punched strip through the optical scanline detector.');
+}
+
+/* ---------- UI wiring ---------- */
+const setStatus = (msg, warn = false) => { $('status').textContent = msg; $('status').className = warn ? 'status warn' : 'status'; };
+function setMode(m) {
+  state.mode = m; $('m-compose').setAttribute('aria-pressed', String(m === 'compose')); $('m-scan').setAttribute('aria-pressed', String(m === 'scan'));
+  $('compose-pane').hidden = m !== 'compose'; $('scan-pane').hidden = m !== 'scan';
+  if (m === 'scan') { stopPlay(); reader.lastTs = 0; cancelAnimationFrame(reader.raf); reader.raf = requestAnimationFrame(opticalStep); }
+  else { cancelAnimationFrame(reader.raf); stopSim(); if (reader.cam) toggleCam(); drawTape(); }
+}
+function syncUI() {
+  $('scales').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.s === state.scale)));
+  $('presets').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.p === state.title)));
+  $('steps').value = String(state.steps); $('paper').value = state.paper;
+  $('bpm').value = String(state.bpm); $('bpm-v').textContent = `${state.bpm} BPM`; $('guard').checked = state.guard;
+}
+function changed() {
+  const sc = SCALES[state.scale], tiles = stripTiles(), lenMm = 14 + state.steps * 4 + 8, dur = (state.steps * 30 / state.bpm).toFixed(1);
+  $('pname').textContent = state.title;
+  $('pmeta').textContent = `${state.holes.size} punches · ${dur} s loop · ${sc.label}`;
+  $('stripmeta').textContent = `${sc.widthMm} mm × ${lenMm} mm · ${tiles.length} ${tiles.length === 1 ? 'strip' : 'strips'} on ${state.paper}`;
+  drawTape(); updatePrintSheet();
+}
+for (const p of PRESETS) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = p.name; b.dataset.p = p.name;
+  b.onclick = () => { stopPlay(); loadPreset(p); setStatus(`Loaded ${p.name} (${p.scale}-note).`); }; $('presets').append(b);
+}
+$('scales').querySelectorAll('button').forEach(b => b.onclick = () => { stopPlay(); setScale(+b.dataset.s); setStatus(`Switched comb to ${SCALES[state.scale].label}.`); });
+$('m-compose').onclick = () => setMode('compose'); $('m-scan').onclick = () => setMode('scan');
+$('play').onclick = () => playing ? stopPlay() : startPlay(); $('wav').onclick = exportWav;
+$('print').onclick = () => { updatePrintSheet(); print(); };
+$('svg').onclick = () => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buildSheetSvg()], { type: 'image/svg+xml' }));
+  a.download = `punch-card-${slug(state.title)}-${state.scale}n.svg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  setStatus(`Saved 3-layer SVG (1 cut, 2 punch, 3 labels · ${state.paper} mm).`);
+};
+$('steps').onchange = e => { state.steps = +e.target.value; state.bar = state.steps === 48 ? 6 : 8; for (const k of [...state.holes]) if (parseKey(k)[0] >= state.steps) state.holes.delete(k); persist(); changed(); };
+$('paper').onchange = e => { state.paper = e.target.value; changed(); };
+$('bpm').oninput = e => { state.bpm = +e.target.value; $('bpm-v').textContent = `${state.bpm} BPM`; persist(); changed(); };
+$('guard').onchange = e => { state.guard = e.target.checked; drawTape(); };
+$('clear').onclick = () => { stopPlay(); state.holes.clear(); state.title = 'Custom Strip'; syncUI(); persist(); changed(); setStatus('Strip cleared.'); };
+$('copy').onclick = async () => { persist(); try { await navigator.clipboard.writeText(location.href); setStatus('Composition link copied to clipboard.'); } catch { setStatus('Composition saved in the page URL hash.'); } };
+$('sim').onclick = toggleSim; $('cam').onclick = toggleCam;
+$('mirror').onclick = () => { reader.mirror = !reader.mirror; $('mirror').setAttribute('aria-pressed', String(reader.mirror)); };
+$('thr').oninput = e => { reader.threshold = +e.target.value; $('thr-v').textContent = e.target.value; };
+$('spd').oninput = e => { reader.speed = +e.target.value / 100; $('spd-v').textContent = reader.speed.toFixed(1) + '×'; };
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space' && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement.tagName)) {
+    e.preventDefault(); if (state.mode === 'compose') playing ? stopPlay() : startPlay(); else toggleSim();
+  }
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', drawTape);
+if (!restoreHash()) loadPreset(PRESETS[0]); else { syncUI(); changed(); }
+</script>
+</body>
+</html>
