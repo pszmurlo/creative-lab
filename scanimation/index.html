@@ -29,8 +29,9 @@
   p, li { text-wrap: pretty; }
   .lede { color: var(--dim); margin: 0 0 20px; }
   fieldset { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: 6px; min-width: 0; }
-  legend, label { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 0; }
-  label { display: grid; gap: 5px; margin-bottom: 12px; }
+  legend, label:not(.btn) { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 0; }
+  label:not(.btn) { display: grid; gap: 5px; margin-bottom: 12px; }
+  .btn:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
   label output { font-weight: 400; color: var(--dim); }
   .seg { display: flex; flex-wrap: wrap; gap: 6px; }
   .seg button, .seg .btn { padding: 7px 10px; font-size: 11px; }
@@ -145,7 +146,7 @@
     <fieldset><legend>Preset loop</legend><div class="seg" id="presets"></div></fieldset>
     <fieldset><legend>Frames (N)</legend><div class="seg" id="counts"></div></fieldset>
     <label for="slit"><span>Slit width <output id="slitv" for="slit"></output></span><input type="range" id="slit" min="0.5" max="1.5" step="0.05" value="0.8"></label>
-    <label for="duty"><span>Bar duty <output id="dutyv" for="duty"></output></span><input type="range" id="duty" min="65" max="92" step="1" value="83"></label>
+    <label for="duty"><span>Bar duty <output id="dutyv" for="duty"></output></span><input type="range" id="duty" min="65" max="92" step="0.01" value="83.33"></label>
     <label for="speed"><span>Slide speed <output id="speedv" for="speed"></output></span><input type="range" id="speed" min="1" max="18" step="1" value="8"></label>
     <div class="row">
       <label for="paper">Paper<select id="paper"><option value="A4">A4 (210×297 mm)</option><option value="Letter">Letter (8.5×11 in)</option></select></label>
@@ -180,8 +181,10 @@
 const $ = id => document.getElementById(id);
 const GW = 36, GH = 24, ART_W = 144, ART_H = 96; // grid pixels and physical artwork size (mm)
 const PAPERS = { A4: [210, 297], Letter: [215.9, 279.4] };
+const dutyFor = n => +((n - 1) / n * 100).toFixed(2);
+const fmtDuty = d => d.toFixed(2).replace(/\.?0+$/, '');
 const state = {
-  preset: 'horse', n: 6, active: 0, slitMm: 0.8, duty: 83, speed: 8, paper: 'A4',
+  preset: 'horse', n: 6, active: 0, slitMm: 0.8, duty: dutyFor(6), speed: 8, paper: 'A4',
   playing: !matchMedia('(prefers-reduced-motion: reduce)').matches,
   peek: false, onion: true, brush: 1, offsetMm: 0, frames: [], busy: false
 };
@@ -299,7 +302,8 @@ function loadPreset(key) {
 function optics() {
   const n = state.n, slit = state.slitMm, pitch = n * slit;
   const periods = Math.max(10, Math.floor(ART_W / pitch));
-  return { n, slit, pitch, periods, cols: periods * n, artW: periods * pitch, artH: ART_H, bar: pitch * (state.duty / 100) };
+  const bar = Math.abs(state.duty - (n - 1) / n * 100) < .02 ? (n - 1) * slit : pitch * (state.duty / 100);
+  return { n, slit, pitch, periods, cols: periods * n, artW: periods * pitch, artH: ART_H, bar };
 }
 
 const optCanvas = $('optical'), octx = optCanvas.getContext('2d'), compCache = document.createElement('canvas');
@@ -323,7 +327,7 @@ function rebuildCompositeCache() {
   c.fillStyle = '#111';
   for (let col = 0; col < o.cols; col++) {
     const fr = state.frames[col % o.n], gx = Math.min(GW - 1, Math.floor((col + .5) / o.cols * GW)), sx = x + col * sw;
-    for (let gy = 0; gy < GH; gy++) if (fr[gy * GW + gx]) c.fillRect(sx, y + gy * rowH, sw + .35, rowH + .35);
+    for (let gy = 0; gy < GH; gy++) if (fr[gy * GW + gx]) c.fillRect(sx, y + gy * rowH, sw, rowH + .35);
   }
   c.fillStyle = '#57544f'; c.font = '700 11px "Space Mono", monospace';
   c.fillText(`${o.n}F · SLIT ${o.slit.toFixed(2)}MM · PITCH ${o.pitch.toFixed(2)}MM`, x, y + h + 42);
@@ -502,7 +506,7 @@ function compositePathD(ox, oy, o) {
     for (let y = 0; y < GH;) {
       if (!fr[y * GW + gx]) { y++; continue; }
       let y1 = y + 1; while (y1 < GH && fr[y1 * GW + gx]) y1++;
-      parts.push(`M${x.toFixed(3)} ${(oy + y * rh).toFixed(3)}h${(sw + .01).toFixed(3)}v${((y1 - y) * rh + .01).toFixed(3)}h${-(sw + .01).toFixed(3)}Z`);
+      parts.push(`M${x.toFixed(3)} ${(oy + y * rh).toFixed(3)}h${sw.toFixed(3)}v${((y1 - y) * rh + .01).toFixed(3)}h${(-sw).toFixed(3)}Z`);
       y = y1;
     }
   }
@@ -517,7 +521,7 @@ function regMarksSvg(ox, oy, w, h, ry, label, o) {
   let ticks = `M${ox} ${ry}H${ox + 50}`;
   for (let mm = 0; mm <= 50; mm++) ticks += `M${ox + mm} ${ry}v${mm % 10 === 0 ? -4.5 : mm % 5 === 0 ? -3 : -1.6}`;
   const nums = [0, 10, 20, 30, 40, 50].map(mm => `<text x="${ox + mm}" y="${ry + 4}" text-anchor="middle" font-size="2.6">${mm}</text>`).join('');
-  const meta = `FRAMES ${o.n} · SLIT ${o.slit.toFixed(2)} MM · BAR ${o.bar.toFixed(2)} MM (${state.duty}%) · PITCH ${o.pitch.toFixed(2)} MM · ${state.paper}`;
+  const meta = `FRAMES ${o.n} · SLIT ${o.slit.toFixed(2)} MM · BAR ${o.bar.toFixed(2)} MM (${fmtDuty(state.duty)}%) · PITCH ${o.pitch.toFixed(2)} MM · ${state.paper}`;
   return `<g id="registration" inkscape:groupmode="layer" inkscape:label="3 registration" fill="#000" font-family="Space Mono, monospace">
     <path d="${corners}" fill="none" stroke="#000" stroke-width="0.35"/>
     <rect x="${ox}" y="${oy}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" fill="none" stroke="#000" stroke-width="0.25"/>
@@ -567,7 +571,7 @@ function syncAll() {
   $('presets').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.preset)));
   $('counts').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === state.n)));
   $('slit').value = state.slitMm; $('slitv').textContent = `${o.slit.toFixed(2)} mm (pitch ${o.pitch.toFixed(2)} mm)`;
-  $('duty').value = state.duty; $('dutyv').textContent = `${state.duty}% (${o.bar.toFixed(2)} mm bar)`;
+  $('duty').value = state.duty; $('dutyv').textContent = `${fmtDuty(state.duty)}% (${o.bar.toFixed(2)} mm bar)`;
   $('speed').value = state.speed; $('speedv').textContent = `${state.speed} fps`;
   $('optmeta').innerHTML = `<b>${o.periods}</b> cycles · <b>${o.artW.toFixed(1)}×${o.artH}</b> mm`;
   $('printmeta').textContent = `2 pages (${state.paper}): Sheet 1 composite + Sheet 2 matching ${o.pitch.toFixed(2)} mm grating.`;
@@ -599,7 +603,7 @@ for (const [k, p] of Object.entries(PRESETS)) {
 for (const n of [4, 5, 6]) {
   const b = document.createElement('button'); b.type = 'button'; b.textContent = `${n} frames`; b.dataset.v = n;
   b.onclick = () => {
-    state.n = n; state.duty = Math.round((n - 1) / n * 100);
+    state.n = n; state.duty = dutyFor(n);
     if (PRESETS[state.preset]) loadPreset(state.preset);
     else { while (state.frames.length < n) state.frames.push(Uint8Array.from(state.frames.at(-1) || new Uint8Array(GW * GH))); state.frames.length = n; state.active = Math.min(state.active, n - 1); syncAll(); }
   };
