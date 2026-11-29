@@ -58,8 +58,9 @@
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
 
   @media print {
-    body { background: #fff; color: #000; }
+    html, body { margin: 0; padding: 0; background: #fff; color: #000; }
     .wrap { padding: 0; max-width: none; display: block; }
+    .stage-first > .stagewrap { margin: 0 !important; }
     .intro, .controls, .stage-bar, .stage3d, .hint { display: none !important; }
     .paper { display: block !important; border: 0; box-shadow: none; background: #fff; }
     .paper svg { width: var(--pw); height: var(--ph); }
@@ -191,26 +192,35 @@ function buildSheetSVG(st) {
   line(hrs, M, M + 10.5, PW - M, M + 10.5);
 
   const py = M + 15, ph = 132, cx = PW / 2;
-  const gAngle = st.type === 'horizontal' ? Math.max(absLat, 1) : Math.max(90 - absLat, 1), gRad = gAngle * RAD;
-  const gBase = gAngle > 82 ? 24 : clamp(58 / Math.tan(gRad), 20, 74), gH = gAngle > 82 ? 56 : gBase * Math.tan(gRad);
+  const wedge = (x, gy, deg, maxB, maxH, minB = 22) => {
+    const rad = clamp(deg, 1, 89.9) * RAD, tan = Math.tan(rad);
+    let dx = maxH / tan, h = maxH; if (dx > maxB) { dx = maxB; h = dx * tan; }
+    const base = Math.max(dx, minB);
+    const pts = dx < minB ? [[x, gy], [x + dx, gy - h], [x + base, gy - h], [x + base, gy]] : [[x, gy], [x + dx, gy - h], [x + dx, gy]];
+    return { pts, dx, h, base, rad };
+  };
+  const gAngle = st.type === 'horizontal' ? Math.max(absLat, 1) : Math.max(90 - absLat, 1);
+  const ly = py + ph + 8, lx = M + 4, gy = ly + Math.min(PH - M - ly - 14, 66);
+  const gw = wedge(lx + 6, gy, gAngle, 66, 56, 24);
 
   if (st.type === 'equatorial') {
-    const r = 56, cy = py + 62, dyH = r - 14, chord = Math.sqrt(Math.max(0, r * r - dyH * dyH));
-    const hx0 = cx - chord, hx1 = cx + chord, hy = cy + dyH, ri = r - 4, ci = Math.sqrt(Math.max(0, ri * ri - dyH * dyH));
-    cut.push(`M${hx0.toFixed(2)} ${hy.toFixed(2)}A${r} ${r} 0 1 1 ${hx1.toFixed(2)} ${hy.toFixed(2)}`);
+    // Arch silhouette with full circular dial ring cleanly above bottom fold hinge; 12 at bottom (hinge = pole side)
+    const r = 54, cy = py + 57, hy = cy + r, hx0 = cx - r, hx1 = cx + r;
+    cut.push(`M${hx0.toFixed(2)} ${hy.toFixed(2)}V${cy.toFixed(2)}A${r} ${r} 0 0 1 ${hx1.toFixed(2)} ${cy.toFixed(2)}V${hy.toFixed(2)}`);
     line(fold, hx0, hy, hx1, hy);
     poly(cut, [[hx0, hy], [hx0, hy + 15], [hx1, hy + 15], [hx1, hy]], false);
-    hrs.push(`M${(cx - ci).toFixed(2)} ${hy.toFixed(2)}A${ri} ${ri} 0 1 1 ${(cx + ci).toFixed(2)} ${hy.toFixed(2)}`);
+    hrs.push(`M${(cx - r + 4).toFixed(2)} ${cy.toFixed(2)}a${r - 4} ${r - 4} 0 1 0 ${(2 * (r - 4)).toFixed(2)} 0a${r - 4} ${r - 4} 0 1 0 ${(-2 * (r - 4)).toFixed(2)} 0`);
     hrs.push(`M${(cx - 10).toFixed(2)} ${cy.toFixed(2)}a10 10 0 1 0 20 0a10 10 0 1 0 -20 0`);
     for (let h = 5; h <= 19; h++) {
       const a = hourAngle(h, st); if (Math.abs(a) > 2.2) continue;
-      const dx = Math.sin(a), dy = -Math.cos(a);
-      line(hrs, cx + dx * 10, cy + dy * 10, cx + dx * (r - 10), cy + dy * (r - 10));
-      t(cx + dx * (r - 6.5), cy + dy * (r - 6.5) + 1.2, String(h), 3.3, ' text-anchor="middle" font-weight="700"');
-      if (h < 19) { const ah = hourAngle(h + 0.5, st); line(hrs, cx + Math.sin(ah) * (r - 14), cy - Math.cos(ah) * (r - 14), cx + Math.sin(ah) * (r - 10), cy - Math.cos(ah) * (r - 10)); }
+      // Folding the printed face up 90°−|φ| along the bottom hinge maps (u,v)=(sin a,-cos a) to (-sin a,+cos a)
+      const dx = -Math.sin(a), dy = Math.cos(a);
+      line(hrs, cx + dx * 10, cy + dy * 10, cx + dx * (r - 12), cy + dy * (r - 12));
+      t(cx + dx * (r - 7.5), cy + dy * (r - 7.5) + 1.2, String(h), 3.3, ' text-anchor="middle" font-weight="700"');
+      if (h < 19) { const ah = hourAngle(h + 0.5, st); line(hrs, cx - Math.sin(ah) * (r - 15), cy + Math.cos(ah) * (r - 15), cx - Math.sin(ah) * (r - 12), cy + Math.cos(ah) * (r - 12)); }
     }
     line(cut, cx - 4, cy, cx + 4, cy); line(hrs, cx, cy - 4, cx, cy + 4);
-    t(cx, hy + 6, `FOLD UP ${(90 - absLat).toFixed(1)}° · AIM TRUE ${pole}`, 2.4, ' text-anchor="middle" font-weight="700"');
+    t(cx, hy + 5.8, `FOLD UP ${(90 - absLat).toFixed(1)}° · POINT HINGE TRUE ${pole}`, 2.4, ' text-anchor="middle" font-weight="700"');
     t(cx, hy + 11.2, sigma > 0 ? 'UPPER: MAR–SEP · BACK: OCT–FEB' : 'UPPER: SEP–MAR · BACK: APR–AUG', 2.1, ' text-anchor="middle"');
   } else {
     // Horizontal & Vertical rectangular dial plates share clipped ray fan + mounting slot
@@ -228,7 +238,7 @@ function buildSheetSVG(st) {
         if (Number.isFinite(ht) && ht > 22) line(hrs, cx + hdx * (ht - 10), cy + hdy * (ht - 10), cx + hdx * (ht - 6), cy + hdy * (ht - 6));
       }
     }
-    const slotLen = Math.min(gBase, isH ? cy - by0 - 14 : by1 - cy - 16);
+    const slotLen = Math.min(gw.base, isH ? cy - by0 - 14 : by1 - cy - 16);
     line(fold, cx, cy, cx, cy + yDir * slotLen); line(hrs, cx - 2.5, cy, cx + 2.5, cy);
     if (isH) {
       poly(hrs, [[cx - 1.8, py + 9.7], [cx, py + 6.5], [cx + 1.8, py + 9.7]], false);
@@ -241,29 +251,27 @@ function buildSheetSVG(st) {
     t(PW - M - 6, py + ph - 5.5, st.timeMode === 'clock' ? `ZONE MERIDIAN ${fmtCoord(st.mer, 'E', 'W')}` : 'LOCAL SOLAR TIME', 2.3, ' text-anchor="end"');
   }
 
-  // Lower-left: Foldable Gnomon / Equatorial Tilt Prop
-  const ly = py + ph + 8, lx = M + 4, gy = ly + Math.min(PH - M - ly - 16, 72);
+  // Lower-left: Foldable Gnomon / Equatorial Tilt Prop (bounded safely inside [ly..gy+10] for all 0°..85°)
   if (st.type === 'equatorial') {
-    const wA = clamp(90 - absLat, 4, 86), wb = clamp(54 / Math.tan(wA * RAD), 22, 62), wh = wb * Math.tan(wA * RAD);
-    poly(cut, [[lx, gy], [lx + wb, gy - wh], [lx + wb, gy]], false); line(fold, lx, gy, lx + wb, gy);
-    poly(cut, [[lx, gy], [lx + 3, gy + 10], [lx + wb - 3, gy + 10], [lx + wb, gy]], false);
-    t(lx + wb * 0.52, gy - Math.min(wh * 0.25, 14), `PROP ${wA.toFixed(1)}°`, 2.6, ' text-anchor="middle" font-weight="700"');
-    t(lx + wb / 2, gy + 6.5, 'FOLD TAB 90°', 2.1, ' text-anchor="middle"');
-    const fx = lx + wb + 12, fw = 12, fh = 52;
+    const wA = clamp(90 - absLat, 4, 89.9), pw = wedge(lx, gy, wA, 62, 56, 22);
+    poly(cut, pw.pts, false); line(fold, lx, gy, lx + pw.base, gy);
+    poly(cut, [[lx, gy], [lx + 3, gy + 10], [lx + pw.base - 3, gy + 10], [lx + pw.base, gy]], false);
+    t(lx + pw.base * 0.56, gy - Math.min(pw.h * 0.28, 16), `PROP ${wA.toFixed(1)}°`, 2.5, ' text-anchor="middle" font-weight="700"');
+    t(lx + pw.base / 2, gy + 6.5, 'FOLD TAB 90°', 2.1, ' text-anchor="middle"');
+    const fx = lx + pw.base + 12, fw = 12, fh = 52;
     poly(cut, [[fx, gy], [fx + fw * 0.35, gy - fh], [fx + fw * 0.65, gy - fh], [fx + fw, gy]], false); line(fold, fx, gy, fx + fw, gy);
     poly(cut, [[fx, gy], [fx, gy + 10], [fx + fw, gy + 10], [fx + fw, gy]], false);
     t(fx + fw / 2, gy - fh - 2.5, 'GNOMON', 2.2, ' text-anchor="middle" font-weight="700"');
   } else {
     const gx = lx + 6;
-    poly(cut, gAngle > 82 ? [[gx, gy], [gx, gy - gH], [gx + gBase, gy - gH], [gx + gBase, gy]] : [[gx, gy], [gx + gBase, gy - gH], [gx + gBase, gy]], false);
-    line(fold, gx, gy, gx + gBase, gy);
-    poly(cut, [[gx, gy], [gx + 3, gy + 10], [gx + gBase - 3, gy + 10], [gx + gBase, gy]], false);
-    t(gx + gBase / 2, gy + 6.5, 'FOLD 90° & ATTACH TO SLOT', 2.1, ' text-anchor="middle"');
-    t(gx + gBase * 0.64, gy - Math.min(gH * 0.28, 16), `GNOMON ${gAngle.toFixed(1)}°`, 2.6, ' text-anchor="middle" font-weight="700"');
-    if (gAngle <= 82) {
-      const mx = gx + gBase * 0.48 - Math.sin(gRad) * 3.2, my = gy - gH * 0.48 - Math.cos(gRad) * 3.2, ar = Math.min(14, gBase * 0.45);
-      t(mx, my, 'STYLE EDGE', 2.1, ` text-anchor="middle" transform="rotate(${(-Math.atan2(gH, gBase) * DEG).toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)})"`);
-      hrs.push(`M${(gx + ar).toFixed(2)} ${gy.toFixed(2)}A${ar.toFixed(2)} ${ar.toFixed(2)} 0 0 0 ${(gx + ar * Math.cos(gRad)).toFixed(2)} ${(gy - ar * Math.sin(gRad)).toFixed(2)}`);
+    poly(cut, gw.pts, false); line(fold, gx, gy, gx + gw.base, gy);
+    poly(cut, [[gx, gy], [gx + 3, gy + 10], [gx + gw.base - 3, gy + 10], [gx + gw.base, gy]], false);
+    t(gx + gw.base / 2, gy + 6.5, 'FOLD 90° & ATTACH TO SLOT', 2.0, ' text-anchor="middle"');
+    t(gx + gw.base * 0.58, gy - Math.min(gw.h * 0.3, 16), `${gAngle.toFixed(1)}°`, 2.6, ' text-anchor="middle" font-weight="700"');
+    if (gw.dx >= 12) {
+      const mx = gx + gw.dx * 0.48 - Math.sin(gw.rad) * 3.2, my = gy - gw.h * 0.48 - Math.cos(gw.rad) * 3.2, ar = Math.min(14, gw.dx * 0.45);
+      t(mx, my, 'STYLE EDGE', 2.1, ` text-anchor="middle" transform="rotate(${(-Math.atan2(gw.h, gw.dx) * DEG).toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)})"`);
+      hrs.push(`M${(gx + ar).toFixed(2)} ${gy.toFixed(2)}A${ar.toFixed(2)} ${ar.toFixed(2)} 0 0 0 ${(gx + ar * Math.cos(gw.rad)).toFixed(2)} ${(gy - ar * Math.sin(gw.rad)).toFixed(2)}`);
     }
   }
 
@@ -289,7 +297,7 @@ function buildSheetSVG(st) {
   const gy0 = sy + 14;
   line(cut, rx, gy0, rx + 8, gy0); t(rx + 10, gy0 + 1, '1. CUT SOLID LINES', 2.3, ' font-weight="700"');
   line(fold, rx, gy0 + 5.5, rx + 8, gy0 + 5.5); t(rx + 10, gy0 + 6.5, '2. SCORE & FOLD DASHED 90°', 2.3, ' font-weight="700"');
-  t(rx, gy0 + 12, st.type === 'vertical' ? `3. MOUNT PLUMB ON ${wallFace} WALL` : `3. AIM ARROW TRUE ${pole} ON SILL`, 2.3, ' font-weight="700"');
+  t(rx, gy0 + 12, st.type === 'vertical' ? `3. MOUNT PLUMB ON ${wallFace} WALL` : st.type === 'equatorial' ? `3. POINT HINGE TRUE ${pole} ON SILL` : `3. AIM ARROW TRUE ${pole} ON SILL`, 2.3, ' font-weight="700"');
 
   const gLayer = (id, label, stroke, w, arr, ex = '') => `<g id="${id}" inkscape:groupmode="layer" inkscape:label="${label}" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"${ex}>${arr.map(d => `<path d="${d}"/>`).join('')}</g>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${PW}mm" height="${PH}mm" viewBox="0 0 ${PW} ${PH}" role="img" aria-label="Printable ${typeLabel.toLowerCase()} paper sundial for ${esc(st.name)} at ${fmtCoord(st.lat, 'N', 'S')}">`
@@ -385,7 +393,7 @@ function build3DStageSVG(st, sol) {
       body += `<line x1="${x1p.toFixed(1)}" y1="${y1p.toFixed(1)}" x2="${x2p.toFixed(1)}" y2="${y2p.toFixed(1)}" stroke="#111" stroke-opacity="${h === 12 ? '.9' : '.45'}" stroke-width="${h === 12 ? 1.8 : 1}"/>`
         + `<text x="${lx.toFixed(1)}" y="${(ly + 3.5).toFixed(1)}" text-anchor="middle" font-family="Space Mono, monospace" font-size="11" font-weight="700" fill="#111">${h}</text>`;
     }
-    const gDown = 58 * Math.sin(Math.max(absPhi, 0.12)), gOut = 58 * Math.cos(Math.max(absPhi, 0.12)), gTip = [0, -gOut, zRoot - gDown];
+    const gDown = 58 * Math.sin(absPhi), gOut = 58 * Math.cos(absPhi), gTip = [0, -gOut, zRoot - gDown];
     if (!wallLit) badge = !sunUp ? 'SUN BELOW HORIZON' : `BEHIND ${sigma > 0 ? 'SOUTH' : 'NORTH'} WALL`;
     drawGnomon(wProj, [0, 0, zRoot], [0, 0, zRoot - gDown], gTip, wallLit ? [gTip[0] - (-gTip[1] / wallDot) * sx, 0, gTip[2] - (-gTip[1] / wallDot) * sz] : null);
   }
@@ -526,8 +534,8 @@ function loadHash() {
   if (['horizontal', 'equatorial', 'vertical'].includes(p[2])) state.type = p[2];
   state.mer = Number.isFinite(mer) ? clamp(Math.round(mer), -180, 180) : Math.round(state.lon / 15) * 15;
   if (p[4]) { try { state.name = decodeURIComponent(p[4]).slice(0, 28) || 'Custom'; } catch {} }
-  if (['solar', 'clock'].includes(p[5])) state.timeMode = p[5];
-  if (PAPERS[p[6]]) state.paper = p[6];
+  state.timeMode = ['solar', 'clock'].includes(p[5]) ? p[5] : 'solar';
+  state.paper = PAPERS[p[6]] ? p[6] : 'A4';
 }
 window.addEventListener('hashchange', () => { loadHash(); render(); });
 loadHash(); render(); setInterval(updateAlignReadout, 30000);
