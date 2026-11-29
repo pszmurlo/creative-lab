@@ -51,7 +51,7 @@
     .stagewrap { width: min(100%, max(440px, 100svh - 210px)); }
   }
   .stage { position: relative; }
-  canvas#c { display: block; width: 100%; height: auto; aspect-ratio: 1; border: 3px solid var(--line);
+  canvas#c { display: block; box-sizing: border-box; width: 100%; height: auto; aspect-ratio: 1; border: 3px solid var(--line);
              background: var(--field); transition: opacity 220ms cubic-bezier(.23, 1, .32, 1); }
   canvas#c.loading { opacity: .45; transition-delay: 200ms; }
 
@@ -1083,19 +1083,51 @@
   cv.width = cv.height = Math.round(1000 * dpr);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => draw());
 
-  const h = location.hash.slice(1).split(',');
-  if (h.length >= 4 && isFinite(h[0]) && isFinite(h[1]) && h[0] !== '' && h[1] !== '') {
-    const la = +h[0], lo = +h[1];
-    const sz = [16, 24, 32].includes(+h[2]) ? +h[2] : 24;
-    const pal = PALETTES[h[3]] ? h[3] : 'architectural';
-    const nm = decodeURIComponent(h.slice(4).join(',') || 'Street Block');
-    state.size = sz; state.palette = pal;
-    document.querySelectorAll('#sizes button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.size === sz)));
-    document.querySelectorAll('#palettes button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.pal === pal)));
-    loadPlace(la, lo, nm);
-  } else {
-    loadPlace(state.lat, state.lon, state.name);
+  function parseHash() {
+    const raw = location.hash.slice(1);
+    if (!raw) return null;
+    const h = raw.split(',');
+    if (h.length < 4 || h[0] === '' || h[1] === '') return null;
+    const lat = +h[0], lon = +h[1];
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+    const size = [16, 24, 32].includes(+h[2]) ? +h[2] : 24;
+    const palette = PALETTES[h[3]] ? h[3] : 'architectural';
+    const rawName = h.slice(4).join(',');
+    let name = 'Street Block';
+    if (rawName) {
+      try { name = decodeURIComponent(rawName) || 'Street Block'; }
+      catch { name = rawName; }
+    }
+    return { lat, lon, size, palette, name };
   }
+
+  function applyHash(isInit) {
+    const parsed = parseHash();
+    if (!parsed) {
+      if (isInit) loadPlace(state.lat, state.lon, state.name);
+      return;
+    }
+    const sameArea = !isInit && state.data &&
+      Math.abs(parsed.lat - state.lat) < 1e-5 &&
+      Math.abs(parsed.lon - state.lon) < 1e-5 &&
+      parsed.size === state.size;
+    if (sameArea && parsed.palette === state.palette && parsed.name === state.name) return;
+
+    state.size = parsed.size;
+    state.palette = parsed.palette;
+    document.querySelectorAll('#sizes button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.size === parsed.size)));
+    document.querySelectorAll('#palettes button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.pal === parsed.palette)));
+
+    if (sameArea) {
+      state.name = parsed.name;
+      rebuildModel(false);
+    } else {
+      loadPlace(parsed.lat, parsed.lon, parsed.name);
+    }
+  }
+
+  window.addEventListener('hashchange', () => applyHash(false));
+  applyHash(true);
 })();
 </script>
 </body>
