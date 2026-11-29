@@ -702,7 +702,7 @@
 
     const endKey = wk.days[6];
     const todayKey = dayKeyLocal(new Date());
-    const streakRef = endKey > todayKey ? todayKey : endKey;
+    const streakRef = useSample ? endKey : (endKey > todayKey ? todayKey : endKey);
     const wkSet = new Set(wk.days);
     const dailyTotals = [0, 0, 0, 0, 0, 0, 0];
 
@@ -763,10 +763,10 @@
   /* ---------- Ink Palette Helper (reuses INKS from posters.js) ---------- */
   function themeFor(inkKey) {
     const cover = INKS[inkKey] || INKS.signal;
-    // Choose a high-contrast accent that prints crisply on newsprint paper
+    // Choose a high-contrast accent that prints crisply on newsprint paper and holds >=4.5:1 with white labels
     const paperAccentMap = {
       newsprint: '#ff3b1f',
-      safety:    '#c99700',
+      safety:    '#855d00',
       klein:     '#1c2ad6',
       concrete:  '#0047ff',
       blackout:  '#ff3b1f',
@@ -1011,7 +1011,12 @@
         font(ctx, 18, F.mono);
         const lines = wrap(ctx, snip, sw - 74);
         lines.slice(0, 3).forEach((ln, li) => {
-          const out = li === 2 && lines.length > 3 ? truncateFit(ctx, ln, sw - 74) : ln;
+          let out = ln;
+          if (li === 2 && lines.length > 3) {
+            let s = ln.replace(/[.,;:\s]+$/, '');
+            while (s.length > 4 && ctx.measureText(s + '…').width > sw - 74) s = s.slice(0, -1);
+            out = s.trimEnd() + '…';
+          }
           ctx.fillText(out, sx, ry + 26 + li * 26);
         });
         ctx.fillStyle = th.dim;
@@ -1514,16 +1519,17 @@
     font(ctx, 17, F.mono);
     ctx.fillText('SAVED FROM X', M + 16, y + 26);
 
-    // Framed brutalist quote card
+    // Framed brutalist quote card (use accent shadow + dark border when ink.ink is light so card separates cleanly)
     const cardY = y + 66;
     const cardH = 778;
+    const lightInk = ink.ink.toLowerCase() === '#f2f0eb';
     // Offset drop shadow
-    ctx.fillStyle = ink.ink;
+    ctx.fillStyle = lightInk ? ink.acc : ink.ink;
     ctx.fillRect(M + 14, cardY + 14, INNER - 14, cardH);
     // Card paper fill
     ctx.fillStyle = th.paper;
     ctx.fillRect(M, cardY, INNER - 14, cardH);
-    ctx.strokeStyle = ink.ink;
+    ctx.strokeStyle = lightInk ? '#111111' : ink.ink;
     ctx.lineWidth = 6;
     ctx.strokeRect(M, cardY, INNER - 14, cardH);
 
@@ -2077,23 +2083,36 @@
   });
 
   /* ---------- Restore URL Hash & Boot ---------- */
-  const h = new URLSearchParams(location.hash.slice(1));
-  const parsedMon = mondayFromIsoCode(h.get('w'));
-  if (parsedMon) state.monKey = parsedMon;
-  if (h.get('v') === 'sheet' || h.get('v') === 'spreads') state.view = h.get('v');
-  const sp = Number(h.get('sp'));
-  if (Number.isInteger(sp) && sp >= 0 && sp < SPREADS.length) state.spread = sp;
-  if (INKS[h.get('ink')]) state.ink = h.get('ink');
-  if (SHEET_PAPERS[h.get('paper')]) state.paper = h.get('paper');
-  if (h.get('g') === '0') state.guides = false;
-  if (h.get('sample') === '1') state.sampleOverride = true;
-  else if (h.get('sample') === '0') state.sampleOverride = false;
-  const bmParam = Number(h.get('bm'));
-  if (h.has('bm') && Number.isInteger(bmParam) && bmParam >= 0 && bmParam < BOOKMARK_POOL.length) {
-    state.bmIdx = bmParam;
-  } else {
-    state.bmIdx = defaultBmIndex(isoWeekInfo(state.monKey));
+  function restoreFromHash() {
+    state.monKey = todayMon;
+    state.view = 'spreads';
+    state.spread = 0;
+    state.ink = 'signal';
+    state.paper = 'A4';
+    state.guides = true;
+    state.sampleOverride = null;
+
+    const h = new URLSearchParams(location.hash.slice(1));
+    const parsedMon = mondayFromIsoCode(h.get('w'));
+    if (parsedMon) state.monKey = parsedMon;
+    if (h.get('v') === 'sheet' || h.get('v') === 'spreads') state.view = h.get('v');
+    const sp = Number(h.get('sp'));
+    if (h.has('sp') && Number.isInteger(sp) && sp >= 0 && sp < SPREADS.length) state.spread = sp;
+    if (INKS[h.get('ink')]) state.ink = h.get('ink');
+    if (SHEET_PAPERS[h.get('paper')]) state.paper = h.get('paper');
+    if (h.get('g') === '0') state.guides = false;
+    if (h.get('sample') === '1') state.sampleOverride = true;
+    else if (h.get('sample') === '0') state.sampleOverride = false;
+    const bmParam = Number(h.get('bm'));
+    if (h.has('bm') && Number.isInteger(bmParam) && bmParam >= 0 && bmParam < BOOKMARK_POOL.length) {
+      state.bmIdx = bmParam;
+    } else {
+      state.bmIdx = defaultBmIndex(isoWeekInfo(state.monKey));
+    }
   }
+
+  restoreFromHash();
+  addEventListener('hashchange', () => { restoreFromHash(); render(); });
 
   Promise.race([
     Promise.allSettled([
