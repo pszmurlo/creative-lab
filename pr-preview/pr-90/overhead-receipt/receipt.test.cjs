@@ -46,3 +46,39 @@ test('an old API snapshot cannot carry a live badge', () => {
   assert.match(elements.get('mode').textContent, /STALE/);
   assert.match(elements.get('freshness').textContent, /Stale data/);
 });
+
+test('live sampling spans one past orbit in batches the provider accepts', () => {
+  const { context } = setup();
+  const end = 1767268800;
+  const timestamps = vm.runInContext(`trackTimestamps(${end})`, context);
+  assert.equal(timestamps.length, 30);
+  assert.ok(timestamps.every(Number.isInteger));
+  assert.ok(timestamps.every((t, i) => t < end && (i === 0 || t > timestamps[i - 1])));
+  const minutes = (end - timestamps[0]) / 60;
+  assert.ok(minutes >= 90 && minutes <= 95, `spans ${minutes} min`);
+  const groups = vm.runInContext(`batches(trackTimestamps(${end}))`, context);
+  assert.ok(groups.every(group => group.length <= 10));
+  assert.deepEqual(groups.flat(), timestamps);
+});
+
+test('the track splits at the date line instead of crossing the map', () => {
+  const { context } = setup();
+  const path = vm.runInContext(`trackPath([
+    { latitude: 10, longitude: 170 }, { latitude: 20, longitude: -170 }, { latitude: 30, longitude: -150 },
+  ])`, context);
+  assert.equal(path, 'M350,80L360,75M0,75L10,70L30,60');
+  const back = vm.runInContext(`trackPath([{ latitude: 0, longitude: -175 }, { latitude: 0, longitude: 175 }])`, context);
+  assert.equal(back, 'M5,90L0,90M360,90L355,90');
+});
+
+test('the sample orbit is a plausible full ISS ground track', () => {
+  const { context } = setup();
+  const samples = vm.runInContext('data.samples', context);
+  assert.equal(samples.length, 31);
+  assert.equal(vm.runInContext('data.current === data.samples[30]', context), true);
+  assert.ok(samples.every(p => Math.abs(p.latitude) <= 51.7 && Math.abs(p.longitude) <= 180));
+  const lats = samples.map(p => p.latitude);
+  assert.ok(Math.max(...lats) > 50 && Math.min(...lats) < -50, 'reaches both inclination limits');
+  const wraps = samples.filter((p, i) => i && Math.abs(p.longitude - samples[i - 1].longitude) > 180).length;
+  assert.equal(wraps, 1, 'crosses the date line once');
+});
