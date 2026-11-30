@@ -301,7 +301,7 @@ function loadPreset(key) {
 /* ---------- Optical geometry & live barrier-grid stage ---------- */
 function optics() {
   const n = state.n, slit = state.slitMm, pitch = n * slit;
-  const periods = Math.max(10, Math.floor(ART_W / pitch));
+  const periods = Math.max(10, Math.floor(ART_W / pitch + 1e-9)); // 144 / (6 * 0.8) is 29.999…, not 30
   const bar = Math.abs(state.duty - (n - 1) / n * 100) < .02 ? (n - 1) * slit : pitch * (state.duty / 100);
   return { n, slit, pitch, periods, cols: periods * n, artW: periods * pitch, artH: ART_H, bar };
 }
@@ -334,6 +334,7 @@ function rebuildCompositeCache() {
   c.textAlign = 'right'; c.fillText('DRAG GRATING OR USE ← →', x + w, y + h + 42); c.textAlign = 'left';
 }
 
+const stageAria = { now: null, text: null };
 function drawStage() {
   const o = optics(), { x, y, w, h, pxPerMm } = stageLayout;
   octx.drawImage(compCache, 0, 0);
@@ -352,8 +353,15 @@ function drawStage() {
   octx.fillStyle = '#ff3b1f'; octx.fillRect(tabX, gy0 - 1, 124, 18);
   octx.fillStyle = '#fff'; octx.font = '700 10px "Space Mono", monospace'; octx.fillText('◀ ACETATE MASK ▶', tabX + 8, gy0 + 11);
   const curFrame = (((Math.round(state.offsetMm / o.slit)) % o.n) + o.n) % o.n + 1;
-  $('stage').setAttribute('aria-valuenow', String(Math.round(state.offsetMm * 10)));
-  $('stage').setAttribute('aria-valuetext', `Frame ${curFrame} of ${o.n}, offset ${state.offsetMm.toFixed(1)} mm`);
+  // While Auto-slide runs, announce only frame changes; the exact offset is set once it stops
+  if (state.playing && dragX === null) {
+    const t = `Frame ${curFrame} of ${o.n}, auto-sliding`;
+    if (stageAria.text !== t) { stageAria.text = t; $('stage').setAttribute('aria-valuetext', t); }
+    return;
+  }
+  const valNow = String(Math.round(state.offsetMm * 10)), valText = `Frame ${curFrame} of ${o.n}, offset ${state.offsetMm.toFixed(1)} mm`;
+  if (stageAria.now !== valNow) { stageAria.now = valNow; $('stage').setAttribute('aria-valuenow', valNow); }
+  if (stageAria.text !== valText) { stageAria.text = valText; $('stage').setAttribute('aria-valuetext', valText); }
 }
 
 /* ---------- Pixel editor, onion-skin & frame strip ---------- */
@@ -454,7 +462,9 @@ stageEl.addEventListener('keydown', e => {
   const o = optics(), step = e.shiftKey ? o.slit / 4 : o.slit;
   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
     e.preventDefault(); state.playing = false; $('play').setAttribute('aria-pressed', 'false');
-    state.offsetMm = clampOffset(state.offsetMm + (e.key === 'ArrowRight' ? step : -step)); drawStage();
+    // Clamp to a whole number of slits so the next arrow press still lands on a frame, not between two
+    const lim = Math.floor(MAX_OFFSET_MM / o.slit + 1e-9) * o.slit;
+    state.offsetMm = Math.max(-lim, Math.min(lim, state.offsetMm + (e.key === 'ArrowRight' ? step : -step))); drawStage();
   } else if (e.key === 'Home') { e.preventDefault(); state.offsetMm = 0; drawStage(); }
 });
 
@@ -609,7 +619,8 @@ function tick(ts) {
     if (state.offsetMm >= o.pitch * 2) state.offsetMm -= o.pitch * 2;
     drawStage();
   }
-  flipAccum += dt * state.speed;
+  // The flipbook moves only while Play is on, so reduced motion (which starts paused) keeps it still
+  if (state.playing) flipAccum += dt * state.speed;
   if (flipAccum >= 1) {
     flipIdx = (flipIdx + Math.floor(flipAccum)) % state.n; flipAccum %= 1;
     drawFrameTo(fctx, state.frames[flipIdx], flipCanvas.width, flipCanvas.height);
@@ -636,7 +647,7 @@ $('slit').oninput = e => { state.slitMm = +e.target.value; syncAll(); };
 $('duty').oninput = e => { state.duty = +e.target.value; syncAll(); };
 $('speed').oninput = e => { state.speed = +e.target.value; $('speedv').textContent = `${state.speed} fps`; };
 $('paper').onchange = e => { state.paper = e.target.value; syncAll(); };
-$('play').onclick = () => { state.playing = !state.playing; $('play').setAttribute('aria-pressed', String(state.playing)); };
+$('play').onclick = () => { state.playing = !state.playing; $('play').setAttribute('aria-pressed', String(state.playing)); drawStage(); };
 $('peek').onclick = () => { state.peek = !state.peek; $('peek').setAttribute('aria-pressed', String(state.peek)); drawStage(); };
 $('center').onclick = () => { state.offsetMm = 0; state.peek = false; $('peek').setAttribute('aria-pressed', 'false'); drawStage(); };
 $('onion').onclick = () => { state.onion = !state.onion; $('onion').setAttribute('aria-pressed', String(state.onion)); drawEditor(); };
