@@ -145,15 +145,15 @@
     <details class="dna-method">
       <summary>How the visual similarity is calculated</summary>
       <div>
-        <p>This is a deterministic, heuristic comparison of pixels and framing—not AI, probability, confidence, authorship, or scene understanding. The five bounded scores below are combined as a weighted arithmetic mean.</p>
+        <p>This is a deterministic, heuristic comparison of pixels and framing—not AI, probability, confidence, authorship, or scene understanding. Four raw signals, each between 0 and 1, are combined as a weighted mean, and paintings are ranked by that mean.</p>
         <ul>
-          <li><b>Composition · 35%:</b> average root-mean-square difference between 16×16, per-image normalized luminance maps; similarity is 1 minus that difference divided by 2.</li>
+          <li><b>Composition · 35%:</b> average root-mean-square difference between 16×16, per-image normalized luminance maps; similarity is 1 minus that difference divided by 2. A featureless image scores 0.</li>
           <li><b>Tonal mass · 20%:</b> average absolute difference between 4×4 absolute luminance maps, scaled by 255.</li>
           <li><b>Palette · 25%:</b> symmetric share-weighted nearest-colour distance between up to six dominant colours in CIELAB, scaled by 100.</li>
-          <li><b>Framing · 15%:</b> log aspect-ratio difference, with a 4:1 ratio difference reaching zero similarity.</li>
-          <li><b>Orientation · 5%:</b> 1 for the same portrait, landscape, or square class; 0.5 when one is square; otherwise 0.</li>
+          <li><b>Framing · 20%:</b> three quarters log aspect-ratio difference (a 4:1 difference reaches zero), one quarter orientation (1 for the same portrait, landscape, or square class; 0.5 when one is square; otherwise 0).</li>
         </ul>
-        <p>Mirrored mode reflects spatial signals before comparing them. It does not change palette, framing, or orientation.</p>
+        <p>Raw signals run high: two unrelated paintings average 64%. So every percentage shown is rescaled against the <span class="ncount"></span> paintings in the index: 0% means no closer than the average pair of unrelated paintings, and 100% means identical. Each card is rescaled against its own average, and the headline against the average weighted mean, so the headline is not the average of the cards. Rescaling never changes the ranking.</p>
+        <p>Mirrored mode reflects spatial signals before comparing them. It does not change palette or framing.</p>
       </div>
     </details>
   </section>
@@ -161,7 +161,7 @@
   <h2>Next closest</h2>
   <ul class="runners" id="runners"></ul>
 
-  <p class="credit">Paintings: public-domain works from <a href="https://www.metmuseum.org/about-the-met/policies-and-documents/open-access">The Met Open Access</a>, <span id="ncount"></span> in the local index. Photo pixels and fingerprints stay in this tab.</p>
+  <p class="credit">Paintings: public-domain works from <a href="https://www.metmuseum.org/about-the-met/policies-and-documents/open-access">The Met Open Access</a>, <span class="ncount"></span> in the local index. Photo pixels and fingerprints stay in this tab.</p>
 </main>
 
 <script src="paintings.js"></script>
@@ -178,7 +178,7 @@ const P = (window.PAINTINGS || []).flatMap(painting => {
     return [];
   }
 });
-$('ncount').textContent = P.length;
+document.querySelectorAll('.ncount').forEach(element => { element.textContent = P.length; });
 $('twins').disabled = !P.length;
 
 const sampleCanvas = document.createElement('canvas');
@@ -213,6 +213,7 @@ function rank(fp, exclude) {
       fp: painting.dna,
       score: flip ? mirrored.score : straight.score,
       scores: flip ? mirrored.scores : straight.scores,
+      shown: DNA.calibrate(flip ? mirrored : straight),
       flip,
     };
   }).sort((a, b) => b.score - a.score || a.p.id - b.p.id).slice(0, 9);
@@ -316,7 +317,7 @@ function paletteCaption(fp) {
 function frameVisual(fp, label) {
   const visual = make('div', 'dna-frame-visual');
   visual.setAttribute('role', 'img');
-  visual.setAttribute('aria-label', `${label}: ${fp.orientation}, ${DNA.formatRatio(fp.ar)}`);
+  visual.setAttribute('aria-label', `${label} frame: ${fp.orientation}, ${DNA.formatRatio(fp.ar)}`);
   const box = make('span', 'dna-frame-box');
   box.style.width = `${fp.ar >= 1 ? 42 : 42 * fp.ar}px`;
   box.style.height = `${fp.ar >= 1 ? 42 / fp.ar : 42}px`;
@@ -353,41 +354,41 @@ function renderDNA(match) {
   const rightTonal = match.flip ? right.massF : right.mass;
   const cards = [
     dnaCard(
-      'Composition', match.scores.composition,
+      'Composition', match.shown.scores.composition,
       'The arrangement of normalized light and dark detail, independent of overall exposure.',
       comparisonSide(leftLabel, mapVisual(left.Lz, 16, `${leftLabel} normalized luminance map`, true), '16×16 light map'),
       comparisonSide(rightLabel, mapVisual(rightComposition, 16, `${rightLabel} normalized luminance map`, true), '16×16 light map'),
     ),
     dnaCard(
-      'Tonal mass', match.scores.tonal,
+      'Tonal mass', match.shown.scores.tonal,
       'The coarse placement and absolute level of bright and dark areas.',
       comparisonSide(leftLabel, mapVisual(left.mass, 4, `${leftLabel} tonal-mass map`), '4×4 tonal masses'),
       comparisonSide(rightLabel, mapVisual(rightTonal, 4, `${rightLabel} tonal-mass map`), '4×4 tonal masses'),
     ),
     dnaCard(
-      'Palette', match.scores.palette,
+      'Palette', match.shown.scores.palette,
       'Up to six dominant colours, compared by perceptual lightness and chroma rather than exact pixels.',
       comparisonSide(leftLabel, paletteVisual(left, leftLabel), paletteCaption(left)),
       comparisonSide(rightLabel, paletteVisual(right, rightLabel), paletteCaption(right)),
     ),
     dnaCard(
-      'Framing', match.scores.framing,
-      'Aspect ratio on a logarithmic scale, so 1:2 and 2:1 are equally far from square.',
-      comparisonSide(leftLabel, frameVisual(left, leftLabel), DNA.formatRatio(left.ar)),
-      comparisonSide(rightLabel, frameVisual(right, rightLabel), DNA.formatRatio(right.ar)),
-    ),
-    dnaCard(
-      'Orientation', match.scores.orientation,
-      'Portrait, landscape, or square. This is a small class-level check, not a subject cue.',
-      comparisonSide(leftLabel, frameVisual(left, leftLabel), left.orientation),
-      comparisonSide(rightLabel, frameVisual(right, rightLabel), right.orientation),
+      'Framing', match.shown.scores.framing,
+      'Aspect ratio on a logarithmic scale, plus whether both are portrait, landscape, or square.',
+      comparisonSide(leftLabel, frameVisual(left, leftLabel), `${DNA.formatRatio(left.ar)} ${left.orientation}`),
+      comparisonSide(rightLabel, frameVisual(right, rightLabel), `${DNA.formatRatio(right.ar)} ${right.orientation}`),
     ),
   ];
   $('dna-grid').replaceChildren(...cards);
-  const ranked = Object.entries(match.scores).sort((a, b) => b[1] * DNA.WEIGHTS[b[0]] - a[1] * DNA.WEIGHTS[a[0]]);
-  const [largestContribution] = ranked[0];
-  const signalNames = { composition: 'composition', tonal: 'tonal mass', palette: 'palette', framing: 'framing', orientation: 'orientation' };
-  $('dna-summary').textContent = `${pct(match.score)}% is the weighted mean of the five signals. ${signalNames[largestContribution]} contributes the most after weighting.${match.flip ? ' The painting is mirrored to align spatial signals.' : ''} This describes visual form, not subject matter.`;
+  // The signal that lifts this pair furthest above the average unrelated pair, after weighting.
+  const [lead, lift] = Object.keys(DNA.WEIGHTS)
+    .map(key => [key, (match.scores[key] - DNA.TYPICAL[key]) * DNA.WEIGHTS[key]])
+    .sort((a, b) => b[1] - a[1])[0];
+  const signalNames = { composition: 'Composition', tonal: 'Tonal mass', palette: 'Palette', framing: 'Framing' };
+  const headline = pct(match.shown.score) > 0
+    ? `${pct(match.shown.score)}% on a scale where 0% is the average pair of unrelated paintings and 100% is identical.`
+    : '0%: no closer than the average pair of unrelated paintings.';
+  const leader = lift > 0 && pct(match.shown.score) > 0 ? ` ${signalNames[lead]} lifts it most above average.` : '';
+  $('dna-summary').textContent = `${headline}${leader}${match.flip ? ' The painting is mirrored to align spatial signals.' : ''} This describes visual form, not subject matter.`;
   $('dna').hidden = false;
 }
 
@@ -432,6 +433,36 @@ function show() {
     return;
   }
 
+  // Score, cards and runner-ups come straight from the match data, so they always describe current.matches.
+  setScore(`${pct(match.shown.score)}%`, 'visual similarity');
+  renderDNA(match);
+  const moodIds = [...(current.kind === 'painting' ? [current.item] : []), ...current.matches.map(result => result.p)]
+    .slice(0, 5).map(painting => painting.id);
+  $('mood').href = `../moodboard/#ids=${moodIds.join(',')}`;
+  $('mood').removeAttribute('aria-disabled');
+  const state = current;
+  $('runners').replaceChildren(...state.matches.map((result, index) => {
+    const item = document.createElement('li');
+    const button = make('button', 'pick framed');
+    button.type = 'button';
+    button.setAttribute('aria-pressed', String(index === state.pick));
+    const thumbnail = paintingImage(result.p, result.flip);
+    thumbnail.alt = '';
+    thumbnail.loading = 'lazy';
+    const caption = make('span', 'caption');
+    caption.append(make('em', '', `${pct(result.shown.score)}%`), ` ${result.p.t.length > 48 ? `${result.p.t.slice(0, 46)}…` : result.p.t}`);
+    button.setAttribute('aria-label', `${result.p.t} by ${result.p.a}, ${pct(result.shown.score)}% visual similarity${result.flip ? ', mirrored' : ''}`);
+    button.addEventListener('click', () => {
+      if (state !== current) return;
+      state.pick = index;
+      show();
+    });
+    button.append(thumbnail, caption);
+    item.append(button);
+    return item;
+  }));
+
+  // Only the painting and its caption wait for the remote image; the token drops a decode that a newer pick replaced.
   const image = paintingImage(match.p, match.flip);
   Promise.resolve(image.decode ? image.decode() : undefined).catch(() => {}).then(() => {
     if (token !== show.token) return;
@@ -440,28 +471,6 @@ function show() {
     if (!calm.matches && image.animate) {
       image.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'cubic-bezier(.23, 1, .32, 1)' });
     }
-    setScore(`${pct(match.score)}%`, 'visual similarity');
-    renderDNA(match);
-    const moodIds = [...(current.kind === 'painting' ? [current.item] : []), ...current.matches.map(result => result.p)]
-      .slice(0, 5).map(painting => painting.id);
-    $('mood').href = `../moodboard/#ids=${moodIds.join(',')}`;
-    $('mood').removeAttribute('aria-disabled');
-    $('runners').replaceChildren(...current.matches.map((result, index) => {
-      const item = document.createElement('li');
-      const button = make('button', 'pick framed');
-      button.type = 'button';
-      button.setAttribute('aria-pressed', String(index === current.pick));
-      const thumbnail = paintingImage(result.p, result.flip);
-      thumbnail.alt = '';
-      thumbnail.loading = 'lazy';
-      const caption = make('span', 'caption');
-      caption.append(make('em', '', `${pct(result.score)}%`), ` ${result.p.t.length > 48 ? `${result.p.t.slice(0, 46)}…` : result.p.t}`);
-      button.setAttribute('aria-label', `${result.p.t} by ${result.p.a}, ${pct(result.score)}% visual similarity${result.flip ? ', mirrored' : ''}`);
-      button.addEventListener('click', () => { current.pick = index; show(); });
-      button.append(thumbnail, caption);
-      item.append(button);
-      return item;
-    }));
   });
   document.querySelectorAll('.photos button').forEach(button => {
     button.setAttribute('aria-pressed', String(current.kind === 'photo' && button._photo === current.item));
