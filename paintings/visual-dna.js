@@ -8,8 +8,21 @@
     composition: .35,
     tonal: .20,
     palette: .25,
-    framing: .15,
-    orientation: .05,
+    framing: .20,
+  });
+
+  /* Raw signals are bounded 0–1 but rarely low: two unrelated paintings average 64% raw. For display, every
+     signal and the weighted score are rescaled so the collection's average unrelated pair reads 0% and an
+     identical image reads 100%. The anchors are the means over all pairs of the indexed paintings (best of
+     straight and mirrored); tools/verify_visual_dna.mjs recomputes them and fails when the index drifts.
+     Because means are linear, the score anchor equals the weighted sum of the signal anchors. Ranking uses
+     the raw score, so the rescaling never changes which paintings match. */
+  const TYPICAL = Object.freeze({
+    score: .639,
+    composition: .3274,
+    tonal: .7648,
+    palette: .8389,
+    framing: .8086,
   });
 
   const clamp01 = value => Math.max(0, Math.min(1, value));
@@ -139,6 +152,7 @@
       palette: normalisePalette(input.pal || input.palette, cells),
       ar,
       orientation: orientation(ar),
+      flat: luminance.every(value => value === luminance[0]),
     };
   }
 
@@ -153,6 +167,7 @@
       palette: fp.palette,
       ar: fp.ar,
       orientation: fp.orientation,
+      flat: fp.flat,
     };
   }
 
@@ -186,7 +201,7 @@
     return clamp01(1 - distance / 100);
   }
 
-  function framingSimilarity(a, b) {
+  function ratioSimilarity(a, b) {
     return clamp01(1 - Math.abs(Math.log(a / b)) / Math.log(4));
   }
 
@@ -195,16 +210,30 @@
     return a === 'square' || b === 'square' ? .5 : 0;
   }
 
+  /* Framing: three quarters aspect ratio, one quarter the portrait/landscape/square class. */
+  function framingSimilarity(a, b) {
+    return .75 * ratioSimilarity(a.ar, b.ar) + .25 * orientationSimilarity(a.orientation, b.orientation);
+  }
+
   function compare(a, b, flipped = false) {
     const scores = {
-      composition: compositionSimilarity(a.Lz, flipped ? b.LzF : b.Lz),
+      // A featureless image has no arrangement to match; its all-zero map would otherwise score 50% against anything.
+      composition: a.flat || b.flat ? 0 : compositionSimilarity(a.Lz, flipped ? b.LzF : b.Lz),
       tonal: tonalSimilarity(a.mass, flipped ? b.massF : b.mass),
       palette: paletteSimilarity(a.palette, b.palette),
-      framing: framingSimilarity(a.ar, b.ar),
-      orientation: orientationSimilarity(a.orientation, b.orientation),
+      framing: framingSimilarity(a, b),
     };
     const score = Object.entries(WEIGHTS).reduce((sum, [key, weight]) => sum + scores[key] * weight, 0);
     return { score, scores };
+  }
+
+  const rescale = (value, typical) => clamp01((value - typical) / (1 - typical));
+
+  /* Display values for a compare() result, against the collection's average unrelated pair. */
+  function calibrate(result) {
+    const scores = {};
+    for (const key of Object.keys(WEIGHTS)) scores[key] = rescale(result.scores[key], TYPICAL[key]);
+    return { score: rescale(result.score, TYPICAL.score), scores };
   }
 
   function composite(data, offset) {
@@ -304,7 +333,9 @@
   }
 
   return {
+    TYPICAL,
     WEIGHTS,
+    calibrate,
     compare,
     fingerprintFromPixels,
     formatRatio,
