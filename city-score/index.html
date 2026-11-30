@@ -82,7 +82,7 @@
         <button type="button" id="mid" disabled>Save MIDI</button>
       </div>
     </div>
-    <p class="hint" id="hint">Click a building to pluck it. Drag along the sweep or use ← → to scrub.</p>
+    <p class="hint" id="hint">Click or tap a building to pluck it. Drag along the sweep<span class="kbd-hint"> or use ← →</span> to scrub<span class="kbd-hint">; Enter plucks at the playhead</span>.</p>
   </div>
 
   <div class="controls">
@@ -575,6 +575,13 @@ cv.addEventListener('keydown', e => {
     e.preventDefault(); scrubTo(0, { seekAudio: true, pluckStep: !src });
   } else if (e.key === 'End') {
     e.preventDefault(); scrubTo(1, { seekAudio: true, pluckStep: !src });
+  } else if ((e.key === 'Enter' || e.key === ' ') && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    // The keyboard twin of clicking a building: pluck the buildings on the playhead's step (the first step before any scrub)
+    e.preventDefault(); if (e.repeat) return;
+    const stepIdx = Math.min(GRID - 1, Math.floor(curT * GRID));
+    const hits = current.sc.notes.filter(n => n.s === stepIdx).slice(0, 3);
+    for (const n of hits) triggerBuilding(n.b);
+    if (!hits.length && !$('msg').dataset.state) $('status').textContent = 'No building on this step.';
   }
 });
 
