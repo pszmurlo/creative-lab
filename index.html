@@ -34,9 +34,14 @@
 
   /* Lab tools: instant search + tag filter + keyboard nav */
   .lab-tools { margin: 0 0 24px; display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; }
-  .lab-tools input[type=search] { flex: 1 1 220px; min-width: 0; font: 14px var(--mono); color: var(--fg);
+  .qbox { position: relative; display: flex; flex: 1 1 220px; min-width: 0; }
+  .lab-tools input[type=search] { flex: 1; min-width: 0; font: 14px var(--mono); color: var(--fg);
          background: var(--field); border: 2px solid var(--line); padding: 10px 12px; min-block-size: 44px; box-sizing: border-box; }
   .lab-tools input[type=search]::placeholder { color: var(--dim); }
+  /* "/" key cap inside the box; lab.css hides .kbd-hint on touch, so no display here. Gone once the box is focused or filled. */
+  .qbox .kbd-hint { position: absolute; right: 12px; top: 50%; translate: 0 -50%; pointer-events: none;
+         font: 11px/1 var(--mono); color: var(--dim); border: 1px solid currentColor; padding: 3px 6px; }
+  .qbox input:is(:focus, :not(:placeholder-shown)) ~ .kbd-hint { visibility: hidden; }
   .tagfilter { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; }
   .tagfilter button { font-size: 10px; padding: 5px 8px; letter-spacing: .08em; }
   .tagfilter button[aria-pressed=true] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
@@ -51,7 +56,10 @@
 <!-- hidden until the script below wires it up: without JS the page is just the gallery -->
 <div class="lab-tools" role="search" hidden>
   <label class="sr" for="q">Search experiments</label>
-  <input id="q" type="search" placeholder="Search…  ( press / )" autocomplete="off">
+  <span class="qbox">
+    <input id="q" type="search" placeholder="Search…" autocomplete="off" aria-keyshortcuts="/">
+    <kbd class="kbd-hint" aria-hidden="true">/</kbd>
+  </span>
   <button id="surprise" type="button">Surprise me</button>
   <div id="tagfilter" class="tagfilter" aria-label="Filter by tag"></div>
   <p id="count" class="count" aria-live="polite"></p>
