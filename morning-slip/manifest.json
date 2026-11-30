@@ -5,5 +5,10 @@
   "desc": "A daily receipt: weather, Tap Log streaks, today's shared hour and a prompt. 1-bit, thermal-printer width.",
   "tag": "print · daily",
   "thumb": "thumbs/morning-slip.webp",
-  "recipe": {}
+  "recipe": {
+    "paper": "58 mm thermal roll",
+    "materials": "Thermal printer or 1-bit PNG",
+    "settings": "203 dpi, 100%, no fit-to-page",
+    "notes": "Sections pull from Tap Log, Shared Hour and Open-Meteo in this browser."
+  }
 }

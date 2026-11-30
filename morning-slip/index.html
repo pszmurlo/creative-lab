@@ -82,8 +82,12 @@
     <p class="note">Most USB and Bluetooth receipt printers show up as normal printers: Print sends the slip at true width. For printers driven by a phone app, save the PNG; it's already 1-bit at the printer's 203 dpi. Streaks and the shared hour come from <a href="../tap/">Tap Log</a> and <a href="../shared-hour/">Shared Hour</a> in this browser. Weather by <a href="https://open-meteo.com">Open-Meteo</a>.</p>
   </div>
   <div class="slip"><img id="out" alt=""></div>
+  <section class="recipe-card" id="recipe-card" aria-label="Print recipe card"></section>
 </main>
 
+<script src="../shared/catalog.js"></script>
+<script src="../shared/recipe-card.js"></script>
+<script>RecipeCard.mount('morning-slip');</script>
 <script src="../shared-hour/hours.js"></script>
 <script>
 const $ = id => document.getElementById(id);

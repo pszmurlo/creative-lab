@@ -5,5 +5,10 @@
   "desc": "Six X bookmarks as an eight-page zine: one sheet, one cut, folded by hand. Pages set by the Poster Machine.",
   "tag": "print · zine",
   "thumb": "thumbs/zine.webp",
-  "recipe": {}
+  "recipe": {
+    "paper": "A4, 90–120 gsm",
+    "materials": "One sheet, scissors, fold by hand",
+    "settings": "Print at 100%, black ink, no fit-to-page",
+    "notes": "Eight pages from six X bookmarks; fold the sheet in thirds then halves."
+  }
 }

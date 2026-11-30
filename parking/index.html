@@ -77,8 +77,12 @@
     <p class="stats" id="stats"></p>
     <p class="note">The SVG is sized in millimetres with one layer per pen, ready for Inkscape, AxiDraw or vpype. Printing gives the sheet at true size. For twelve dated sheets, see the <a href="../parking-calendar/">Parking Calendar</a>. Inspired by Simon Blackburn's "The geometry of perfect parking"; the gaps shown here come from this simulation, not his formula.</p>
   </div>
+  <section class="recipe-card" id="recipe-card" aria-label="Print recipe card"></section>
 </main>
 
+<script src="../shared/catalog.js"></script>
+<script src="../shared/recipe-card.js"></script>
+<script>RecipeCard.mount('parking');</script>
 <script src="plot.js"></script>
 <script>
 

@@ -181,7 +181,12 @@ window.CATALOG = [
     "dir": "zine",
     "page": "zine/index.html",
     "thumb": "thumbs/zine.webp",
-    "recipe": {}
+    "recipe": {
+      "paper": "A4, 90–120 gsm",
+      "materials": "One sheet, scissors, fold by hand",
+      "settings": "Print at 100%, black ink, no fit-to-page",
+      "notes": "Eight pages from six X bookmarks; fold the sheet in thirds then halves."
+    }
   },
   {
     "number": 15,
@@ -211,7 +216,12 @@ window.CATALOG = [
     "dir": "morning-slip",
     "page": "morning-slip/index.html",
     "thumb": "thumbs/morning-slip.webp",
-    "recipe": {}
+    "recipe": {
+      "paper": "58 mm thermal roll",
+      "materials": "Thermal printer or 1-bit PNG",
+      "settings": "203 dpi, 100%, no fit-to-page",
+      "notes": "Sections pull from Tap Log, Shared Hour and Open-Meteo in this browser."
+    }
   },
   {
     "number": 12,
@@ -261,7 +271,12 @@ window.CATALOG = [
     "dir": "parking",
     "page": "parking/index.html",
     "thumb": "thumbs/parking.webp",
-    "recipe": {}
+    "recipe": {
+      "paper": "A3 (297 × 420 mm)",
+      "materials": "Pen plotter, 0.3 mm fineliner",
+      "settings": "100% scale, layered SVG in millimetres",
+      "notes": "Solid = cut layer; pen 1 and pen 2 layers plot separately."
+    }
   },
   {
     "number": 7,
