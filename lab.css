@@ -1,6 +1,6 @@
 /* Creative Lab: shared tokens and baseline for every experiment.
    Linked before each page's own <style>, so any page rule of equal specificity wins.
-   ASCII Mirror and Desk Display keep their own look and don't link this file. */
+   Desk Display keeps its own look and doesn't link this file. */
 
 /* ---------- Tokens ---------- */
 :root {
@@ -27,8 +27,11 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--
 /* Visually hidden, still read by screen readers */
 .sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* "← Creative Lab": a full-height touch target, not 17px of text */
-.back { display: inline-flex; align-items: center; min-block-size: 24px; color: var(--dim); text-decoration: none;
+/* "← Creative Lab": a full-height touch target, not 17px of text.
+   position + z-index: the h1 below sets Anton at ~100px with line-height < 1, and its glyph boxes
+   (hit-tested by font ascent, not line-height) reach up over the link, stealing the click and the cursor. */
+.back { position: relative; z-index: 1; cursor: pointer;
+        display: inline-flex; align-items: center; min-block-size: 24px; color: var(--dim); text-decoration: none;
         font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
 @media (hover: hover) and (pointer: fine) { .back:hover { color: var(--acc-text); } }
 
