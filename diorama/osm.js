@@ -117,6 +117,9 @@ async function loadArea(lat, lon, R) {
   const pad = R * 1.05;
   const tx0 = Math.floor(lon2t(lon - pad / mx)), tx1 = Math.floor(lon2t(lon + pad / mx));
   const ty0 = Math.floor(lat2t(lat + pad / my)), ty1 = Math.floor(lat2t(lat - pad / my));
+  // Near the poles (or with a bad lat/lon) the range is huge or NaN; a block never needs more than a handful of tiles
+  const tileCount = (tx1 - tx0 + 1) * (ty1 - ty0 + 1);
+  if (!(tileCount <= 64)) throw new RangeError(`Area needs ${tileCount} map tiles; only places between ±85° latitude work.`);
   const url = await tileTemplate();
   const jobs = [];
   for (let tx = tx0; tx <= tx1; tx++) for (let ty = ty0; ty <= ty1; ty++) {
