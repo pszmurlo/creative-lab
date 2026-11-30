@@ -239,6 +239,7 @@
   const preview = {
     dark: darkMQ.matches,
     ink: darkMQ.matches ? DARK_INK : LIGHT_INK,
+    chosenInk: null, // set only by an explicit ink pick; the scheme default and the dark-preview swap don't touch it
     acc: DEFAULT_ACC,
     speed: 1,
   };
@@ -247,7 +248,10 @@
     /animation(?:-(?:duration|delay))?\s*:[^;{}]+/g,
     decl => decl.replace(/(-?(?:\d+\.?\d*|\.\d+))s\b/g, (_, n) => `${+(parseFloat(n) / speed).toFixed(3)}s`)
   );
-  const source = l => `${l.html}\n\n<style>\n:where(:root) { --ink: ${preview.ink}; --acc: ${preview.acc}; }\n${scaleCss(l.css, preview.speed)}\n</style>`;
+  // The snippet lands on someone else's page, usually white, so it ignores the viewer's scheme
+  // and the preview tile: light-theme ink unless the user picked an ink themselves.
+  const snippetInk = () => preview.chosenInk ?? LIGHT_INK;
+  const source = l => `${l.html}\n\n<style>\n:where(:root) { --ink: ${snippetInk()}; --acc: ${preview.acc}; }\n${scaleCss(l.css, preview.speed)}\n</style>`;
   function standaloneHtml(l) {
     const bg = preview.dark ? DARK_BG : LIGHT_BG;
     const fontLink = /"Anton"|"Space Mono"/.test(l.css)
@@ -308,9 +312,9 @@ ${l.html}
   function open(i) { show(i); dlg.showModal(); }
   document.getElementById('prev').onclick = () => show(cur - 1);
   document.getElementById('next').onclick = () => show(cur + 1);
-  pickInk.addEventListener('input', () => { preview.ink = safeHex(pickInk.value, LIGHT_INK); syncPreview(); });
+  pickInk.addEventListener('input', () => { preview.ink = preview.chosenInk = safeHex(pickInk.value, LIGHT_INK); syncPreview(); });
   pickAcc.addEventListener('input', () => { preview.acc = safeHex(pickAcc.value, DEFAULT_ACC); syncPreview(); });
-  for (const b of inkSwatches) b.addEventListener('click', () => { preview.ink = safeHex(b.dataset.ink, LIGHT_INK); syncPreview(); });
+  for (const b of inkSwatches) b.addEventListener('click', () => { preview.ink = preview.chosenInk = safeHex(b.dataset.ink, LIGHT_INK); syncPreview(); });
   for (const b of accSwatches) b.addEventListener('click', () => { preview.acc = safeHex(b.dataset.acc, DEFAULT_ACC); syncPreview(); });
   for (const b of speedBtns) b.addEventListener('click', () => { preview.speed = Number(b.dataset.speed); syncPreview(); });
   bgToggle.addEventListener('click', () => {
