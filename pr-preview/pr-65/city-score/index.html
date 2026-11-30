@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>City Score</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  /* Layout: title and controls on the left, the block as a top-down score with a moving playhead on the right.
+     Narrow screens put the result first: title, then the map with Play, then the controls (.stage-first, proposed for lab.css) */
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 32px max(16px, 3vw) 64px; }
+  .stage-first { --side: 340px; display: grid; gap: 0 32px; align-items: start;
+                 grid-template-columns: minmax(0, var(--side)) minmax(0, 1fr); grid-template-rows: auto 1fr;
+                 grid-template-areas: "intro stage" "controls stage"; }
+  .stage-first > .intro { grid-area: intro; }
+  .stage-first > .controls { grid-area: controls; }
+  .stage-first > .stagewrap { grid-area: stage; }
+  @media (max-width: 860px) {
+    .stage-first { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "intro" "stage" "controls"; }
+    .stage-first > .stagewrap { position: static; margin-bottom: 28px; }
+  }
+  h1 { font: 400 clamp(52px, 7vw, 92px)/.85 var(--display); text-transform: uppercase; margin: 14px 0 12px; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); margin: 0 0 22px; }
+  form, fieldset { display: grid; gap: 8px; margin: 0 0 16px; border: 0; padding: 0; }
+  label, legend { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 0; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  input[type=search], select { flex: 1; min-width: 0; font: 14px var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 8px 10px; border-radius: 0; }
+  .presets button { padding: 6px 8px; font-size: 11px; }
+  .modes { display: flex; gap: 8px; }
+  .modes button { flex: 1; }
+  .radio-panel { display: grid; gap: 16px; }
+  .radio-panel fieldset { margin: 0; }
+  .range-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px; align-items: center; gap: 8px; }
+  .range-row input { min-width: 0; accent-color: var(--primary); }
+  .range-row output { font: 700 11px var(--mono); text-align: right; }
+  .move-grid { display: grid; grid-template-columns: repeat(3, 48px); gap: 6px; justify-content: start; }
+  .move-grid button { min-width: 48px; padding: 8px; }
+  .move-grid svg { display: block; width: 18px; height: 18px; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; }
+  .move-grid .north { grid-column: 2; grid-row: 1; }
+  .move-grid .west { grid-column: 1; grid-row: 2; }
+  .move-grid .centre { grid-column: 2; grid-row: 2; font-size: 11px; }
+  .move-grid .east { grid-column: 3; grid-row: 2; }
+  .move-grid .south { grid-column: 2; grid-row: 3; }
+  .radio-note { color: var(--dim); font-size: 11px; margin: 0; }
+  .radio-scene { min-height: 3em; border: 2px solid var(--line); margin: 0; padding: 8px 10px; font-size: 12px; }
+  .map-badge { position: absolute; left: 15px; bottom: 15px; max-width: calc(100% - 30px); padding: 6px 9px;
+               color: var(--fg); background: var(--bg); border: 2px solid var(--line);
+               font: 700 10px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; pointer-events: none; }
+  /* Short enough that the caption with Play fits a laptop screen under the sticky top */
+  .stagewrap { position: sticky; top: 16px; width: min(100%, max(360px, 100svh - 150px)); }
+  .stage { position: relative; }
+  canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; border: 3px solid var(--line); background: var(--field); }
+  canvas.is-radio { cursor: crosshair; touch-action: none; }
+  canvas:focus-visible { outline-offset: 4px; }
+  /* Status lives with the map: a chip over it while loading, a panel with Retry when something fails.
+     Once loaded the caption says what you'll hear, so the status line is only announced, not shown. */
+  .msg:not([data-state]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .msg p { margin: 0; }
+  .msg[data-state] { position: absolute; color: var(--fg); background: var(--bg); border: 2px solid var(--line); font-size: 12px; }
+  .msg:is([data-state=loading], [data-state=warn]) { top: 15px; left: 15px; right: 15px; width: fit-content; padding: 6px 10px; pointer-events: none; }
+  .msg[data-state=warn] { color: var(--acc-text); }
+  .msg[data-state=warn]:has(button:not([hidden])) { pointer-events: auto; display: grid; gap: 6px; justify-items: start; }
+  .msg[data-state=error] { inset: 50% 15px auto; translate: 0 -50%; padding: 16px; display: grid; gap: 12px; justify-items: start; font-size: 13px; }
+  .msg[data-state=error] p { font-weight: 700; }
+  /* Caption: the place and what you'll hear, with Play and Save WAV right under the picture */
+  .caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; align-items: center; margin-top: 10px; }
+  .caption .what { display: grid; gap: 4px; min-width: 0; }
+  .caption b { font: 400 34px/1 var(--display); text-transform: uppercase; }
+  .caption span { color: var(--dim); font-size: 12px; }
+  .caption .row { flex-wrap: nowrap; }
+  .credit { color: var(--dim); font-size: 11px; margin-top: 18px; }
+  .credit a { color: inherit; }
+  .legend { color: var(--dim); font-size: 12px; margin: 0 0 16px; padding-left: 18px; }
+</style>
+</head>
+<body>
+<main class="wrap stage-first">
+  <header class="intro">
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>City<br>score<span>.</span></h1>
+    <p class="lede">A city block played as music. Sweep its buildings as a score, or move through the map to mix a live World Radio.</p>
+  </header>
+
+  <div class="stagewrap">
+    <div class="stage">
+      <canvas id="c" tabindex="-1" role="img" aria-label="Top-down map of the block" aria-describedby="maphelp">Interactive map</canvas>
+      <p id="maphelp" class="sr">In World Radio mode, drag on the map or use the arrow keys to move the listener. Hold Shift for a larger keyboard step.</p>
+      <div id="mapbadge" class="map-badge" hidden>World Radio · drag to listen</div>
+      <div class="msg" id="msg"><p id="status" role="status"></p><button type="button" id="retry" hidden>Retry</button></div>
+    </div>
+    <div class="caption">
+      <div class="what"><b id="cname"></b><span id="cmeta"></span></div>
+      <div class="row">
+        <button type="button" class="primary" id="play" aria-pressed="false" disabled>Play</button>
+        <button type="button" id="wav" disabled>Save WAV</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <ul class="legend">
+      <li>Taller building, lower note</li>
+      <li>Bigger footprint, louder</li>
+      <li>Where it stands, left or right in your ears</li>
+      <li>Roads tick, parks and water hum</li>
+    </ul>
+
+    <fieldset>
+      <legend>Listening mode</legend>
+      <div class="modes" id="modes">
+        <button type="button" data-mode="score" aria-pressed="true">Score</button>
+        <button type="button" data-mode="radio" aria-pressed="false">World Radio</button>
+      </div>
+    </fieldset>
+
+    <form id="search">
+      <label for="q">Place</label>
+      <div class="row">
+        <input id="q" type="search" placeholder="Street, square, landmark…" autocomplete="off" required>
+        <button type="submit">Go</button>
+      </div>
+      <div class="row presets" id="presets"></div>
+    </form>
+
+    <fieldset>
+      <legend>Size</legend>
+      <select id="radius" aria-label="Size of the block">
+        <option value="120">Corner · 240 m</option>
+        <option value="200" selected>Block · 400 m</option>
+        <option value="320">Quarter · 640 m</option>
+      </select>
+    </fieldset>
+    <fieldset id="sweepControls"><legend>Sweep</legend><div class="row" id="sweep"></div></fieldset>
+    <div class="radio-panel" id="radioControls" hidden>
+      <fieldset>
+        <legend>Radio composition</legend>
+        <div class="row">
+          <select id="character" aria-label="Radio character">
+            <option value="balanced">Balanced</option>
+            <option value="spacious">Spacious</option>
+            <option value="rhythmic">Rhythmic</option>
+          </select>
+          <select id="pace" aria-label="Radio pace">
+            <option value="42">Drift · 42</option>
+            <option value="72" selected>Walk · 72</option>
+            <option value="104">Rush · 104</option>
+          </select>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Output level</legend>
+        <div class="range-row">
+          <input id="volume" type="range" min="15" max="100" value="62" aria-label="World Radio output level">
+          <output id="volumeValue" for="volume">62%</output>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Move listener</legend>
+        <div class="move-grid">
+          <button type="button" class="north" data-move="north" aria-label="Move listener north"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V3m-6 6 6-6 6 6"/></svg></button>
+          <button type="button" class="west" data-move="west" aria-label="Move listener west"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12H3m6-6-6 6 6 6"/></svg></button>
+          <button type="button" class="centre" id="centre" aria-label="Move listener to map centre">Centre</button>
+          <button type="button" class="east" data-move="east" aria-label="Move listener east"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18m-6-6 6 6-6 6"/></svg></button>
+          <button type="button" class="south" data-move="south" aria-label="Move listener south"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18m-6-6 6 6 6-6"/></svg></button>
+        </div>
+        <div class="row"><button type="button" id="clearRoute">Reset route</button></div>
+      </fieldset>
+      <p class="radio-scene" id="radioScene" aria-live="polite">Start World Radio, then move through the map.</p>
+      <p class="radio-note">Your listener path stays in this tab. Moving does not use location access or call map APIs.</p>
+    </div>
+    <fieldset>
+      <legend>Scale and length</legend>
+      <div class="row">
+        <select id="scale" aria-label="Musical scale"></select>
+        <select id="length" aria-label="Length">
+          <option value="12">12 s</option><option value="20" selected>20 s</option><option value="32">32 s</option>
+        </select>
+      </div>
+    </fieldset>
+    <p class="credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, tiles from <a href="https://openfreemap.org">OpenFreeMap</a>, search by <a href="https://nominatim.org">Nominatim</a>. Same map loader as <a href="../diorama/">Street Diorama</a>.</p>
+  </div>
+</main>
+
+<script src="../diorama/osm.js"></script>
+<script src="world-radio.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
