@@ -79,3 +79,28 @@ button:disabled, .btn[aria-disabled=true] { opacity: .4; cursor: not-allowed; po
 
 /* Keyboard shortcut hints mean nothing on touch */
 @media (hover: none) { .kbd-hint { display: none; } }
+
+/* ---------- Print engine (shared) ---------- */
+/* Conservative baseline for every printable piece; pieces' own print rules
+   (loaded after lab.css at equal specificity) still win. No !important here
+   except where print output would otherwise break. */
+@media print {
+  @page { size: A4; margin: 12mm; }
+
+  :root { color-scheme: light !important; }
+  html, body { background: #fff !important; color: #000 !important; }
+  body { font-size: 11pt; }
+
+  /* preserve intentional inks/fills on paper */
+  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+
+  /* chrome controls never print */
+  .back, .lab-tools, .tagfilter, .kbd-hint { display: none !important; }
+
+  a { color: inherit; text-decoration: none; }
+
+  /* don't split small units awkwardly across pages */
+  li, tr, figure, blockquote, pre { break-inside: avoid; }
+  h1, h2, h3 { break-after: avoid; }
+  img { max-width: 100% !important; }
+}
