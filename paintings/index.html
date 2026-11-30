@@ -233,6 +233,7 @@ const photos = []; // { url, name, fp, el }
 let current = null; // { kind: 'photo' | 'painting' | 'cam', item, fp, matches, pick }
 let lastRightKey = '', lastListKey = '', lastScore = '';
 let camHold = false; // live webcam: the user picked a runner-up, so ranking pauses until they resume
+let runnersPressed = false; // a press is in progress on the runners: a live rebuild now would swallow the click
 
 function paintingCaption(p, flip) {
   const f = document.createDocumentFragment();
@@ -269,7 +270,7 @@ function renderRight(forceRunners = true) {
   $('mood').href = `../moodboard/#ids=${moodIds.join(',')}`;
   // Runners-up: rebuilt only when the list itself changes (or on an explicit pick/re-rank, keeping keyboard focus);
   // a live webcam tick that leaves the list alone just updates the numbers in place, so clicks are never lost.
-  // While focus is in the list, live ticks don't rebuild it at all.
+  // While focus is in the list or a press is under way there, live ticks don't rebuild it at all.
   const runnersEl = $('runners'), hadFocus = runnersEl.contains(document.activeElement);
   const focusIdx = hadFocus ? [...runnersEl.querySelectorAll('button')].indexOf(document.activeElement) : -1;
   const listKey = matches.map(r => `${r.p.id}:${r.flip}`).join();
@@ -279,7 +280,7 @@ function renderRight(forceRunners = true) {
       b.setAttribute('aria-pressed', String(i === pick));
       if (em.textContent !== txt) { em.textContent = txt; b.setAttribute('aria-label', `${r.p.t} by ${r.p.a}, ${txt} match`); }
     });
-  } else if (forceRunners || !hadFocus) {
+  } else if (forceRunners || (!hadFocus && !runnersPressed)) {
     lastListKey = listKey;
     const shown = matches;
     runnersEl.replaceChildren(...matches.map((r, i) => {
@@ -440,8 +441,11 @@ const rerank = () => {
   if (!current) return;
   current.matches = rank(current.fp, current.kind === 'painting' ? current.item : null);
   current.pick = 0;
+  if (camHold) { camHold = false; camCaption(); } // a new ranking replaces the held pick: go back to live
   renderRight(true);
 };
+$('runners').addEventListener('pointerdown', () => { runnersPressed = true; });
+['pointerup', 'pointercancel', 'blur'].forEach(t => addEventListener(t, () => { runnersPressed = false; }));
 $('mirror').onclick = e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(on)); rerank(); };
 $('weight').oninput = rerank;
 $('comp').onclick = e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(on)); $('pair').classList.toggle('show-comp', on); };
