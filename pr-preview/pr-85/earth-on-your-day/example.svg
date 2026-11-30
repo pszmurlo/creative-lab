@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="640" viewBox="0 0 1024 640">
+  <rect width="1024" height="640" fill="#162d35"/>
+  <g fill="none" stroke="#37535a" stroke-width="1">
+    <path d="M0 160H1024M0 320H1024M0 480H1024M256 0V640M512 0V640M768 0V640"/>
+    <circle cx="512" cy="320" r="220"/><circle cx="512" cy="320" r="270"/>
+  </g>
+  <path d="m285 229 108 33 115 18 179-38-44 97-62 38-42 106-69-27-40-83-112-48z" fill="#d2c49b"/>
+  <path d="m393 262 115 18 111-24-72 70-56 67-61-20z" fill="#7b8865"/>
+  <path d="m694 0 82 92-21 77 76 48 52-41-44-101 25-75z" fill="#d2c49b"/>
+  <circle cx="619" cy="281" r="8" fill="#ff6248"/>
+  <g font-family="monospace" fill="#fffdf6">
+    <text x="40" y="58" font-size="24" letter-spacing="4">EARTH / A DAY TO KEEP</text>
+    <text x="40" y="580" font-size="19">ILLUSTRATED EXAMPLE — NOT SATELLITE IMAGERY</text>
+    <text x="40" y="610" font-size="15">NO OBSERVATION OR GEOGRAPHIC ACCURACY IMPLIED</text>
+  </g>
+</svg>
