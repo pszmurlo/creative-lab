@@ -58,7 +58,7 @@
   /* Status chip / banner */
   .msg { min-height: 1.5em; margin: 8px 0 0; color: var(--dim); font-size: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .msg p { margin: 0; }
-  .msg[data-state=warn] { color: var(--acc-text); }
+  .msg[data-state=warn], .msg[data-state=error] { color: var(--acc-text); }
   .msg[data-state=loading] { position: absolute; top: 14px; left: 14px; margin: 0; padding: 6px 10px;
                              color: var(--fg); background: var(--bg); border: 2px solid var(--line); pointer-events: none; }
   .msg[data-state=fallback] { color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 8px 10px; }
@@ -117,10 +117,11 @@
   .cover .meta b { display: block; font: 400 26pt/1 var(--display); }
   .page h2 { font: 400 28pt/1 var(--display); text-transform: uppercase; margin: 0 0 4mm; display: block; letter-spacing: normal; color: #111; }
   .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 6mm; margin-bottom: 3mm; }
-  .step-badge { flex-shrink: 0; }
+  .step-badge { flex-shrink: 0; max-width: 50mm; }
   .step-badge .stepno-p { font: 400 62pt/.85 var(--display); margin-bottom: 2mm; color: #111; }
   .step-badge .steptag { display: inline-block; font: 700 9pt var(--mono); letter-spacing: .1em; text-transform: uppercase;
                          border: 2px solid #111; padding: 1mm 2.5mm; }
+  .step-badge .steptag span { white-space: nowrap; }
   .callout { border: 2px solid #111; padding: 2.5mm; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
              gap: 2mm; flex: 1; max-width: 132mm; }
   .part { display: grid; justify-items: center; align-content: start; font-size: 7.5pt; line-height: 1.2; text-align: center; }
@@ -158,7 +159,7 @@
     <div class="stats" aria-label="Model summary">
       <div class="stat"><b id="st-bricks">—</b><span>Bricks</span></div>
       <div class="stat"><b id="st-unique">—</b><span>Unique parts</span></div>
-      <div class="stat"><b id="st-steps">—</b><span>Build steps</span></div>
+      <div class="stat"><b id="st-steps">—</b><span>Layers</span></div>
       <div class="stat"><b id="st-size">24×24</b><span>Studs</span></div>
     </div>
     <div class="tools">
@@ -481,6 +482,40 @@
     sweep(preferY, 1, 1);
   }
 
+  /* ---------- Seam merge: loadArea clips buildings at tile seams; rejoin the pieces for one colour ---------- */
+  // Pieces on opposite sides of the same seam line, with the same height and overlapping seam edges, are one building.
+  // Returns, per building, the [cx, cy] to hash colours on: the smallest piece centroid of its group (own centroid if unsplit).
+  function seamColourKeys(buildings) {
+    const parent = buildings.map((_, i) => i);
+    const find = i => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+    const lines = new Map();
+    buildings.forEach((b, i) => {
+      const ring = b.rings[0];
+      if (!ring || !b.seams) return;
+      [[0, b.seams.x], [1, b.seams.y]].forEach(([ax, vals]) => vals.forEach(s => {
+        const side = (ax ? b.cy : b.cx) < s ? 0 : 1, o = 1 - ax;
+        for (let k = 0, j = ring.length - 1; k < ring.length; j = k++) {
+          const p = ring[j], q = ring[k];
+          if (Math.abs(p[ax] - s) > 0.01 || Math.abs(q[ax] - s) > 0.01) continue;
+          const key = `${ax}|${s.toFixed(2)}|${b.h}|${b.mh}`;
+          if (!lines.has(key)) lines.set(key, []);
+          lines.get(key).push({ i, side, lo: Math.min(p[o], q[o]), hi: Math.max(p[o], q[o]) });
+        }
+      }));
+    });
+    for (const segs of lines.values()) {
+      for (const a of segs) for (const c of segs) {
+        if (a.side === 0 && c.side === 1 && Math.min(a.hi, c.hi) - Math.max(a.lo, c.lo) > 0.05) parent[find(c.i)] = find(a.i);
+      }
+    }
+    const rep = new Map();
+    buildings.forEach((b, i) => {
+      const r = find(i), cur = rep.get(r), k = [Math.round(b.cx * 2), Math.round(b.cy * 2)];
+      if (!cur || k[0] < cur[0] || (k[0] === cur[0] && k[1] < cur[1])) rep.set(r, k);
+    });
+    return buildings.map((_, i) => rep.get(find(i)));
+  }
+
   /* ---------- Voxelizer: OSM data -> Model (solid interlocking courses + roof caps) ---------- */
   function voxelize(data, size, palKey, name) {
     const pal = PALETTES[palKey] || PALETTES.architectural;
@@ -543,12 +578,13 @@
     // 2) Rasterize buildings (tallest wins per stud cell)
     const bGrid = Array.from({ length: size }, () => Array(size).fill(null));
     let maxCourseFound = 0;
-    for (const b of data.buildings) {
-      if (!b.rings.length || !b.rings[0].length) continue;
+    const colourKeys = seamColourKeys(data.buildings);
+    data.buildings.forEach((b, bi) => {
+      if (!b.rings.length || !b.rings[0].length) return;
       const [x0, y0, x1, y1] = ringBounds(b.rings[0]);
       const gx0 = toGridX(x0), gx1 = toGridX(x1), gy0 = toGridY(y1), gy1 = toGridY(y0);
       const courses = heightToCourses(b.h, cfg.maxCourses);
-      const h = hash3(Math.round(b.cx * 2), Math.round(b.cy * 2), Math.round(b.h));
+      const h = hash3(colourKeys[bi][0], colourKeys[bi][1], Math.round(b.h));
       const wallPool = courses >= 6 ? pal.tallWalls : pal.walls;
       const wallColor = wallPool[h % wallPool.length];
       const roofColor = (palKey === 'night' && courses >= 6) ? 'red' : pal.roofs[(h >>> 4) % pal.roofs.length];
@@ -569,7 +605,7 @@
           }
         }
       }
-    }
+    });
 
     const model = new Model(name, size, size, `${size} × ${size} studs · ${Math.round(R * 2)} m block · ${pal.label} palette`);
     model.base = cfg.base;
@@ -702,11 +738,20 @@
   }
   $('retry').onclick = () => retryWith?.();
 
+  // Controls that rebuild or export state.model stay off while a load or a booklet build is in flight,
+  // so a palette click or export mid-load can't mix the incoming place with the outgoing model.
+  let loading = false, bookletBusy = false;
+  function syncModelControls() {
+    document.querySelectorAll('#sizes button, #palettes button, #png, #xml, #csv, #copy, #open-booklet, #b-xml, #b-print')
+      .forEach(b => (b.disabled = loading || bookletBusy));
+  }
   function setBusy(on) {
+    loading = on;
     $('search').setAttribute('aria-busy', String(on));
     $('retry').disabled = on;
     cv.classList.toggle('loading', on);
     document.querySelectorAll('#search button, #presets button').forEach(b => (b.disabled = on));
+    syncModelControls();
   }
 
   function updateHashAndLinks() {
@@ -762,7 +807,7 @@
     const curZ = state.steps[state.step - 1] ?? 0;
     const now = state.all ? m.bricks : m.bricks.filter(b => b.z === curZ);
     const stepInv = partsList(now);
-    $('steptitle').textContent = state.all ? 'All pieces' : (curZ === 0 ? 'Step 1 · Baseplate' : `Step ${state.step} · Layer z=${curZ}`);
+    $('steptitle').textContent = state.all ? 'All pieces' : `Layer ${state.step} · ${curZ === 0 ? 'Baseplate' : `z=${curZ}`}`;
     $('stepcount').textContent = `${now.length} bricks (${stepInv.length} types)`;
     renderPartsList($('stepparts'), now);
 
@@ -774,7 +819,7 @@
     const place = activePlace();
     cv.setAttribute('aria-label', state.all
       ? `Isometric brick block of ${place.name}, ${state.size} by ${state.size} studs, ${total} bricks.`
-      : `Isometric brick block of ${place.name}, step ${state.step} of ${nSteps}: adds ${now.length} bricks.`);
+      : `Isometric brick block of ${place.name}, layer ${state.step} of ${nSteps}: adds ${now.length} bricks.`);
     draw();
   }
 
@@ -798,6 +843,7 @@
         ? `${place.name} · ${bCount} buildings mapped into ${state.model.bricks.length} bricks (${cfg.R * 2} m).`
         : `${place.name} has few mapped buildings here · try a denser block or another preset.`);
     }
+    if (state.bookletOpen) buildBooklet();
   }
 
   async function loadPlace(lat, lon, name) {
@@ -807,23 +853,27 @@
     setBusy(true);
     setStatus(`Loading ${name}…`, 'loading');
     updateHashAndLinks();
+    let data;
     try {
       const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000));
-      const data = await Promise.race([loadArea(lat, lon, cfg.R), timeout]);
-      if (id !== loadId) return;
+      data = await Promise.race([loadArea(lat, lon, cfg.R), timeout]);
+    } catch {
+      // Only a failed or slow map download falls back to the offline block (rebuildModel sets its status)
+      data = fallbackBlock(cfg.R);
+    }
+    if (id !== loadId) return;
+    try {
       state.data = data;
       rebuildModel(true);
       const bCount = data.buildings.length;
-      setStatus(bCount
+      if (!data.fallback) setStatus(bCount
         ? `${name} · ${bCount} buildings mapped into ${state.model.bricks.length} bricks (${cfg.R * 2} m).`
         : `${name} has few mapped buildings here · try a denser block or another preset.`);
-    } catch {
-      if (id !== loadId) return;
-      state.data = fallbackBlock(cfg.R);
-      rebuildModel(true);
-      setStatus(`Offline preview · built-in Warsaw courtyard block (${state.model.bricks.length} bricks).`, 'fallback', () => loadPlace(lat, lon, name));
+    } catch (e) {
+      console.error(e);
+      setStatus(`Couldn't build the brick model for ${name} (${e.message}).`, 'error', () => loadPlace(lat, lon, name));
     } finally {
-      if (id === loadId) setBusy(false);
+      setBusy(false);
     }
   }
 
@@ -976,10 +1026,12 @@
     ).join('');
   }
 
-  // Split huge steps so each booklet step callout holds <= 12 unique part types (never overflows A4)
+  // Split huge layers so each booklet step callout holds <= 12 unique part types (never overflows A4).
+  // Each step keeps its viewer layer number n and is part k of m within that layer.
   function bookletSteps(m) {
     const out = [];
-    for (const z of buildSteps(m)) {
+    buildSteps(m).forEach((z, li) => {
+      const first = out.length;
       const indices = m.bricks
         .map((b, i) => [b, i])
         .filter(([b]) => b.z === z)
@@ -990,13 +1042,14 @@
         const b = m.bricks[idx];
         const k = `${b.kind}|${Math.min(b.w, b.d)}x${Math.max(b.w, b.d)}|${b.c}`;
         if (chunk.length && ((!uniq.has(k) && uniq.size >= 12) || chunk.length >= 64)) {
-          out.push({ z, parts: chunk });
+          out.push({ z, n: li + 1, parts: chunk });
           chunk = []; uniq = new Set();
         }
         chunk.push(idx); uniq.add(k);
       }
-      if (chunk.length) out.push({ z, parts: chunk });
-    }
+      if (chunk.length) out.push({ z, n: li + 1, parts: chunk });
+      out.slice(first).forEach((st, k, arr) => { st.k = k + 1; st.m = arr.length; });
+    });
     return out;
   }
 
@@ -1004,6 +1057,7 @@
     if (!state.model || !state.bookletDirty) return;
     const m = state.model;
     const bSteps = bookletSteps(m);
+    const nLayers = bSteps.length ? bSteps.at(-1).n : 0;
     const inv = partsList(m.bricks);
     const invPages = Math.ceil(inv.length / 30);
     const place = activePlace();
@@ -1021,7 +1075,7 @@
       <div class="meta">
         <div><b>${m.bricks.length}</b>bricks</div>
         <div><b>${inv.length}</b>unique parts</div>
-        <div><b>${bSteps.length}</b>steps</div>
+        <div><b>${nLayers}</b>layers</div>
         <div><b>${state.size} × ${state.size}</b>studs</div>
       </div>
       <img class="render" src="${renderStepImg(m, { all: true })}" alt="Finished brick model of ${esc(m.name)}">
@@ -1044,32 +1098,49 @@
 
     // 3. Step-by-step build pages
     const before = new Set();
-    bSteps.forEach((st, si) => {
+    bSteps.forEach(st => {
       const now = new Set(st.parts);
       const img = renderStepImg(m, { show: b => before.has(b.i) || now.has(b.i), fresh: b => now.has(b.i) });
-      const tag = st.z === 0 ? 'Baseplate' : `Layer z=${st.z}`;
+      // Same "Layer n" as the viewer's step scrubber; layers split across pages add "part k/m"
+      const label = `Layer ${st.n}${st.m > 1 ? ` · part ${st.k}/${st.m}` : ''}`;
       html.push(`<section class="page">
         <div class="head">
           <div class="step-badge">
-            <div class="stepno-p">${si + 1}</div>
-            <span class="steptag">${tag}</span>
+            <div class="stepno-p">${st.n}</div>
+            <span class="steptag">${st.m > 1 ? `<span>Layer ${st.n} ·</span> <span>part ${st.k}/${st.m}</span>` : `<span>Layer ${st.n}</span>`}</span>
           </div>
           <div class="callout">${partCardsHtml(st.parts.map(i => m.bricks[i]))}</div>
         </div>
-        <img class="render" src="${img}" alt="Step ${si + 1}: add ${st.parts.length} bricks">
-        ${foot(`${m.name} · Step ${si + 1} of ${bSteps.length}`, pageNo++)}
+        <img class="render" src="${img}" alt="${label}: add ${st.parts.length} bricks">
+        ${foot(`${m.name} · Layer ${st.n} of ${nLayers}${st.m > 1 ? ` · part ${st.k}/${st.m}` : ''}`, pageNo++)}
       </section>`);
       st.parts.forEach(i => before.add(i));
     });
 
     $('pages').innerHTML = html.join('');
     $('b-title').textContent = `${m.name} · Booklet`;
-    $('b-status').textContent = `${pageNo - 1} A4 pages · ${bSteps.length} steps · ${inv.length} unique parts`;
+    $('b-status').textContent = `${pageNo - 1} A4 pages · ${nLayers} layers · ${inv.length} unique parts`;
     state.bookletDirty = false;
   }
 
-  function openBooklet() {
-    ensureBooklet();
+  // Rendering the booklet blocks for ~1 s: show a busy state and yield a frame so it paints first
+  async function buildBooklet() {
+    if (!state.model || !state.bookletDirty || bookletBusy) return;
+    const btn = $('open-booklet');
+    bookletBusy = true; syncModelControls();
+    btn.textContent = 'Building booklet…';
+    btn.setAttribute('aria-busy', 'true'); $('booklet').setAttribute('aria-busy', 'true');
+    $('b-status').textContent = 'Building booklet…';
+    await new Promise(r => requestAnimationFrame(() => setTimeout(r)));
+    try { ensureBooklet(); }
+    finally {
+      bookletBusy = false; syncModelControls();
+      btn.textContent = 'Print Booklet';
+      btn.removeAttribute('aria-busy'); $('booklet').removeAttribute('aria-busy');
+    }
+  }
+  async function openBooklet() {
+    await buildBooklet();
     state.bookletOpen = true;
     $('viewer').hidden = true;
     $('booklet').hidden = false;
@@ -1115,7 +1186,7 @@
       return;
     }
     const req = state.requested;
-    const sameArea = !isInit && state.data && !state.data.fallback &&
+    const sameArea = !isInit && !loading && state.data && !state.data.fallback &&
       Math.abs(parsed.lat - req.lat) < 1e-5 &&
       Math.abs(parsed.lon - req.lon) < 1e-5 &&
       parsed.size === state.size;

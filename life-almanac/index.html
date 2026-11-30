@@ -252,12 +252,11 @@
     text-transform: none;
     letter-spacing: 0;
   }
-  .thumb-btn:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg); }
-  .thumb-btn[aria-pressed="true"] { border-color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg); }
+  @media (hover: hover) and (pointer: fine) { .thumb-btn:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg); } }
   .thumb-pair { display: flex; box-shadow: 0 6px 14px -10px rgb(0 0 0 / .6); }
   .thumb-pair img { display: block; height: 96px; width: auto; }
   .thumb-cap { font: 700 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
-  .thumb-btn[aria-pressed="true"] .thumb-cap { color: var(--fg); }
+  .pick[aria-pressed="true"] .thumb-cap { color: var(--fg); }
 
   /* Flat print sheet panel */
   .sheet {
@@ -769,7 +768,11 @@
   /* ---------- Ink Palette Helper (reuses INKS from posters.js) ---------- */
   function themeFor(inkKey) {
     const cover = INKS[inkKey] || INKS.signal;
-    // Choose a high-contrast accent that prints crisply on newsprint paper and holds >=4.5:1 with white labels
+    // Accent on the #f5f3ee inner paper. acc is for fills and large marks (>=3:1); accText is for
+    // text-sized uses and fills that carry small white labels, and holds >=4.5:1 both on paper and under #fff.
+    // The bright red is only 3.21:1 on paper and 3.56:1 under white, so the red inks swap in lab.css's #c2210b
+    // (5.39:1 on paper, 5.97:1 under white). The other accents already pass: safety 5.31, klein 8.05,
+    // concrete 5.66, mint 4.85 on paper (all >=5.38 under white).
     const paperAccentMap = {
       newsprint: '#ff3b1f',
       safety:    '#855d00',
@@ -787,6 +790,7 @@
       dim: '#58554f',
       muted: '#dcd8cf',
       acc: paperAccentMap[inkKey] || cover.acc,
+      accText: paperAccentMap[inkKey] === '#ff3b1f' ? '#c2210b' : (paperAccentMap[inkKey] || cover.acc),
     };
   }
 
@@ -1081,7 +1085,7 @@
     ctx.strokeRect(M, y, INNER, boxH);
 
     // Tag pill
-    ctx.fillStyle = th.acc;
+    ctx.fillStyle = th.accText;
     ctx.fillRect(M, y, 260, 38);
     ctx.fillStyle = '#fff';
     font(ctx, 16, F.mono);
@@ -1163,7 +1167,7 @@
         ctx.fillRect(M + 36, ry + 16, lw, 1.5);
       }
       // Right tag
-      ctx.fillStyle = item.carried > 0 ? th.acc : th.dim;
+      ctx.fillStyle = item.carried > 0 ? th.accText : th.dim;
       ctx.textAlign = 'right';
       font(ctx, 14, F.mono);
       ctx.fillText(item.carried > 0 ? `${item.shortDay} · +${item.carried}D` : item.shortDay, W - M, ry + 22);
@@ -1262,7 +1266,7 @@
             ctx.fillStyle = th.ink;
             ctx.fillRect(bx, by, cellS, cellS);
           } else {
-            ctx.fillStyle = th.acc;
+            ctx.fillStyle = th.accText;
             ctx.fillRect(bx, by, cellS, cellS);
             ctx.fillStyle = '#fff';
             font(ctx, 20, F.mono);
@@ -1338,7 +1342,7 @@
       while (ctx.measureText(winStr).width > INNER && sz > 36) { sz -= 4; font(ctx, sz, F.display); }
       ctx.fillStyle = th.ink;
       ctx.fillText(winStr, M, y + 108);
-      ctx.fillStyle = th.acc;
+      ctx.fillStyle = th.accText;
       font(ctx, 18, F.mono);
       ctx.fillText(`${fmtDur(totalOverlapMin)} ALL ${people.length} AWAKE TOGETHER`, M, y + 140);
     } else {
@@ -1763,7 +1767,7 @@
         ctx.save();
         ctx.translate(cx, cy);
         if (r === 0) ctx.rotate(Math.PI);
-        ctx.fillStyle = (r === 1 && c === 3) ? th.acc : th.ink;
+        ctx.fillStyle = (r === 1 && c === 3) ? th.accText : th.ink;
         ctx.fillText(layoutNums[r][c], 0, 6);
         ctx.restore();
       }
@@ -1792,7 +1796,9 @@
   let sheetCanvas = null;
   let pageDataUrls = [];
 
-  const todayMon = mondayOf(dayKeyLocal(new Date()));
+  // The current week moves at local midnight on Sunday, so read it fresh rather than once at load
+  const currentMon = () => mondayOf(dayKeyLocal(new Date()));
+  let todayMon = currentMon();
   const state = {
     monKey: todayMon,
     view: 'spreads',
@@ -1818,7 +1824,8 @@
     const s = Math.min(px / W, py / H);
     const ox = (px - W * s) / 2;
     const oy = (py - H * s) / 2;
-    ctx.fillStyle = '#fff';
+    // Fill the letterbox (Letter panels are taller than 1000:1414) with the page's own background, not white
+    ctx.fillStyle = (n === 1 || n === 6) ? th.cover.bg : th.paper;
     ctx.fillRect(0, 0, px, py);
 
     const tmp = document.createElement('canvas');
@@ -2006,6 +2013,8 @@
       bm: String(state.bmIdx),
       g: state.guides ? '1' : '0',
     });
+    // The current week stays out of the hash, so a reload or bookmark opens whatever week it is then
+    if (state.monKey === currentMon()) p.delete('w');
     if (state.sampleOverride !== null) p.set('sample', state.sampleOverride ? '1' : '0');
     history.replaceState(null, '', '#' + p.toString());
   }
@@ -2032,7 +2041,7 @@
   const stripButtons = SPREADS.map((item, idx) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'thumb-btn';
+    b.className = 'thumb-btn pick';
     b.setAttribute('aria-pressed', String(idx === state.spread));
     b.setAttribute('aria-label', `View spread ${item.label}: ${item.desc}`);
     const pair = document.createElement('div');
@@ -2068,6 +2077,7 @@
     render();
   };
   $('thisweek').onclick = () => {
+    todayMon = currentMon();
     state.monKey = todayMon;
     state.bmIdx = defaultBmIndex(isoWeekInfo(state.monKey));
     render();
@@ -2132,6 +2142,7 @@
 
   /* ---------- Restore URL Hash & Boot ---------- */
   function restoreFromHash() {
+    todayMon = currentMon();
     state.monKey = todayMon;
     state.view = 'spreads';
     state.spread = 0;
@@ -2161,6 +2172,19 @@
 
   restoreFromHash();
   addEventListener('hashchange', () => { restoreFromHash(); render(); });
+
+  // A tab left open over the Sunday midnight rollover follows the new week if it was showing the current one
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    const now = currentMon();
+    if (now === todayMon) return;
+    const wasCurrent = state.monKey === todayMon;
+    todayMon = now;
+    if (!wasCurrent) { syncHash(isoWeekInfo(state.monKey)); return; }
+    state.monKey = now;
+    state.bmIdx = defaultBmIndex(isoWeekInfo(now));
+    render();
+  });
 
   Promise.race([
     Promise.allSettled([
