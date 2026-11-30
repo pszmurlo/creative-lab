@@ -71,11 +71,21 @@
     <fieldset><legend>Paint</legend><div class="seg" id="source"></div></fieldset>
     <label id="textrow">Text <input type="text" id="text" value="HELLO" maxlength="32"></label>
     <label id="colorrow">Colour <select id="color"><option value="white">White</option><option value="red">Red</option><option value="rainbow">Rainbow</option></select></label>
-    <div id="filerow" hidden><label class="file btn">Choose image<input type="file" id="file" accept="image/*"></label><p class="facts">Stays on this device.</p><p class="msg" id="filemsg" role="status"></p></div>
+    <div id="filerow" hidden>
+      <label class="file btn">Choose image<input type="file" id="file" accept="image/*"></label>
+      <p class="facts">Stays on this device. Raise Black floor to clip dark backgrounds to pure black.</p>
+      <p class="msg" id="filemsg" role="status"></p>
+      <label>Black floor <span id="floorv"></span><input type="range" id="floor" min="0" max="120" step="2" value="24"></label>
+      <label>Contrast <span id="contrastv"></span><input type="range" id="contrast" min="50" max="250" step="5" value="110"></label>
+    </div>
     <label>Sweep time <span id="durv"></span><input type="range" id="dur" min="2" max="15" step="1" value="6"></label>
     <label>Brush width <span id="bandv"></span><input type="range" id="band" min="5" max="100" step="5" value="40"></label>
     <label>Brightness <span id="brightv"></span><input type="range" id="bright" min="10" max="100" step="5" value="100"></label>
     <fieldset><legend>Walking</legend><div class="seg" id="dir"></div></fieldset>
+    <div class="seg" style="margin-bottom:14px">
+      <button type="button" id="metro" aria-pressed="false">1 s metronome</button>
+      <button type="button" id="smear" aria-pressed="false">Smear preview</button>
+    </div>
     <button type="button" class="primary" id="go" aria-describedby="gohint">Run</button>
     <p class="facts" id="gohint" hidden>Choose an image first.</p>
   </div>
@@ -103,7 +113,7 @@
 <script src="../parking/plot.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-const state = { source: 'text', text: 'HELLO', color: 'white', dur: 6, band: 40, bright: 100, dir: 'ltr', image: null, seed: 1 };
+const state = { source: 'text', text: 'HELLO', color: 'white', dur: 6, band: 40, bright: 100, floor: 24, contrast: 110, dir: 'ltr', metro: false, smear: false, image: null, seed: 1 };
 const H0 = 360; // source height in pixels; the screen stretches it to full height
 
 const F = { display: '"Anton", Impact, "Arial Narrow", sans-serif', mono: '"Space Mono", ui-monospace, Menlo, monospace' };
@@ -160,10 +170,59 @@ const SOURCES = {
   } },
   image: { label: 'Image', make() {
     if (!state.image) { const c = document.createElement('canvas'); c.width = H0; c.height = H0; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, H0, H0); x.fillStyle = '#b8b5ae'; x.font = `24px ${F.mono}`; x.textAlign = 'center'; x.fillText('choose an image', H0 / 2, H0 / 2); return c; }
-    const im = state.image, w = Math.round(im.width * H0 / im.height), c = document.createElement('canvas'); c.width = w; c.height = H0;
-    c.getContext('2d').drawImage(im, 0, 0, w, H0); return c;
+    const im = state.image, w = Math.max(1, Math.round(im.width * H0 / im.height)), c = document.createElement('canvas'); c.width = w; c.height = H0;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.fillStyle = '#000'; x.fillRect(0, 0, w, H0);
+    x.drawImage(im, 0, 0, w, H0);
+    // Apply contrast and clip dark background values cleanly to pure #000 so photos don't paint a grey box in mid-air
+    const fl = state.floor, k = state.contrast / 100;
+    if (fl > 0 || k !== 1) {
+      const img = x.getImageData(0, 0, w, H0), d = img.data, sc = 255 / Math.max(1, 255 - fl);
+      for (let i = 0; i < d.length; i += 4) {
+        const r = Math.max(0, Math.min(255, (d[i] - 128) * k + 128));
+        const g = Math.max(0, Math.min(255, (d[i + 1] - 128) * k + 128));
+        const b = Math.max(0, Math.min(255, (d[i + 2] - 128) * k + 128));
+        const val = Math.max(r, g, b);
+        if (val <= fl) { d[i] = d[i + 1] = d[i + 2] = 0; }
+        else {
+          const f = ((val - fl) * sc) / val;
+          d[i] = Math.min(255, Math.round(r * f));
+          d[i + 1] = Math.min(255, Math.round(g * f));
+          d[i + 2] = Math.min(255, Math.round(b * f));
+        }
+        d[i + 3] = 255;
+      }
+      x.putImageData(img, 0, 0);
+    }
+    return c;
   } },
 };
+
+/* ---------- Simulated long-exposure smear (linear-light horizontal box convolution) ---------- */
+const LIN = Float32Array.from({ length: 256 }, (_, i) => (i / 255) ** 2.2);
+function smearCanvas(ctx, w, h, radius) {
+  if (radius < 1) return;
+  const img = ctx.getImageData(0, 0, w, h), d = img.data, out = new Uint8ClampedArray(d.length);
+  const win = radius * 2 + 1, inv = 1 / win;
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    let sr = 0, sg = 0, sb = 0;
+    for (let x = 0; x <= radius && x < w; x++) {
+      const o = (row + x) << 2; sr += LIN[d[o]]; sg += LIN[d[o + 1]]; sb += LIN[d[o + 2]];
+    }
+    for (let x = 0; x < w; x++) {
+      const o = (row + x) << 2;
+      out[o] = Math.min(255, Math.round((Math.max(0, sr) * inv) ** (1 / 2.2) * 255));
+      out[o + 1] = Math.min(255, Math.round((Math.max(0, sg) * inv) ** (1 / 2.2) * 255));
+      out[o + 2] = Math.min(255, Math.round((Math.max(0, sb) * inv) ** (1 / 2.2) * 255));
+      out[o + 3] = 255;
+      const add = x + radius + 1, sub = x - radius;
+      if (add < w) { const a = (row + add) << 2; sr += LIN[d[a]]; sg += LIN[d[a + 1]]; sb += LIN[d[a + 2]]; }
+      if (sub >= 0) { const s = (row + sub) << 2; sr -= LIN[d[s]]; sg -= LIN[d[s + 1]]; sb -= LIN[d[s + 2]]; }
+    }
+  }
+  img.data.set(out); ctx.putImageData(img, 0, 0);
+}
 
 /* ---------- Preview and facts ---------- */
 let src = null;
@@ -171,17 +230,22 @@ async function update() {
   await fontsReady;
   src = SOURCES[state.source].make();
   const p = $('prev'); p.width = src.width; p.height = src.height;
-  const x = p.getContext('2d'); x.globalAlpha = state.bright / 100; x.drawImage(src, 0, 0); x.globalAlpha = 1;
+  const x = p.getContext('2d', { willReadFrequently: true });
+  x.fillStyle = '#000'; x.fillRect(0, 0, p.width, p.height);
+  x.globalAlpha = state.bright / 100; x.drawImage(src, 0, 0); x.globalAlpha = 1;
+  const smearR = state.smear ? Math.max(1, Math.round(src.width * Math.min(0.16, (0.14 * state.band / 100) / Math.max(1, state.dur * 0.35)) / 2)) : 0;
+  if (smearR) smearCanvas(x, p.width, p.height, smearR);
   $('textrow').hidden = state.source !== 'text'; $('colorrow').hidden = !['text', 'stripes', 'wave', 'bars'].includes(state.source); $('filerow').hidden = state.source !== 'image';
   $('durv').textContent = `${state.dur} s`; $('bandv').textContent = `${state.band}% of the screen`; $('brightv').textContent = `${state.bright}%`;
+  $('floorv').textContent = state.floor ? `clip ≤ ${state.floor}` : 'off'; $('contrastv').textContent = `${state.contrast}%`;
   const pace = 1.1; // metres per second, a slow walk
-  $('facts').innerHTML = `Walk about <b>${(pace * state.dur).toFixed(1)} m</b> in <b>${state.dur} s</b>. Set the shutter to <b>${state.dur + 2} s</b>. ${src.width} slices, ${Math.round(src.width / state.dur)} per second.`;
+  $('facts').innerHTML = `Walk about <b>${(pace * state.dur).toFixed(1)} m</b> in <b>${state.dur} s</b>. Set the shutter to <b>${state.dur + 2} s</b>. ${src.width} slices, ${Math.round(src.width / state.dur)} per second.${smearR ? ` <b>Smear preview</b>: ~${smearR * 2 + 1} px horizontal blur.` : ''}`;
 }
 
 /* ---------- Running ---------- */
 let actx = null, raf = 0, endTimer = 0, lock = null, running = false;
 function beep(f, len = .09) {
-  try { actx ||= new AudioContext(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f; g.gain.setValueAtTime(.25, actx.currentTime); g.gain.exponentialRampToValueAtTime(.001, actx.currentTime + len); o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + len); } catch {}
+  try { actx ||= new AudioContext(); if (actx.state === 'suspended') actx.resume(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f; g.gain.setValueAtTime(.25, actx.currentTime); g.gain.exponentialRampToValueAtTime(.001, actx.currentTime + len); o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + len); } catch {}
 }
 // Draw the slice at progress t (0..1) as a band in the middle of the screen
 function frame(ctx, W, H, t) {
@@ -194,6 +258,7 @@ function frame(ctx, W, H, t) {
 }
 async function run() {
   const dlg = $('run');
+  try { actx ||= new AudioContext(); if (actx.state === 'suspended') actx.resume(); } catch {}
   running = true; dlg.classList.remove('sweeping');
   if (!dlg.open) dlg.showModal();
   try { await document.documentElement.requestFullscreen?.(); } catch {}
@@ -205,10 +270,15 @@ async function run() {
   if (!running) return;
   $('count').textContent = ''; dlg.classList.add('sweeping'); beep(1320, .18); navigator.vibrate?.(60);
   const t0 = performance.now(), ms = state.dur * 1000;
+  let lastBeat = 0;
   const step = now => {
     if (!running) return;
     const t = (now - t0) / ms;
     if (t >= 1) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, st.width, st.height); beep(440, .25); endTimer = setTimeout(stop, 600); return; }
+    if (state.metro) {
+      const sec = Math.floor((now - t0) / 1000);
+      if (sec > lastBeat && sec < state.dur) { lastBeat = sec; beep(880, .035); navigator.vibrate?.(25); }
+    }
     frame(ctx, st.width, st.height, t); raf = requestAnimationFrame(step);
   };
   raf = requestAnimationFrame(step);
@@ -243,13 +313,18 @@ function sync() {
   // Image with nothing chosen yet: nothing to paint, so nothing to run
   const noImage = state.source === 'image' && !state.image;
   $('go').disabled = noImage; $('gohint').hidden = !noImage;
-  $('dur').value = state.dur; $('band').value = state.band; $('bright').value = state.bright; $('text').value = state.text; $('color').value = state.color;
+  $('dur').value = state.dur; $('band').value = state.band; $('bright').value = state.bright; $('floor').value = state.floor; $('contrast').value = state.contrast; $('text').value = state.text; $('color').value = state.color;
+  $('metro').setAttribute('aria-pressed', String(state.metro)); $('smear').setAttribute('aria-pressed', String(state.smear));
 }
 $('text').oninput = e => { state.text = e.target.value; update(); };
 $('color').onchange = e => { state.color = e.target.value; update(); };
 $('dur').oninput = e => { state.dur = +e.target.value; update(); };
 $('band').oninput = e => { state.band = +e.target.value; update(); };
 $('bright').oninput = e => { state.bright = +e.target.value; update(); };
+$('floor').oninput = e => { state.floor = +e.target.value; update(); };
+$('contrast').oninput = e => { state.contrast = +e.target.value; update(); };
+$('metro').onclick = () => { state.metro = !state.metro; sync(); };
+$('smear').onclick = () => { state.smear = !state.smear; sync(); update(); };
 // Decode errors go to the status line under the picker, not an alert()
 $('file').onchange = async e => {
   const f = e.target.files[0], msg = $('filemsg'); if (!f) return;

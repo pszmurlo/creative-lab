@@ -53,6 +53,12 @@
   ol.recent li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 25%, transparent); }
   ol.recent time { color: var(--dim); }
   .tools { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sec-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 32px 0 10px; }
+  .sec-head h2 { margin: 0; }
+  .err { color: var(--acc-text); font-size: 12px; margin: 6px 0 0; min-block-size: 1.4em; }
+  form.edit { display: grid; gap: 12px; }
+  form.edit .row2 { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 8px; }
+  input[aria-invalid="true"] { border-color: var(--acc-text); }
 
   /* Sticker dialog */
   dialog { width: min(560px, calc(100vw - 32px)); border: 3px solid var(--line); background: var(--bg); color: var(--fg); padding: 20px; overscroll-behavior: contain; }
@@ -94,6 +100,24 @@
   dialog h3 { font-family: var(--display), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
 
   .btn:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+  /* Printable A4 sticker sheet: hidden on screen, pure white & black cut-out grid when printed */
+  .sheet { display: none; }
+  @media print {
+    @page { size: A4 portrait; margin: 10mm; }
+    :root { --bg: #fff; --fg: #111; --dim: #444; --line: #111; --field: #fff; --acc-text: #111; color-scheme: light; }
+    html, body { background: #fff !important; color: #111 !important; color-scheme: light !important; }
+    #dash, #tap, dialog { display: none !important; }
+    .sheet { display: block !important; color: #111; background: #fff; }
+    .sheet-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1.5pt solid #111; padding-bottom: 3mm; margin-bottom: 6mm; }
+    .sheet-head b { font: 400 18pt/1 var(--display); text-transform: uppercase; }
+    .sheet-head span { font: 8pt var(--mono); color: #444; text-transform: uppercase; letter-spacing: .08em; }
+    .sheet-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5mm; }
+    .tile { border: 1px dashed #666; padding: 4mm; text-align: center; background: #fff; color: #111; break-inside: avoid; display: grid; justify-items: center; gap: 2.5mm; }
+    .tile svg { width: 38mm; height: 38mm; display: block; }
+    .tile .tile-title { font: 400 13pt/1.05 var(--display), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; text-transform: uppercase; word-break: break-word; }
+    .tile .tile-sub { font: 7.5pt/1.2 var(--mono); color: #444; word-break: break-all; max-width: 100%; }
+  }
 </style>
 </head>
 <body>
@@ -117,15 +141,19 @@
     <p class="lede">Stick an NFC sticker on the coffee machine, the plant, the dumbbells. Tapping it with your phone opens this page, logs the moment, and can then open a link, like a playlist. Everything is stored on your phone only.</p>
   </header>
 
-  <form class="new" id="newtag">
+  <form class="new" id="newtag" novalidate>
     <label>Emoji <input type="text" id="emoji" value="☕" maxlength="8" required autocomplete="off" enterkeyhint="next"></label>
     <label>Name <input type="text" id="name" placeholder="Coffee" maxlength="40" required autocapitalize="words" enterkeyhint="next"></label>
-    <label class="wide">Then open (optional) <input type="url" id="go" placeholder="https://open.spotify.com/playlist/…" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
+    <label class="wide">Then open (optional) <input type="text" inputmode="url" id="go" placeholder="https://… or ../daily/" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
     <button class="primary wide" type="submit">New sticker</button>
   </form>
+  <p class="err" id="formerr" role="status" aria-live="polite"></p>
 
   <p class="sr" role="status" id="say"></p>
-  <h2>Your stickers</h2>
+  <div class="sec-head">
+    <h2>Your stickers</h2>
+    <button type="button" id="printsheet" disabled>Print A4 sheet</button>
+  </div>
   <div class="cards" id="cards"></div>
 
   <h2>Recent taps</h2>
@@ -158,9 +186,192 @@
   <p class="note">On Android, Chrome can write the sticker directly. On iPhone, write this link with a free app like NFC Tools; iPhones read link stickers without any app. The QR code does the same job for anyone without NFC.</p>
 </dialog>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" integrity="sha384-mZT2gIty7ZDdOGkxfP6joZcYdMW1Jvj9dRlfpTmaJAKKXTqzygtB22k7FLe+KZC1" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<dialog id="editdlg" closedby="any" aria-labelledby="edit-title">
+  <h3 id="edit-title">Edit sticker</h3>
+  <form class="edit" id="editform" novalidate>
+    <div class="row2">
+      <label>Emoji <input type="text" id="eemo" maxlength="8" required autocomplete="off"></label>
+      <label>Name <input type="text" id="ename" maxlength="40" required autocapitalize="words"></label>
+    </div>
+    <label>Then open (optional) <input type="text" inputmode="url" id="ego" placeholder="https://… or ../daily/" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+    <p class="err" id="editerr" role="status" aria-live="polite"></p>
+    <div class="dlg-acts">
+      <button type="submit" class="primary">Save changes</button>
+      <button type="button" class="close" command="close" commandfor="editdlg">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<section class="sheet" id="sheet" aria-hidden="true"></section>
+
 <script>
 const $ = id => document.getElementById(id);
+
+/* ---------- Zero-dependency ISO/IEC 18004 QR encoder (Versions 1–14, Byte mode, EC level M) ---------- */
+const QR_VER = [
+  null,
+  [10, 1, 16, 0, 0, []],
+  [16, 1, 28, 0, 0, [6, 18]],
+  [26, 1, 44, 0, 0, [6, 22]],
+  [18, 2, 32, 0, 0, [6, 26]],
+  [24, 2, 43, 0, 0, [6, 30]],
+  [16, 4, 27, 0, 0, [6, 34]],
+  [18, 4, 31, 0, 0, [6, 22, 38]],
+  [22, 2, 38, 2, 39, [6, 24, 42]],
+  [22, 3, 36, 2, 37, [6, 26, 46]],
+  [26, 4, 43, 1, 44, [6, 28, 50]],
+  [30, 1, 50, 4, 51, [6, 30, 54]],
+  [22, 6, 36, 2, 37, [6, 32, 58]],
+  [22, 8, 37, 1, 38, [6, 34, 62]],
+  [24, 4, 40, 5, 41, [6, 26, 46, 66]],
+];
+const GF_EXP = new Uint8Array(512), GF_LOG = new Uint8Array(256);
+for (let i = 0, x = 1; i < 255; i++) { GF_EXP[i] = x; GF_LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; }
+for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255];
+const gfMul = (a, b) => (a && b) ? GF_EXP[GF_LOG[a] + GF_LOG[b]] : 0;
+
+function makeQR(text) {
+  const data = new TextEncoder().encode(text);
+  let v = 1;
+  for (; v < QR_VER.length; v++) {
+    const [, g1b, g1d, g2b, g2d] = QR_VER[v];
+    if ((4 + (v >= 10 ? 16 : 8) + data.length * 8) <= (g1b * g1d + g2b * g2d) * 8) break;
+  }
+  if (v >= QR_VER.length) throw new Error('Too long for QR');
+  const [ecLen, g1b, g1d, g2b, g2d, align] = QR_VER[v], totalData = g1b * g1d + g2b * g2d;
+
+  // Byte-mode bitstream + terminator + pad bytes (0xEC, 0x11)
+  const bits = [], push = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+  push(4, 4); push(data.length, v >= 10 ? 16 : 8);
+  for (const b of data) push(b, 8);
+  for (let i = 0; i < 4 && bits.length < totalData * 8; i++) bits.push(0);
+  while (bits.length & 7) bits.push(0);
+  const cw = [];
+  for (let i = 0; i < bits.length; i += 8) { let b = 0; for (let j = 0; j < 8; j++) b = (b << 1) | bits[i + j]; cw.push(b); }
+  for (let p = 0; cw.length < totalData; p++) cw.push(p & 1 ? 0x11 : 0xec);
+
+  // Reed-Solomon generator polynomial & block encoding
+  let gen = [1];
+  for (let i = 0; i < ecLen; i++) {
+    const nx = new Array(gen.length + 1).fill(0);
+    for (let j = 0; j < gen.length; j++) { nx[j] ^= gen[j]; nx[j + 1] ^= gfMul(gen[j], GF_EXP[i]); }
+    gen = nx;
+  }
+  const rs = msg => {
+    const rem = new Uint8Array(ecLen);
+    for (const b of msg) {
+      const f = b ^ rem[0]; rem.copyWithin(0, 1); rem[ecLen - 1] = 0;
+      if (f) for (let j = 0; j < ecLen; j++) rem[j] ^= gfMul(gen[j + 1], f);
+    }
+    return rem;
+  };
+  const dB = [], eB = []; let off = 0;
+  for (let i = 0; i < g1b; i++) { const b = cw.slice(off, off + g1d); off += g1d; dB.push(b); eB.push(rs(b)); }
+  for (let i = 0; i < g2b; i++) { const b = cw.slice(off, off + g2d); off += g2d; dB.push(b); eB.push(rs(b)); }
+  const stream = [];
+  for (let i = 0; i < Math.max(g1d, g2d); i++) for (const b of dB) if (i < b.length) stream.push(b[i]);
+  for (let i = 0; i < ecLen; i++) for (const b of eB) stream.push(b[i]);
+
+  // Matrix & function patterns
+  const size = v * 4 + 17;
+  const grid = Array.from({ length: size }, () => new Uint8Array(size));
+  const func = Array.from({ length: size }, () => new Uint8Array(size));
+  const setFn = (r, c, dark) => { if (r >= 0 && r < size && c >= 0 && c < size) { grid[r][c] = dark ? 1 : 0; func[r][c] = 1; } };
+  const finder = (r0, c0) => {
+    for (let dr = -1; dr <= 7; dr++) for (let dc = -1; dc <= 7; dc++)
+      setFn(r0 + dr, c0 + dc, dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6 && (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4)));
+  };
+  finder(0, 0); finder(0, size - 7); finder(size - 7, 0);
+  for (const r of align) for (const c of align) {
+    if ((r < 9 && c < 9) || (r < 9 && c > size - 10) || (r > size - 10 && c < 9)) continue;
+    for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) setFn(r + dr, c + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+  }
+  for (let i = 8; i < size - 8; i++) { setFn(6, i, !(i & 1)); setFn(i, 6, !(i & 1)); }
+  for (let i = 0; i < 9; i++) if (i !== 6) { setFn(8, i, 0); setFn(i, 8, 0); }
+  for (let i = 0; i < 8; i++) setFn(8, size - 1 - i, 0);
+  for (let i = 0; i < 7; i++) setFn(size - 1 - i, 8, 0);
+  setFn(size - 8, 8, 1);
+  if (v >= 7) {
+    let rem = v; for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
+    const vb = (v << 12) | rem;
+    for (let i = 0; i < 18; i++) { const bit = (vb >>> i) & 1, a = Math.floor(i / 3), b = size - 11 + (i % 3); setFn(a, b, bit); setFn(b, a, bit); }
+  }
+
+  // Zigzag placement
+  let bi = 0;
+  for (let right = size - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5;
+    const up = ((right + 1) & 2) === 0;
+    for (let step = 0; step < size; step++) {
+      const r = up ? size - 1 - step : step;
+      for (let j = 0; j < 2; j++) {
+        const c = right - j;
+        if (!func[r][c]) { grid[r][c] = bi < stream.length * 8 ? (stream[bi >> 3] >>> (7 - (bi & 7))) & 1 : 0; bi++; }
+      }
+    }
+  }
+
+  // Evaluate all 8 masks & write ISO/IEC 18004 format info (EC M = 00)
+  const MASKS = [
+    (r, c) => (r + c) % 2 === 0, (r, c) => r % 2 === 0, (r, c) => c % 3 === 0, (r, c) => (r + c) % 3 === 0,
+    (r, c) => (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0, (r, c) => (r * c) % 2 + (r * c) % 3 === 0,
+    (r, c) => ((r * c) % 2 + (r * c) % 3) % 2 === 0, (r, c) => ((r + c) % 2 + (r * c) % 3) % 2 === 0,
+  ];
+  const writeFormat = (m, mask) => {
+    let rem = mask; for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+    const fb = ((mask << 10) | rem) ^ 0x5412;
+    for (let i = 0; i <= 5; i++) m[8][i] = (fb >>> (14 - i)) & 1;
+    m[8][7] = (fb >>> 8) & 1; m[8][8] = (fb >>> 7) & 1; m[7][8] = (fb >>> 6) & 1;
+    for (let i = 0; i <= 5; i++) m[5 - i][8] = (fb >>> (5 - i)) & 1;
+    for (let i = 0; i <= 7; i++) m[8][size - 1 - i] = (fb >>> i) & 1;
+    for (let i = 0; i <= 6; i++) m[size - 1 - i][8] = (fb >>> (14 - i)) & 1;
+  };
+  const penalty = m => {
+    let p = 0, dark = 0;
+    for (let r = 0; r < size; r++) {
+      let runR = 1, runC = 1;
+      for (let c = 0; c < size; c++) {
+        dark += m[r][c];
+        if (c) {
+          if (m[r][c] === m[r][c - 1]) { runR++; if (runR === 5) p += 3; else if (runR > 5) p++; } else runR = 1;
+          if (m[c][r] === m[c - 1][r]) { runC++; if (runC === 5) p += 3; else if (runC > 5) p++; } else runC = 1;
+        }
+        if (r && c && m[r][c] === m[r - 1][c] && m[r][c] === m[r][c - 1] && m[r][c] === m[r - 1][c - 1]) p += 3;
+      }
+      for (let c = 0; c <= size - 11; c++) {
+        const sR = (m[r][c]<<10)|(m[r][c+1]<<9)|(m[r][c+2]<<8)|(m[r][c+3]<<7)|(m[r][c+4]<<6)|(m[r][c+5]<<5)|(m[r][c+6]<<4)|(m[r][c+7]<<3)|(m[r][c+8]<<2)|(m[r][c+9]<<1)|m[r][c+10];
+        if (sR === 0b10111010000 || sR === 0b00001011101) p += 40;
+        const sC = (m[c][r]<<10)|(m[c+1][r]<<9)|(m[c+2][r]<<8)|(m[c+3][r]<<7)|(m[c+4][r]<<6)|(m[c+5][r]<<5)|(m[c+6][r]<<4)|(m[c+7][r]<<3)|(m[c+8][r]<<2)|(m[c+9][r]<<1)|m[c+10][r];
+        if (sC === 0b10111010000 || sC === 0b00001011101) p += 40;
+      }
+    }
+    return p + Math.floor(Math.abs(dark * 100 / (size * size) - 50) / 5) * 10;
+  };
+  let best = null, bestP = Infinity;
+  for (let mask = 0; mask < 8; mask++) {
+    const cand = grid.map((row, r) => row.map((val, c) => func[r][c] ? val : (MASKS[mask](r, c) ? val ^ 1 : val)));
+    writeFormat(cand, mask);
+    const sc = penalty(cand);
+    if (sc < bestP) { bestP = sc; best = cand; }
+  }
+  return { size, version: v, modules: best };
+}
+
+function qrSvg(text, label, quiet = 4) {
+  const { size, modules } = makeQR(text), total = size + quiet * 2;
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${total} ${total}`);
+  svg.setAttribute('shape-rendering', 'crispEdges');
+  if (label) { svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', label); }
+  const bg = document.createElementNS(ns, 'rect');
+  bg.setAttribute('width', total); bg.setAttribute('height', total); bg.setAttribute('fill', '#fff');
+  let d = '';
+  for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) if (modules[r][c]) d += `M${c + quiet},${r + quiet}h1v1h-1z`;
+  const path = document.createElementNS(ns, 'path'); path.setAttribute('d', d); path.setAttribute('fill', '#000');
+  svg.append(bg, path);
+  return svg;
+}
+
 /* ---------- Storage (this browser only) ---------- */
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
@@ -174,6 +385,16 @@ const dayKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${Stri
 const slugify = s => s.toLowerCase().normalize('NFKD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'tag';
 const base = () => location.origin + location.pathname;
 const tagUrl = (slug, t) => `${base()}#t=${encodeURIComponent(slug)}&n=${encodeURIComponent(t.n)}&e=${encodeURIComponent(t.e)}${t.go ? '&go=' + encodeURIComponent(t.go) : ''}`;
+// Allow explicit http(s) URLs or safe relative Creative Lab paths (../daily/, ./, /path), never javascript:/data:/protocol-relative //
+function safeGoUrl(raw) {
+  const s = (raw || '').trim();
+  if (!s) return null;
+  if (!/^https?:\/\//i.test(s) && !/^(?:\.\.?\/|\/(?!\/))/.test(s)) return null;
+  try {
+    const u = new URL(s, location.href);
+    return (u.protocol === 'http:' || u.protocol === 'https:') ? u : null;
+  } catch { return null; }
+}
 
 function statsFor(slug) {
   const mine = log.filter(x => x.t === slug), days = new Map();
@@ -205,10 +426,12 @@ function handleTap(params) {
     : `Couldn't save: this browser blocks storage here.`;
 
   let timer = null;
-  if (t.go && /^https?:\/\//i.test(t.go)) {
-    let n = 3; const host = new URL(t.go).hostname;
+  const goUrl = safeGoUrl(t.go);
+  if (goUrl) {
+    let n = 3;
+    const dest = goUrl.origin === location.origin ? t.go : goUrl.hostname;
     $('tapgo').hidden = false; $('stay').hidden = false;
-    const tick = () => { $('tapgo').textContent = `Opening ${host} in ${n}…`; if (n-- <= 0) location.href = t.go; else timer = setTimeout(tick, 1000); };
+    const tick = () => { $('tapgo').textContent = `Opening ${dest} in ${n}…`; if (n-- <= 0) location.href = goUrl.href; else timer = setTimeout(tick, 1000); };
     tick();
     $('stay').onclick = () => { clearTimeout(timer); $('tapgo').textContent = 'Staying here.'; $('stay').hidden = true; };
   }
@@ -284,10 +507,12 @@ function renderDash(keepFocus = false) {
       renderDash(true); pulse(slug); say(`Logged ${t.n}. Undo is next to Log now.`);
     });
     mk('Sticker', () => openSticker(slug));
+    mk('Edit', () => openEdit(slug));
     mk('Remove', () => { if (confirm(`Remove "${t.n}" and its ${s.total} taps?`)) { delete tags[slug]; log = log.filter(x => x.t !== slug); save(); renderDash(); } });
     if (lastLog?.slug === slug) acts.after(logMsg(slug, t));
     return c;
   }));
+  $('printsheet').disabled = !slugs.length;
   const fmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   $('recent').replaceChildren(...log.slice(-15).reverse().map(x => {
     const li = document.createElement('li'), t = tags[x.t] || { e: '●', n: x.t };
@@ -297,6 +522,29 @@ function renderDash(keepFocus = false) {
   }));
   if (!log.length) $('recent').innerHTML = '<li class="note">Nothing yet.</li>';
   if (fslug && fi >= 0) cards.querySelector(`[data-slug="${CSS.escape(fslug)}"]`)?.querySelectorAll('.acts button')[fi]?.focus();
+}
+
+/* ---------- Printable A4 sticker sheet ---------- */
+function renderSheet() {
+  const sheet = $('sheet'), slugs = Object.keys(tags);
+  if (!slugs.length) { sheet.replaceChildren(); return; }
+  const head = document.createElement('div'); head.className = 'sheet-head';
+  head.append(
+    Object.assign(document.createElement('b'), { textContent: 'Tap Log · Sticker Sheet' }),
+    Object.assign(document.createElement('span'), { textContent: `${slugs.length} sticker${slugs.length === 1 ? '' : 's'} · cut along dashed lines` }),
+  );
+  const grid = document.createElement('div'); grid.className = 'sheet-grid';
+  for (const slug of slugs) {
+    const t = tags[slug], url = tagUrl(slug, t);
+    const tile = document.createElement('div'); tile.className = 'tile';
+    try { tile.append(qrSvg(url, '', 4)); } catch {}
+    tile.append(
+      Object.assign(document.createElement('div'), { className: 'tile-title', textContent: `${t.e} ${t.n}` }),
+      Object.assign(document.createElement('div'), { className: 'tile-sub', textContent: t.go ? `→ ${t.go}` : `#${slug}` }),
+    );
+    grid.append(tile);
+  }
+  sheet.replaceChildren(head, grid);
 }
 
 /* ---------- Sticker dialog: link, QR, NFC write ---------- */
@@ -309,21 +557,14 @@ function openSticker(slug) {
   $('fit').textContent = `${bytes} bytes. ${bytes <= 130 ? 'Fits any sticker (NTAG213 and up).' : bytes <= 480 ? 'Needs an NTAG215 or NTAG216 sticker.' : 'Too long for common stickers; use a shorter link.'}`;
   const qrEl = $('qr'), qrNote = $('qrnote');
   let qrReady = false;
-  if (typeof qrcode === 'function') {
-    try {
-      const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
-      qrEl.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
-      qrEl.firstElementChild.setAttribute('role', 'img');
-      qrEl.firstElementChild.setAttribute('aria-label', `QR code for the ${t.n} sticker`);
-      qrReady = true;
-    } catch {}
-  }
+  try {
+    qrEl.replaceChildren(qrSvg(url, `QR code for the ${t.n} sticker`, 4));
+    qrReady = true;
+  } catch {}
   qrEl.hidden = !qrReady;
   if (!qrReady) {
     qrEl.replaceChildren();
-    qrNote.textContent = typeof qrcode === 'function'
-      ? "QR code couldn't be generated for this link. You can still copy or write the sticker link below."
-      : "QR code unavailable because the QR library didn't load. You can still copy or write the sticker link below.";
+    qrNote.textContent = "QR code couldn't be generated for this link (too long). You can still copy or write the sticker link below.";
     qrNote.hidden = false;
   } else {
     qrNote.textContent = '';
@@ -340,6 +581,29 @@ function openSticker(slug) {
   };
   dlg.showModal();
 }
+
+/* ---------- Edit sticker dialog (preserves slug and logged history) ---------- */
+const editdlg = $('editdlg');
+let editSlug = null;
+function openEdit(slug) {
+  const t = tags[slug]; if (!t) return;
+  editSlug = slug;
+  $('eemo').value = t.e; $('ename').value = t.n; $('ego').value = t.go || '';
+  $('editerr').textContent = ''; $('ego').removeAttribute('aria-invalid'); $('ename').removeAttribute('aria-invalid');
+  editdlg.showModal();
+  $('ename').focus();
+}
+$('editform').addEventListener('submit', e => {
+  e.preventDefault();
+  if (!editSlug || !tags[editSlug]) return;
+  const n = $('ename').value.trim(), em = $('eemo').value.trim() || '●', go = $('ego').value.trim();
+  if (!n) { $('editerr').textContent = 'Enter a sticker name.'; $('ename').setAttribute('aria-invalid', 'true'); $('ename').focus(); return; }
+  if (go && !safeGoUrl(go)) { $('editerr').textContent = 'Use https://… or a relative path like ../daily/.'; $('ego').setAttribute('aria-invalid', 'true'); $('ego').focus(); return; }
+  const slug = editSlug;
+  tags[slug] = { n, e: em, go }; save(); editdlg.close(); renderDash();
+  say(`Updated ${n}.`);
+  $('cards').querySelector(`[data-slug="${CSS.escape(slug)}"] .acts button:nth-child(3)`)?.focus();
+});
 
 // Copy button (Invoker Commands)
 const timers = new WeakMap();
@@ -361,11 +625,16 @@ document.addEventListener('command', e => { if (e.command === '--copy') copy(e.s
 /* ---------- Forms and data tools ---------- */
 $('newtag').addEventListener('submit', e => {
   e.preventDefault();
+  $('formerr').textContent = ''; $('go').removeAttribute('aria-invalid'); $('name').removeAttribute('aria-invalid');
   const n = $('name').value.trim(), em = $('emoji').value.trim() || '●', go = $('go').value.trim();
+  if (!n) { $('formerr').textContent = 'Enter a sticker name.'; $('name').setAttribute('aria-invalid', 'true'); $('name').focus(); return; }
+  if (go && !safeGoUrl(go)) { $('formerr').textContent = 'Use https://… or a relative path like ../daily/.'; $('go').setAttribute('aria-invalid', 'true'); $('go').focus(); return; }
   let slug = slugify(n); while (tags[slug] && tags[slug].n !== n) slug += '-2';
   tags[slug] = { n, e: em, go }; save(); renderDash(); openSticker(slug);
   e.target.reset(); $('emoji').value = '☕';
 });
+$('printsheet').onclick = () => { renderSheet(); print(); };
+addEventListener('beforeprint', renderSheet);
 $('export').onclick = () => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify({ tags, log }, null, 1)], { type: 'application/json' }));

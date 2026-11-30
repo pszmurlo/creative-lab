@@ -15,8 +15,8 @@
   h1 { font: 400 clamp(52px, 8vw, 104px)/.85 var(--display); text-transform: uppercase; margin: 14px 0 12px; }
   h1 span { color: var(--acc); }
   .lede { color: var(--dim); margin: 0 0 18px; }
-  .stage { position: relative; background: #000; border: 3px solid var(--line); }
-  .stage { display: grid; place-items: center; }
+  .stage { position: relative; background: #000; border: 3px solid var(--line); display: grid; place-items: center; }
+  .stage.over { border-color: var(--acc); }
   /* Cap the preview so the shutter stays above the fold on a 1280×800 laptop */
   .stage canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
   @media (min-width: 861px) { .stage canvas { width: auto; max-width: 100%; max-height: max(260px, calc(100svh - 430px)); } }
@@ -26,7 +26,11 @@
   @keyframes flash { from { opacity: .9; } to { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .flash.on { animation: none; } }
   .srcline { color: var(--dim); font-size: 12px; margin-top: 8px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-  .shutter { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+  .shutter { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; align-items: center; }
+  .srcbar { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
+  .file { position: relative; margin: 0; }
+  .file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .file:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
   button { font: 700 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg); background: none; border: 2px solid var(--line); padding: 8px 12px; cursor: pointer; }
   @media (hover: hover) and (pointer: fine) { button:hover { background: var(--fg); color: var(--bg); } }
   button.primary { font-size: 15px; padding: 14px 22px; }
@@ -37,7 +41,8 @@
   .seg button { padding: 6px 9px; font-size: 11px; }
   input[type=range] { width: 100%; accent-color: var(--acc); }
   label:has(input:disabled) { color: var(--dim); }
-  select { font: 14px var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 6px 8px; border-radius: 0; }
+  select, input[type=text] { font: 14px var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 6px 8px; border-radius: 0; min-width: 0; box-sizing: border-box; }
+  input[type=text] { width: 100%; }
   .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
   h2 { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; margin: 18px 0 8px; }
   /* The row scrolls, which clips anything drawn outside it: 5px of room keeps the focus ring whole */
@@ -60,16 +65,21 @@
   <div>
     <a class="back" href="../">← Creative Lab</a>
     <h1>Dither<br>booth<span>.</span></h1>
-    <p class="lede">A photo booth in pure black and white. Pick a dither, strike a pose, print it on a receipt printer or save the 1-bit PNG.</p>
-    <div class="stage">
-      <canvas id="view" role="img" aria-label="Live 1-bit camera preview"></canvas>
+    <p class="lede">A thermal darkroom in pure black and white. Shoot from the camera, or drop, paste or pick any photo, pick a dither, and print it on a receipt printer or save the 1-bit PNG.</p>
+    <div class="stage" id="stage">
+      <canvas id="view" role="img" aria-label="Live 1-bit preview"></canvas>
       <div class="count" id="count" aria-live="assertive"></div>
       <div class="flash" id="flash"></div>
     </div>
-    <div class="srcline"><span id="src">starting camera…</span><span id="dims"></span></div>
+    <div class="srcline"><span id="src" role="status" aria-live="polite">starting camera…</span><span id="dims"></span></div>
     <div class="shutter">
       <button type="button" class="primary" id="snap">Take photo <span class="kbd-hint">(Space)</span></button>
       <button type="button" id="strip">Photo strip ×4 <span class="kbd-hint">(P)</span></button>
+    </div>
+    <div class="srcbar">
+      <label class="btn file">Load photo<input type="file" id="file" accept="image/*"></label>
+      <button type="button" id="flip">Flip camera</button>
+      <button type="button" id="usecam" hidden>Back to camera</button>
     </div>
   </div>
 
@@ -79,6 +89,7 @@
       <label>Paper <select id="width"><option value="384">58 mm (384 dots)</option><option value="576">80 mm (576 dots)</option></select></label>
       <label>Shape <select id="shape"><option value="4:3">4:3</option><option value="1:1">Square</option><option value="3:4">Portrait</option></select></label>
     </div>
+    <label>Strip header <input type="text" id="header" value="PHOTO BOOTH" maxlength="28" placeholder="PHOTO BOOTH" autocomplete="off"></label>
     <label>Brightness <input type="range" id="bright" min="-60" max="60" value="0"></label>
     <label>Contrast <input type="range" id="contrast" min="50" max="250" value="120"></label>
     <label>Dot size (halftone, Bayer) <input type="range" id="dot" min="3" max="14" value="6"></label>
@@ -103,12 +114,24 @@ const $ = id => document.getElementById(id);
 const view = $('view'), vctx = view.getContext('2d');
 const src = document.createElement('canvas'), sctx = src.getContext('2d', { willReadFrequently: true });
 const video = document.createElement('video'); video.playsInline = true; video.muted = true;
-const state = { algo: 'atkinson', mirror: true, invert: false, live: false, busy: false, shots: [], pick: -1 };
+const state = { algo: 'atkinson', mirror: true, invert: false, live: false, busy: false, facing: 'user', photo: null, shots: [], pick: -1 };
+
+const FONTS = {
+  display: '"Anton", Impact, "Arial Narrow", sans-serif',
+  mono: '"Space Mono", ui-monospace, Menlo, monospace',
+};
+const fontsReady = document.fonts?.load
+  ? Promise.race([
+      Promise.allSettled(['400 40px "Anton"', '700 16px "Space Mono"', '400 16px "Space Mono"'].map(f => document.fonts.load(f))),
+      new Promise(r => setTimeout(r, 1500)),
+    ])
+  : Promise.resolve();
 
 /* ---------- Dithering: grey (0..255 Float32) in, bits (1 = ink) out ---------- */
 const ALGOS = {
   atkinson: { label: 'Atkinson', fn: (g, w, h) => diffuse(g, w, h, [[1, 0, 1], [2, 0, 1], [-1, 1, 1], [0, 1, 1], [1, 1, 1], [0, 2, 1]], 8) },
   floyd: { label: 'Floyd–Steinberg', fn: (g, w, h) => diffuse(g, w, h, [[1, 0, 7], [-1, 1, 3], [0, 1, 5], [1, 1, 1]], 16) },
+  blue: { label: 'Blue noise', fn: blueNoise },
   bayer: { label: 'Bayer', fn: bayer },
   halftone: { label: 'Halftone', fn: halftone },
   threshold: { label: 'Threshold', fn: (g, w, h) => Uint8Array.from(g, v => v < 128 ? 1 : 0) },
@@ -120,6 +143,16 @@ function diffuse(g, w, h, kernel, div) {
     const i = y * w + x, old = e[i], nw = old < 128 ? 0 : 255, err = (old - nw) / div;
     out[i] = nw === 0 ? 1 : 0;
     for (const [dx, dy, k] of kernel) { const xx = x + dx, yy = y + dy; if (xx >= 0 && xx < w && yy < h) e[yy * w + xx] += err * k; }
+  }
+  return out;
+}
+// 32×32 Ulichney Void-and-Cluster blue-noise threshold matrix (organic film grain without Bayer grid artifacts)
+const BLUE32 = Uint8Array.from(atob('VAv+wCLqQtmD/UrfOHXIphfUDlW5nPnNKH/XXr1H9KnflmI0gccQoF0mqBaP9iCJa7JB6TEReGAFszfteJ4bwXsss9xYqnMzz4zqVbJkROIt/oVnjuE8o/NtmAsu0mU7zu0ZiwP5Tee4C3Iw1AjBn1MCqB/JsFfYHVDeuFf8jQRsUKdFzCqaG2NBzJh88Tpz27xd8kcJgSy6kT+CGqtGu5cmfvBotnrVia37IEmlEpIjfjWVceWdznUP58lx3TDxErnVC5M+FfIvUwJqveVhxkzqzxa+ImNJ9jhhJaAKhVjgP2Eww+JapXHEjdkshBv7qgZnpED8rwGXxKvyS2jNp3aO9KlOhgXNIe49ola0Q3Uwh0/bjXo22IBSFoy8OPonUcYVbyP+ZphFshR39Qncm8649CgKw1Uf7C9y4xB9mgGzM+Cf0rU164Fb4ybJi2chWxNyrmLvnGvKlLBC1FjF62qIWQdEfBmuDdFunk83vfdG3jSSSNQWtUYM/mkqkBlB1ST5ksJg106PLr8D76wQd6WFwukOdjuD4Fsin7r1dKEKsHA75Ced5nT8Q5Rdf+Mr0wJeI6C9+CmRwHrWBFIy6JRMzBeshgk5uRRm2SHFSmmVOv+A0EtkqwjpNEyIqcdgwS/te1b2bMhXpYG3OqIV7rVRqm0yjRjcVG6Z8RPafRyKWZwA0UauHfAt4Qf1YM6EDMce5Qfzm8pAthrEZCpA+g7esTqPKN6WfESTUnOQKUJv3YhHt1lwJYP8MXui47ZuyyVs/8B2DFvXELXQHOSz+pkyYaPPNuy+BadY0kgFlVGkhEsTX6D0N6hq+zOjSgBcwhHwJH0UikRi4ZAV9YIx8T3au+Yx0EqHyCKAX4jJdqY81ZG0UeCb1rEjPnC0XsMYYwSWboseuQPnT74S7ifZG4JNcQT9aS8Od/mXzyjpnnjtqilFr+t6Yp0z361BmWb3secszD+/rFrETQGrVA9FylN++NMMVDz9F3COXgbAUDQNlV+khxp97yGJ5GWD1pEfMr8UaJfchKnC0iD3dd2My3nXHvNQ3Tib2D27LfI5reKMokjINropBlc5pEi0LRimWUK8bw3FaAdWdKERw3IIZxxc63wabOWP83naE4bobf8C4po1r477ps0X91yYTcv9uNsBrPqcQ2O2K5Zly1M5uokle+wYXCpHf7JDhuokfz10K5I8VdYPyhlO7AqvIJ3TSWbHUtGCvOEf2CvGA7HfnkvTZcaHLnij5IqnQPiAaxLmrQmhPvAAb5pfeahpNVoR764d5gi39lY3atEkXdu3LpM7+CeQZLA26A//P9Dok8WFPnefTmuUHb4AebuZBkzuWn7Bc9ocSYq/T6Eeiw1tJg=='), c => c.charCodeAt(0));
+function blueNoise(g, w, h) {
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const row = (y & 31) << 5;
+    for (let x = 0; x < w; x++) out[y * w + x] = g[y * w + x] < BLUE32[row | (x & 31)] + .5 ? 1 : 0;
   }
   return out;
 }
@@ -146,23 +179,26 @@ function halftone(g, w, h) {
   return out;
 }
 
-/* ---------- Source: camera, or a test scene ---------- */
+/* ---------- Source: loaded photo, camera, or a test scene ---------- */
 function size() { const W = +$('width').value, [a, b] = $('shape').value.split(':').map(Number); return [W, Math.round(W * b / a)]; }
+function drawCover(media, mw, mh, W, H) {
+  const target = W / H; let sw = mw, sh = mh, sx = 0, sy = 0;
+  if (mw / mh > target) { sw = mh * target; sx = (mw - sw) / 2; } else { sh = mw / target; sy = (mh - sh) / 2; }
+  sctx.save(); if (state.mirror) { sctx.translate(W, 0); sctx.scale(-1, 1); } sctx.drawImage(media, sx, sy, sw, sh, 0, 0, W, H); sctx.restore();
+}
 function testScene(t, W, H) {
   const g = sctx.createLinearGradient(0, 0, W, 0); g.addColorStop(0, '#000'); g.addColorStop(1, '#fff');
   sctx.fillStyle = g; sctx.fillRect(0, 0, W, H);
   const r = sctx.createRadialGradient(W * .5, H * .45, 4, W * .5, H * .45, H * .42);
   r.addColorStop(0, '#f4f4f4'); r.addColorStop(.7, '#777'); r.addColorStop(1, 'rgba(0,0,0,0)');
   sctx.fillStyle = r; sctx.beginPath(); sctx.arc(W * .5 + Math.sin(t / 900) * W * .08, H * .45, H * .36, 0, Math.PI * 2); sctx.fill();
-  sctx.fillStyle = '#222'; sctx.font = `400 ${Math.round(H * .14)}px Anton`; sctx.textAlign = 'center'; sctx.fillText('SAY CHEESE', W / 2, H * .93);
+  sctx.fillStyle = '#222'; sctx.font = `400 ${Math.round(H * .14)}px ${FONTS.display}`; sctx.textAlign = 'center'; sctx.fillText('SAY CHEESE', W / 2, H * .93);
 }
 function grab(t) {
   const [W, H] = size(); if (src.width !== W || src.height !== H) { src.width = W; src.height = H; view.width = W; view.height = H; $('dims').textContent = `${W} × ${H} dots`; }
-  if (state.live && video.videoWidth) {
-    const vw = video.videoWidth, vh = video.videoHeight, target = W / H; let sw = vw, sh = vh, sx = 0, sy = 0;
-    if (vw / vh > target) { sw = vh * target; sx = (vw - sw) / 2; } else { sh = vw / target; sy = (vh - sh) / 2; }
-    sctx.save(); if (state.mirror) { sctx.translate(W, 0); sctx.scale(-1, 1); } sctx.drawImage(video, sx, sy, sw, sh, 0, 0, W, H); sctx.restore();
-  } else testScene(t, W, H);
+  if (state.photo) drawCover(state.photo.bmp, state.photo.bmp.width, state.photo.bmp.height, W, H);
+  else if (state.live && video.videoWidth) drawCover(video, video.videoWidth, video.videoHeight, W, H);
+  else testScene(t, W, H);
   // Grey with brightness and contrast
   const d = sctx.getImageData(0, 0, W, H).data, g = new Float32Array(W * H), b = +$('bright').value, k = +$('contrast').value / 100;
   for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = Math.max(0, Math.min(255, ((0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) - 128) * k + 128 + b));
@@ -180,15 +216,59 @@ function paint(ctx, { bits, W, H }) {
   ctx.putImageData(img, 0, 0);
 }
 
-/* ---------- Live loop ---------- */
-let raf = 0;
+/* ---------- Live loop & camera (guarded against stale getUserMedia races) ---------- */
+let raf = 0, stream = null, camReqId = 0;
 function loop(t) { if (!state.busy) paint(vctx, dither(t)); raf = requestAnimationFrame(loop); }
-async function camera() {
-  try {
-    const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 960 }, facingMode: 'user' }, audio: false });
-    video.srcObject = s; await video.play(); state.live = true; $('src').textContent = 'camera live';
-  } catch { $('src').textContent = 'no camera: showing a test scene'; }
+function stopCam() {
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  video.srcObject = null;
+  state.live = false;
 }
+async function camera(facing = state.facing) {
+  const req = ++camReqId;
+  stopCam();
+  state.facing = facing;
+  $('src').textContent = 'starting camera…';
+  if (!navigator.mediaDevices?.getUserMedia) {
+    if (req === camReqId && !state.photo) $('src').textContent = 'no camera: showing test scene · drop or paste a photo';
+    return;
+  }
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 960 }, facingMode: facing }, audio: false });
+    if (req !== camReqId || state.photo) { s.getTracks().forEach(t => t.stop()); return; }
+    stream = s; video.srcObject = s;
+    await video.play();
+    if (req !== camReqId || state.photo) { stopCam(); return; }
+    state.live = true;
+    state.mirror = facing === 'user';
+    $('mirror').setAttribute('aria-pressed', String(state.mirror));
+    $('src').textContent = `camera live (${facing === 'environment' ? 'rear' : 'front'}) · drop or paste any photo`;
+  } catch {
+    if (req !== camReqId || state.photo) return;
+    $('src').textContent = 'no camera: showing test scene · drop or paste a photo';
+  }
+}
+async function loadPhoto(files) {
+  const f = [...(files || [])].find(x => x.type.startsWith('image/'));
+  if (!f) { $('src').textContent = 'drop or paste a JPG, PNG or WebP image'; return; }
+  try {
+    const bmp = await createImageBitmap(f);
+    camReqId++; stopCam();
+    state.photo?.bmp.close?.();
+    state.photo = { bmp, name: f.name || 'pasted image' };
+    state.mirror = false; $('mirror').setAttribute('aria-pressed', 'false');
+    $('usecam').hidden = false;
+    $('src').textContent = `photo: ${state.photo.name} · drop or paste another`;
+  } catch {
+    $('src').textContent = `couldn't open ${f.name || 'that image'} · try a JPG or PNG`;
+  }
+}
+function clearPhoto() {
+  state.photo?.bmp.close?.(); state.photo = null;
+  $('usecam').hidden = true;
+  state.mirror = state.facing === 'user'; $('mirror').setAttribute('aria-pressed', String(state.mirror));
+}
+addEventListener('pagehide', () => { camReqId++; stopCam(); state.photo?.bmp.close?.(); });
 
 /* ---------- Shots ---------- */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -197,21 +277,31 @@ function flash() { $('flash').classList.remove('on'); void $('flash').offsetWidt
 function frameToCanvas(f) { const c = document.createElement('canvas'); c.width = f.W; c.height = f.H; paint(c.getContext('2d'), f); return c; }
 async function takePhoto() {
   if (state.busy) return; state.busy = true; setBusy(true);
-  await countdown(3); const f = dither(performance.now()); flash(); paint(vctx, f);
+  if (!state.photo) await countdown(3);
+  const f = dither(performance.now()); flash(); paint(vctx, f);
   addShot(frameToCanvas(f), 'photo');
-  await sleep(500); state.busy = false; setBusy(false);
+  await sleep(state.photo ? 180 : 500); state.busy = false; setBusy(false);
 }
 // A classic booth strip: four frames, a header and the date, all 1-bit
 async function takeStrip() {
   if (state.busy) return; state.busy = true; setBusy(true);
   const frames = [];
-  for (let k = 0; k < 4; k++) { await countdown(k ? 2 : 3); const f = dither(performance.now()); flash(); paint(vctx, f); frames.push(frameToCanvas(f)); await sleep(500); }
+  for (let k = 0; k < 4; k++) {
+    if (!state.photo) await countdown(k ? 2 : 3);
+    const f = dither(performance.now()); flash(); paint(vctx, f); frames.push(frameToCanvas(f));
+    await sleep(state.photo ? 120 : 500);
+  }
+  await fontsReady;
   const W = frames[0].width, gap = Math.round(W * .04), head = Math.round(W * .2), foot = Math.round(W * .12);
   const c = document.createElement('canvas'); c.width = W; c.height = head + frames.reduce((s, f) => s + f.height + gap, 0) + foot;
   const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, c.height); x.fillStyle = '#000';
-  x.font = `400 ${Math.round(head * .62)}px Anton`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('PHOTO BOOTH', W / 2, head / 2);
+  const title = ($('header').value.trim() || 'PHOTO BOOTH').toUpperCase();
+  let hsz = Math.round(head * .62);
+  x.font = `400 ${hsz}px ${FONTS.display}`;
+  while (x.measureText(title).width > W - 16 && hsz > 18) { hsz -= 2; x.font = `400 ${hsz}px ${FONTS.display}`; }
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(title, W / 2, head / 2);
   let y = head; for (const f of frames) { x.drawImage(f, 0, y); y += f.height + gap; }
-  x.font = `700 ${Math.round(foot * .32)}px "Space Mono"`;
+  x.font = `700 ${Math.round(foot * .32)}px ${FONTS.mono}`;
   x.fillText(new Intl.DateTimeFormat(navigator.language || 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date()).toUpperCase(), W / 2, y + foot * .4);
   // keep it strictly 1-bit after the text antialiasing
   const img = x.getImageData(0, 0, W, c.height), d = img.data;
@@ -259,10 +349,21 @@ const toggle = (id, key) => { state[key] = !state[key]; $(id).setAttribute('aria
 $('mirror').onclick = () => toggle('mirror', 'mirror');
 $('invert').onclick = () => toggle('invert', 'invert');
 $('snap').onclick = takePhoto; $('strip').onclick = takeStrip;
+$('flip').onclick = () => { if (state.photo) clearPhoto(); camera(state.facing === 'user' ? 'environment' : 'user'); };
+$('usecam').onclick = () => { clearPhoto(); $('flip').focus(); camera(state.facing); };
+$('file').onchange = e => { if (e.target.files.length) loadPhoto(e.target.files); e.target.value = ''; };
+const stage = $('stage');
+['dragenter', 'dragover'].forEach(t => stage.addEventListener(t, e => { e.preventDefault(); stage.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => stage.addEventListener(t, () => stage.classList.remove('over')));
+stage.addEventListener('drop', e => { e.preventDefault(); loadPhoto(e.dataTransfer.files); });
+document.addEventListener('paste', e => {
+  const files = e.clipboardData?.files;
+  if (files?.length && [...files].some(f => f.type.startsWith('image/'))) { e.preventDefault(); loadPhoto(files); }
+});
 $('print').onclick = () => print();
 $('save').onclick = () => { const s = state.shots[state.pick]; s.canvas.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `dither-${s.kind}-${s.at.toISOString().slice(0, 19).replace(/:/g, '')}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }); };
 document.addEventListener('keydown', e => {
-  if (e.target.closest('input, select') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target.closest('input, select, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
   // Space on a focused button or link presses it; the shutter shortcut is only for the page itself
   if (e.key === ' ' && !e.target.closest('button, a, summary')) { e.preventDefault(); takePhoto(); }
   if (e.key === 'p' || e.key === 'P') takeStrip();

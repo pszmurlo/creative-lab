@@ -35,13 +35,17 @@
   .photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
   .bar .spacer { flex: 1; }
+  .weight { display: inline-flex; align-items: center; gap: 8px; border: 2px solid var(--line); padding: 6px 10px;
+            font: 700 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; background: var(--field); min-block-size: 24px; box-sizing: border-box; }
+  .weight input[type=range] { width: 110px; margin: 0; accent-color: var(--acc); }
+  @media (max-width: 520px) { .weight { width: 100%; justify-content: space-between; } .weight input[type=range] { flex: 1; width: auto; min-width: 80px; } }
 
   .pair { scroll-margin-top: 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
   @media (max-width: 640px) { .pair { grid-template-columns: minmax(0, 1fr); } }
   figure { margin: 0; }
   .frame { position: relative; background: var(--field); border: 3px solid var(--line); display: grid; place-items: center; aspect-ratio: 4 / 5; overflow: hidden; }
-  .frame img, .frame canvas { max-width: 100%; max-height: 100%; display: block; }
-  .frame img.flip { transform: scaleX(-1); }
+  .frame img, .frame canvas, .frame video { max-width: 100%; max-height: 100%; display: block; }
+  .frame img.flip, .frame video.flip { transform: scaleX(-1); }
   .frame > * { grid-area: 1 / 1; }
   .grid-overlay { pointer-events: none; image-rendering: pixelated; opacity: 0; transition: opacity .2s; }
   .show-comp .grid-overlay { opacity: .85; }
@@ -59,6 +63,26 @@
   .runners em { font-style: normal; color: var(--acc-text); font-weight: 700; }
   .credit { color: var(--dim); font-size: 11px; margin-top: 32px; }
   .credit a { color: inherit; }
+
+  .postcard-head, .postcard-foot, .print-snap { display: none; }
+  @media print {
+    @page { size: landscape; margin: 12mm; }
+    :root { --bg: #fff; --fg: #111; --dim: #444; --line: #111; --field: #fff; --acc-text: #111; color-scheme: light; }
+    html, body { background: #fff !important; color: #111 !important; color-scheme: light !important; }
+    .wrap { max-width: none; padding: 0; }
+    .back, header, .photos, .bar, h2, .runners, .credit, .grid-overlay, .frame video { display: none !important; }
+    .postcard-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #111; padding-bottom: 4mm; margin-bottom: 6mm; }
+    .postcard-head b { font: 400 24pt/1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
+    .postcard-head span { font: 700 9pt var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #444; }
+    .pair { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8mm; break-inside: avoid; }
+    .frame { border: 2px solid #111; background: #fff; aspect-ratio: 4 / 5; max-height: 120mm; width: 100%; }
+    .print-snap { display: block !important; max-width: 100%; max-height: 100%; }
+    figcaption { padding-top: 3mm; }
+    figcaption b { font-size: 16pt; color: #111; }
+    figcaption span { font-size: 8.5pt; color: #444; }
+    figcaption a { text-decoration: none; color: #444; }
+    .postcard-foot { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #111; margin-top: 6mm; padding-top: 3mm; font: 8pt var(--mono); color: #444; text-transform: uppercase; letter-spacing: .08em; }
+  }
 
 </style>
 </head>
@@ -83,12 +107,20 @@
   <div class="photos" id="photos" role="group" aria-label="Your photos"></div>
 
   <div class="bar">
+    <button type="button" class="btn" id="cam" aria-pressed="false">Live webcam</button>
     <button type="button" class="btn" id="twins">Shuffle painting twins</button>
     <button type="button" class="btn" id="mirror" aria-pressed="true">Mirrored matches</button>
     <button type="button" class="btn" id="comp" aria-pressed="false">Show composition</button>
+    <label class="weight" for="weight"><span>Composition</span><input type="range" id="weight" min="0" max="100" value="30" aria-label="Balance between composition and colour"><span>Colour</span></label>
+    <button type="button" class="btn" id="print">Print postcard</button>
     <a class="btn" id="mood" href="../moodboard/">Moodboard from these</a>
     <span class="spacer"></span>
     <span class="score" id="score" aria-live="polite"></span>
+  </div>
+
+  <div class="postcard-head" aria-hidden="true">
+    <b>Painted Twin</b>
+    <span id="postscore"></span>
   </div>
 
   <div class="pair" id="pair">
@@ -100,6 +132,11 @@
       <div class="frame" id="rightframe"></div>
       <figcaption id="rightcap"></figcaption>
     </figure>
+  </div>
+
+  <div class="postcard-foot" aria-hidden="true">
+    <span>Gallery Diptych Postcard · Creative Lab</span>
+    <span>The Met Open Access Collection</span>
   </div>
 
   <h2>Next closest</h2>
@@ -129,11 +166,14 @@ function lab([r, g, b]) {
 const cells = bytes => { const o = []; for (let i = 0; i < 16; i++) o.push(lab([bytes[i * 3], bytes[i * 3 + 1], bytes[i * 3 + 2]])); return o; };
 for (const p of P) { p.Lr = b64(p.L); p.Lz = zscore(p.Lr); p.Cl = cells(b64(p.C)); p.LzF = flipL(p.Lz); p.ClF = flipC(p.Cl); }
 
-function fingerprint(source, w, h) {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high';
-  x.drawImage(source, 0, 0, 128, 128);
-  const d = x.getImageData(0, 0, 128, 128).data;
+const fpCanvas = document.createElement('canvas'); fpCanvas.width = fpCanvas.height = 128;
+const fpCtx = fpCanvas.getContext('2d', { willReadFrequently: true }); fpCtx.imageSmoothingQuality = 'high';
+function fingerprint(source, w, h, mirror = false) {
+  fpCtx.save();
+  if (mirror) { fpCtx.translate(128, 0); fpCtx.scale(-1, 1); }
+  fpCtx.drawImage(source, 0, 0, 128, 128);
+  fpCtx.restore();
+  const d = fpCtx.getImageData(0, 0, 128, 128).data;
   const L = new Uint8Array(256), C = new Uint8Array(48);
   for (let cy = 0; cy < 16; cy++) for (let cx = 0; cx < 16; cx++) {
     let s = 0; for (let y = 0; y < 8; y++) for (let x2 = 0; x2 < 8; x2++) { const i = ((cy * 8 + y) * 128 + cx * 8 + x2) * 4; s += (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000; }
@@ -146,26 +186,28 @@ function fingerprint(source, w, h) {
   return { Lr: L, Lz: zscore(L), Cl: cells(C), ar: w / h };
 }
 
-// Lower is closer. Layout of light and dark dominates; colour and frame shape refine it.
-function distance(a, p, flip) {
+// Lower is closer. Weight slider balances light/dark composition against colour palette.
+function distance(a, p, flip, t) {
   const Lz = flip ? p.LzF : p.Lz, Cl = flip ? p.ClF : p.Cl;
   let dl = 0; for (let i = 0; i < 256; i++) dl += (a.Lz[i] - Lz[i]) ** 2; dl /= 256;
   let dc = 0; for (let i = 0; i < 16; i++) dc += Math.hypot(a.Cl[i][0] - Cl[i][0], a.Cl[i][1] - Cl[i][1], a.Cl[i][2] - Cl[i][2]); dc /= 16 * 100;
   const da = Math.abs(Math.log(a.ar / p.ar));
-  return dl + .6 * dc + .6 * da;
+  const wl = (1 - t) * 1.15, wc = t * 4.0;
+  return wl * dl + wc * dc + .6 * da;
 }
 function rank(fp, exclude) {
   const allowFlip = $('mirror').getAttribute('aria-pressed') === 'true';
+  const t = +$('weight').value / 100;
   return P.filter(p => p !== exclude).map(p => {
-    const d0 = distance(fp, p, false), d1 = allowFlip ? distance(fp, p, true) : Infinity;
+    const d0 = distance(fp, p, false, t), d1 = allowFlip ? distance(fp, p, true, t) : Infinity;
     return d1 < d0 ? { p, d: d1, flip: true } : { p, d: d0, flip: false };
   }).sort((a, b) => a.d - b.d).slice(0, 9);
 }
 const pct = d => Math.max(0, Math.round(100 * (1 - d / 2)));
+const scoreKind = () => { const w = +$('weight').value; return w <= 20 ? 'composition match' : w >= 80 ? 'colour match' : 'visual match'; };
 
 /* ---------- Composition overlay: the 16×16 light map, drawn tiny and scaled up ---------- */
-function overlay(bytes, flip) {
-  const c = document.createElement('canvas'); c.width = c.height = 16; c.className = 'grid-overlay';
+function paintOverlay(c, bytes, flip) {
   const x = c.getContext('2d'), im = x.createImageData(16, 16);
   for (let y = 0; y < 16; y++) for (let i = 0; i < 16; i++) {
     const v = bytes[y * 16 + (flip ? 15 - i : i)], o = (y * 16 + i) * 4;
@@ -173,17 +215,22 @@ function overlay(bytes, flip) {
   }
   x.putImageData(im, 0, 0); return c;
 }
+function overlay(bytes, flip) {
+  const c = document.createElement('canvas'); c.width = c.height = 16; c.className = 'grid-overlay';
+  return paintOverlay(c, bytes, flip);
+}
 
-// Put a picture and its light map in a frame, keeping the map exactly over the picture as it resizes
+// Put a picture (or live video) and its light map in a frame, keeping the map exactly over it as it resizes
 const fitObs = new ResizeObserver(es => es.forEach(e => { const ov = e.target._ov; if (ov) Object.assign(ov.style, { width: e.target.offsetWidth + 'px', height: e.target.offsetHeight + 'px' }); }));
-function mount(frame, img, ov) {
-  frame.querySelectorAll('img').forEach(i => fitObs.unobserve(i));
-  img._ov = ov; frame.replaceChildren(img, ov); fitObs.observe(img);
+function mount(frame, media, ov, ...extra) {
+  frame.querySelectorAll('img, video').forEach(i => fitObs.unobserve(i));
+  media._ov = ov; frame.replaceChildren(media, ...extra, ov); fitObs.observe(media);
 }
 
 /* ---------- State and rendering ---------- */
 const photos = []; // { url, name, fp, el }
-let current = null; // { kind: 'photo' | 'painting', item, fp, matches, pick }
+let current = null; // { kind: 'photo' | 'painting' | 'cam', item, fp, matches, pick }
+let lastRightKey = '';
 
 function paintingCaption(p, flip) {
   const f = document.createDocumentFragment();
@@ -198,46 +245,130 @@ function paintingImg(p, flip) {
   return img;
 }
 
-function show() {
+function renderRight(forceRunners = true) {
   if (!current) return;
   const { matches, pick } = current, m = matches[pick];
-  // Left: the photo (or the painting whose twin we're showing)
+  const rKey = `${m.p.id}:${m.flip}`;
+  if (rKey !== lastRightKey) {
+    lastRightKey = rKey;
+    // Keep the previous match up until the new painting has decoded, then fade it in (no blank frame)
+    const img = paintingImg(m.p, m.flip), token = renderRight.token = (renderRight.token || 0) + 1;
+    img.decode().catch(() => {}).then(() => {
+      if (token !== renderRight.token) return; // a newer pick replaced this one
+      mount($('rightframe'), img, overlay(m.p.Lr, m.flip));
+      $('rightcap').replaceChildren(paintingCaption(m.p, m.flip));
+      img.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+    });
+  }
+  const kind = scoreKind();
+  $('score').innerHTML = `${pct(m.d)}%<small>${kind}</small>`;
+  $('postscore').textContent = `${pct(m.d)}% ${kind}`;
+  const moodIds = [...(current.kind === 'painting' ? [current.item] : []), ...matches.map(x => x.p)].slice(0, 5).map(p => p.id);
+  $('mood').href = `../moodboard/#ids=${moodIds.join(',')}`;
+  // Runners-up (preserve keyboard focus when selecting a runner-up, and skip rebuilding during live webcam focus)
+  const runnersEl = $('runners'), hadFocus = runnersEl.contains(document.activeElement);
+  const focusIdx = hadFocus ? [...runnersEl.querySelectorAll('button')].indexOf(document.activeElement) : -1;
+  if (forceRunners || !hadFocus) {
+    runnersEl.replaceChildren(...matches.map((r, i) => {
+      const li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button'; b.className = 'pick framed'; b.setAttribute('aria-pressed', String(i === pick));
+      const img = paintingImg(r.p, r.flip); img.alt = ''; img.loading = 'lazy';
+      const cap = document.createElement('span'); cap.className = 'caption'; cap.innerHTML = `<em>${pct(r.d)}%</em> `; cap.append(r.p.t.length > 48 ? r.p.t.slice(0, 46) + '…' : r.p.t);
+      b.setAttribute('aria-label', `${r.p.t} by ${r.p.a}, ${pct(r.d)}% match`);
+      b.onclick = () => { current.pick = i; renderRight(true); };
+      b.append(img, cap); li.append(b); return li;
+    }));
+    if (focusIdx >= 0) runnersEl.querySelectorAll('button')[focusIdx]?.focus();
+  }
+  document.querySelectorAll('.photos button').forEach(b => b.setAttribute('aria-pressed', String(current.kind === 'photo' && b._photo === current.item)));
+}
+
+function show() {
+  if (!current) return;
   const lf = $('leftframe'), lc = $('leftcap');
   if (current.kind === 'photo') {
     const img = new Image(); img.src = current.item.url; img.alt = `Your photo ${current.item.name}`;
     mount(lf, img, overlay(current.fp.Lr, false));
     lc.replaceChildren(Object.assign(document.createElement('b'), { textContent: 'Your photo' }), Object.assign(document.createElement('span'), { textContent: current.item.name }));
-  } else {
+  } else if (current.kind === 'painting') {
     mount(lf, paintingImg(current.item, false), overlay(current.item.Lr, false));
     lc.replaceChildren(paintingCaption(current.item, false));
   }
-  // Right: the chosen match
-  // Keep the previous match up until the new painting has decoded, then fade it in (no blank frame)
-  const img = paintingImg(m.p, m.flip), token = show.token = (show.token || 0) + 1;
-  img.decode().catch(() => {}).then(() => {
-    if (token !== show.token) return; // a newer pick replaced this one
-    mount($('rightframe'), img, overlay(m.p.Lr, m.flip));
-    $('rightcap').replaceChildren(paintingCaption(m.p, m.flip));
-    img.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'cubic-bezier(.23, 1, .32, 1)' });
-  });
-  $('score').innerHTML = `${pct(m.d)}%<small>composition match</small>`;
-  const moodIds = [...(current.kind === 'painting' ? [current.item] : []), ...matches.map(x => x.p)].slice(0, 5).map(p => p.id);
-  $('mood').href = `../moodboard/#ids=${moodIds.join(',')}`;
-  // Runners-up
-  $('runners').replaceChildren(...matches.map((r, i) => {
-    const li = document.createElement('li'), b = document.createElement('button');
-    b.type = 'button'; b.className = 'pick framed'; b.setAttribute('aria-pressed', String(i === pick));
-    const img = paintingImg(r.p, r.flip); img.alt = ''; img.loading = 'lazy';
-    const cap = document.createElement('span'); cap.className = 'caption'; cap.innerHTML = `<em>${pct(r.d)}%</em> `; cap.append(r.p.t.length > 48 ? r.p.t.slice(0, 46) + '…' : r.p.t);
-    b.setAttribute('aria-label', `${r.p.t} by ${r.p.a}, ${pct(r.d)}% match`);
-    b.onclick = () => { current.pick = i; show(); };
-    b.append(img, cap); li.append(b); return li;
-  }));
-  document.querySelectorAll('.photos button').forEach(b => b.setAttribute('aria-pressed', String(current.kind === 'photo' && b._photo === current.item)));
+  renderRight(true);
 }
 
-function select(kind, item, fp) { current = { kind, item, fp, matches: rank(fp, kind === 'painting' ? item : null), pick: 0 }; show(); }
+function select(kind, item, fp) { stopCam(); current = { kind, item, fp, matches: rank(fp, kind === 'painting' ? item : null), pick: 0 }; show(); }
 const shuffle = () => { const p = P[Math.floor(Math.random() * P.length)]; select('painting', p, p); };
+
+/* ---------- Live webcam twin (~3 fps, guarded against getUserMedia races) ---------- */
+let camStream = null, camReqId = 0, camTimer = 0, camVideo = null, camOv = null, camSnap = null;
+function snapshotCam() {
+  if (!camVideo?.videoWidth) return null;
+  const c = document.createElement('canvas'); c.width = camVideo.videoWidth; c.height = camVideo.videoHeight;
+  const x = c.getContext('2d'); x.translate(c.width, 0); x.scale(-1, 1); x.drawImage(camVideo, 0, 0);
+  return c.toDataURL('image/jpeg', 0.92);
+}
+function stopCam({ freeze = false } = {}) {
+  camReqId++;
+  clearTimeout(camTimer); camTimer = 0;
+  const snapUrl = freeze && current?.kind === 'cam' ? snapshotCam() : null;
+  if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+  if (camVideo) { camVideo.srcObject = null; camVideo = null; }
+  camOv = null; camSnap = null;
+  $('cam').setAttribute('aria-pressed', 'false');
+  $('cam').textContent = 'Live webcam';
+  if (snapUrl && current?.fp) {
+    current = { kind: 'photo', item: { url: snapUrl, name: 'Webcam snapshot' }, fp: current.fp, matches: current.matches, pick: current.pick };
+    show();
+  }
+}
+async function startCam() {
+  stopCam();
+  const req = ++camReqId;
+  $('cam').setAttribute('aria-pressed', 'true');
+  $('cam').textContent = 'Stop webcam';
+  if (!navigator.mediaDevices?.getUserMedia) {
+    stopCam();
+    say('No camera available in this browser. Drop or choose a photo instead.');
+    return;
+  }
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' }, audio: false });
+    if (req !== camReqId) { s.getTracks().forEach(t => t.stop()); return; }
+    const v = document.createElement('video'); v.playsInline = true; v.muted = true; v.className = 'flip'; v.srcObject = s;
+    await v.play();
+    if (req !== camReqId) { s.getTracks().forEach(t => t.stop()); v.srcObject = null; return; }
+    camStream = s; camVideo = v;
+    camOv = document.createElement('canvas'); camOv.width = camOv.height = 16; camOv.className = 'grid-overlay';
+    camSnap = new Image(); camSnap.className = 'print-snap'; camSnap.alt = 'Webcam frame';
+    mount($('leftframe'), v, camOv, camSnap);
+    $('leftcap').replaceChildren(
+      Object.assign(document.createElement('b'), { textContent: 'Live webcam' }),
+      Object.assign(document.createElement('span'), { textContent: 'Matching at 3 fps · click Stop webcam to freeze' })
+    );
+    say('Live webcam matching started.');
+    const tick = () => {
+      if (req !== camReqId || !camVideo) return;
+      if (camVideo.videoWidth) {
+        const fp = fingerprint(camVideo, camVideo.videoWidth, camVideo.videoHeight, true);
+        paintOverlay(camOv, fp.Lr, false);
+        const prevTop = current?.matches?.[0]?.p?.id;
+        const matches = rank(fp, null);
+        current = { kind: 'cam', item: camVideo, fp, matches, pick: 0 };
+        renderRight(matches[0].p.id !== prevTop);
+      }
+      camTimer = setTimeout(tick, 330);
+    };
+    tick();
+  } catch {
+    if (req !== camReqId) return;
+    stopCam();
+    say('Couldn\'t access the camera. Drop or choose a photo instead.');
+  }
+}
+function prepPrint() { if (camSnap && camVideo?.videoWidth) camSnap.src = snapshotCam() || ''; }
+addEventListener('beforeprint', prepPrint);
+addEventListener('pagehide', () => stopCam());
 
 // Polite live region: clear first, so the same message twice is announced twice
 function say(text) { const m = $('msg'); m.textContent = ''; if (text) requestAnimationFrame(() => { m.textContent = text; }); }
@@ -278,9 +409,18 @@ const drop = $('drop');
 ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, () => drop.classList.remove('over')));
 drop.addEventListener('drop', e => { e.preventDefault(); addFiles(e.dataTransfer.files, 'That wasn\'t a file. Drop a photo from your computer.'); });
 document.addEventListener('paste', e => addFiles(e.clipboardData.files, 'Nothing to paste. Copy a photo, then paste it here.'));
+$('cam').onclick = () => { if ($('cam').getAttribute('aria-pressed') === 'true') stopCam({ freeze: true }); else startCam(); };
 $('twins').onclick = shuffle;
-$('mirror').onclick = e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(on)); if (current) select(current.kind, current.item, current.fp); };
+const rerank = () => {
+  if (!current) return;
+  current.matches = rank(current.fp, current.kind === 'painting' ? current.item : null);
+  current.pick = 0;
+  renderRight(true);
+};
+$('mirror').onclick = e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(on)); rerank(); };
+$('weight').oninput = rerank;
 $('comp').onclick = e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(on)); $('pair').classList.toggle('show-comp', on); };
+$('print').onclick = () => { prepPrint(); print(); };
 shuffle();
 </script>
 </body>
