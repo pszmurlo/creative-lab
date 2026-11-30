@@ -358,9 +358,12 @@ async function render({ refetch = true } = {}) {
   const data = { tasks: todayTasks(), habits: habits(), shared: sharedHours(), weather: null, weatherErr: '' };
   const f = cfg.sections.weather && cfg.place ? forecast(cfg.place, { retry: refetch }) : null;
   if (f) { data.weather = f.weather; data.weatherErr = f.pending ? 'Weather loading…' : f.err; }
+  // Hold on to the fetch before painting: if it settles while the fonts load, f.pending is already null
+  // afterwards and the slip would stay on "Weather loading…"
+  const wait = f?.pending;
   await paint(data);
-  if (!f?.pending || seq !== renderSeq) return;
-  await f.pending;
+  if (!wait || seq !== renderSeq) return;
+  await wait;
   if (seq === renderSeq) { data.weather = f.weather; data.weatherErr = f.err; await paint(data); }
 }
 async function paint(data) {
