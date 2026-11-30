@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="160" viewBox="0 0 256 160">
+  <rect width="256" height="160" fill="#e9e6df"/>
+  <g fill="none" stroke="#111" stroke-width="2">
+    <path d="M22 18h92l14 10 14-10h92v124h-92l-14 8-14-8H22zM128 28v122"/>
+    <path d="m43 52 42 21-24 34 37 15" stroke-dasharray="4 4"/>
+    <circle cx="43" cy="52" r="13" fill="#e9e6df"/>
+    <circle cx="85" cy="73" r="13" fill="#e9e6df"/>
+    <circle cx="61" cy="107" r="13" fill="#e9e6df"/>
+    <path d="M150 80h62m-62 10h52m-52 10h62m-62 10h44"/>
+  </g>
+  <g font-family="monospace" font-size="14" text-anchor="middle" fill="#111">
+    <text x="43" y="57">1</text><text x="85" y="78">2</text><text x="61" y="112">3</text>
+  </g>
+  <text x="148" y="52" font-family="sans-serif" font-weight="bold" font-size="14" fill="#c2210b">INVISIBLE</text>
+  <text x="148" y="68" font-family="sans-serif" font-weight="bold" font-size="14" fill="#111">CITY.</text>
+</svg>
