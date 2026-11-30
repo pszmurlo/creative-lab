@@ -30,6 +30,10 @@
 #kiosk .big.hot { color: var(--acc-text); }
 #kiosk .sub { font-size: max(12px, 1.85vmin); color: var(--dim); margin-top: .5vmin; overflow-wrap: anywhere; }
 #kiosk .empty { color: var(--dim); font-size: max(13px, 1.8vmin); margin: 0; }
+/* "Edit in Daily Page" under the tasks: quiet, but a full touch target */
+#kiosk .edit { display: inline-flex; align-items: center; min-block-size: 32px; margin-top: .4vmin; color: var(--dim); font-size: max(12px, 1.6vmin); letter-spacing: .06em; }
+@media (pointer: coarse) { #kiosk .edit { min-block-size: 44px; } }
+@media (hover: hover) and (pointer: fine) { #kiosk .edit:hover { color: var(--fg); } }
 
 /* Tasks and habits are buttons: undo lab.css's uppercase button type, hover inversion and pressed fill */
 #kiosk :is(.task-btn, .habit) { width: 100%; text-align: left; background: none; color: inherit; font: inherit; letter-spacing: 0; text-transform: none;
