@@ -37,6 +37,22 @@
   .msg { color: var(--acc-text); font-size: 12px; margin: 6px 0 0; min-block-size: 1.5em; }
   ol.tips { color: var(--dim); font-size: 12px; padding-left: 18px; margin: 18px 0 0; }
   ol.tips li { margin-bottom: 4px; }
+  .ensemble { margin-top: 26px; padding-top: 20px; border-top: 2px solid var(--line); }
+  .ensemble h2 { font: 400 36px/.95 var(--display); letter-spacing: -.02em; text-transform: uppercase; margin: 0 0 8px; }
+  .ensemble h3 { font: 700 12px var(--mono); margin: 18px 0 8px; }
+  .ensemble p { color: var(--dim); margin: 6px 0 14px; }
+  .ensemble-status { min-height: 3em; }
+  .ensemble-status[data-tone="error"] { color: var(--acc-text); }
+  .ensemble-status[data-tone="warn"] { color: var(--fg); }
+  .ensemble-status code { overflow-wrap: anywhere; }
+  .ensemble input[type=text] { width: 100%; box-sizing: border-box; }
+  .ensemble textarea { width: 100%; min-height: 82px; resize: vertical; box-sizing: border-box; font: 12px/1.4 var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 8px 10px; }
+  .ensemble .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .ensemble .code { display: grid; gap: 6px; }
+  .ensemble .code output { display: block; padding: 8px 10px; border: 2px solid var(--line); background: var(--field); font-weight: 700; overflow-wrap: anywhere; }
+  .ensemble .peer-list { margin: 8px 0 0; padding: 0; list-style: none; }
+  .ensemble .peer-list li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); color: var(--dim); }
+  .ensemble .peer-list b { color: var(--fg); font-weight: 400; }
   /* Phone: the preview comes straight after the intro and sticks to the top while you set it up, so Run sits under
      the controls that shape what you see */
   @media (max-width: 860px) {
@@ -52,6 +68,7 @@
   #run[open] { display: block; }
   #run canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   #count { position: absolute; inset: 0; display: grid; place-items: center; font: 400 40vmin/1 var(--display); color: #fff; pointer-events: none; }
+  #cueinfo { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; margin: 0; text-align: center; color: #b8b5ae; font-size: 12px; pointer-events: none; }
   #runbar { position: absolute; bottom: max(16px, env(safe-area-inset-bottom)); left: 0; right: 0; display: grid; justify-items: center; gap: 6px; z-index: 1; }
   #stop { background: #000; color: #b8b5ae; border-color: #b8b5ae; cursor: pointer; }
   @media (hover: hover) and (pointer: fine) { #stop:hover { background: #f2f0eb; color: #111; border-color: #f2f0eb; } }
@@ -78,6 +95,75 @@
     <fieldset><legend>Walking</legend><div class="seg" id="dir"></div></fieldset>
     <button type="button" class="primary" id="go" aria-describedby="gohint">Run</button>
     <p class="facts" id="gohint" hidden>Choose an image first.</p>
+    <section class="ensemble" aria-labelledby="ensemble-title">
+      <h2 id="ensemble-title">Ensemble</h2>
+      <p>One conductor, several screens. Pair by private link/code or use multiple tabs in this browser as a local rehearsal.</p>
+      <fieldset>
+        <legend>Mode</legend>
+        <div class="seg" id="ensembleRole">
+          <button type="button" data-role="solo" aria-pressed="true">Solo</button>
+          <button type="button" data-role="conductor">Conductor</button>
+          <button type="button" data-role="participant">Participant</button>
+        </div>
+      </fieldset>
+      <p class="ensemble-status" id="ensembleStatus" role="status">Solo playback stays on this device.</p>
+      <div id="ensemblePanel" hidden>
+        <fieldset>
+          <legend>Connection</legend>
+          <div class="seg" id="ensembleTransport">
+            <button type="button" data-transport="peer" aria-pressed="true">Private invite</button>
+            <button type="button" data-transport="local">Local tabs</button>
+          </div>
+        </fieldset>
+
+        <div id="conductorPeerPanel" hidden>
+          <p>Works best on the same Wi-Fi/LAN. This static MVP has no STUN or TURN relay, so NAT-separated networks may not connect.</p>
+          <button type="button" id="createInvite">Create participant invite</button>
+          <div class="code" id="inviteArea" hidden>
+            <label>Private invite link<textarea id="inviteOut" readonly spellcheck="false"></textarea></label>
+            <button type="button" id="copyInvite">Copy invite link</button>
+            <label>Paste participant answer<textarea id="answerIn" spellcheck="false"></textarea></label>
+            <button type="button" id="acceptAnswer">Connect participant</button>
+          </div>
+        </div>
+
+        <div id="conductorLocalPanel" hidden>
+          <p>Open this page in another tab or window in the same browser profile, choose Participant, enter this room code, then return here.</p>
+          <button type="button" id="startLocalRoom">Start local room</button>
+          <div class="code" id="localRoomArea" hidden>
+            <label>Room code<output id="localRoomCode"></output></label>
+            <button type="button" id="copyLocalRoom">Copy room code</button>
+          </div>
+        </div>
+
+        <div id="participantPeerPanel" hidden>
+          <p>Paste the conductor's private invite link or code. Sharing this privately avoids exposing the local ICE addresses to anyone else.</p>
+          <label>Invite link or code<textarea id="inviteIn" spellcheck="false"></textarea></label>
+          <button type="button" id="joinInvite">Create answer</button>
+          <div class="code" id="answerArea" hidden>
+            <label>Send this answer to the conductor<textarea id="answerOut" readonly spellcheck="false"></textarea></label>
+            <button type="button" id="copyAnswer">Copy answer</button>
+          </div>
+        </div>
+
+        <div id="participantLocalPanel" hidden>
+          <p>Local tabs use the same origin and browser profile. They are a rehearsal fallback, not a connection to another physical device.</p>
+          <label>Room code<input type="text" id="localRoomIn" maxlength="48" autocomplete="off" spellcheck="false"></label>
+          <button type="button" id="joinLocalRoom">Join local room</button>
+        </div>
+
+        <div id="sessionSummary" hidden>
+          <h3 id="sessionHeading">Session</h3>
+          <p id="clockStatus">Clock sync has not started.</p>
+          <ul class="peer-list" id="peerList"></ul>
+          <div class="actions">
+            <button type="button" id="prepareDevice" hidden>Unlock cue audio</button>
+            <button type="button" id="cancelCue" hidden>Cancel cue</button>
+            <button type="button" id="disconnect" >Disconnect</button>
+          </div>
+        </div>
+      </div>
+    </section>
   </div>
   <ol class="tips">
       <li>Dark room or night. Camera on a tripod, manual focus on where you'll walk.</li>
@@ -93,6 +179,7 @@
 
 <dialog id="run" aria-label="Light brush run">
   <canvas id="stage"></canvas>
+  <p id="cueinfo"></p>
   <div id="count"></div>
   <div id="runbar">
     <button type="button" id="stop" autofocus>Stop</button>
@@ -101,6 +188,7 @@
 </dialog>
 
 <script src="../parking/plot.js"></script>
+<script src="./orchestra.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const state = { source: 'text', text: 'HELLO', color: 'white', dur: 6, band: 40, bright: 100, dir: 'ltr', image: null, seed: 1 };
@@ -178,61 +266,1061 @@ async function update() {
   $('facts').innerHTML = `Walk about <b>${(pace * state.dur).toFixed(1)} m</b> in <b>${state.dur} s</b>. Set the shutter to <b>${state.dur + 2} s</b>. ${src.width} slices, ${Math.round(src.width / state.dur)} per second.`;
 }
 
-/* ---------- Running ---------- */
-let actx = null, raf = 0, endTimer = 0, lock = null, running = false;
-function beep(f, len = .09) {
-  try { actx ||= new AudioContext(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f; g.gain.setValueAtTime(.25, actx.currentTime); g.gain.exponentialRampToValueAtTime(.001, actx.currentTime + len); o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + len); } catch {}
+/* ---------- Clock-driven playback ---------- */
+const O = window.LightBrushOrchestra;
+let actx = null, raf = 0, endTimer = 0, wakeLock = null, running = false, playback = null;
+let stoppedAt = -Infinity, lastCountdown = 0, orientationLocked = false;
+
+async function primeAudio() {
+  try {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) return false;
+    actx ||= new Audio();
+    if (actx.state === 'suspended') {
+      await Promise.race([
+        actx.resume(),
+        new Promise(resolve => setTimeout(resolve, 700)),
+      ]);
+    }
+    return actx.state === 'running';
+  } catch { return false; }
 }
-// Draw the slice at progress t (0..1) as a band in the middle of the screen
-function frame(ctx, W, H, t) {
+
+function beep(frequency, len = .09) {
+  try {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) return;
+    actx ||= new Audio();
+    if (actx.state !== 'running') return;
+    const oscillator = actx.createOscillator(), gain = actx.createGain();
+    oscillator.frequency.value = frequency;
+    gain.gain.setValueAtTime(.25, actx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(.001, actx.currentTime + len);
+    oscillator.connect(gain).connect(actx.destination);
+    oscillator.start();
+    oscillator.stop(actx.currentTime + len);
+  } catch {}
+}
+
+function resizeStage() {
+  if (!playback) return;
+  const stage = $('stage'), dpr = Math.min(2, devicePixelRatio || 1);
+  stage.width = Math.max(1, Math.round(innerWidth * dpr));
+  stage.height = Math.max(1, Math.round(innerHeight * dpr));
+}
+
+// Draw the selected part's next one-pixel slice as a band in the middle of the screen.
+function frame(ctx, W, H, progress, render) {
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-  const col = Math.min(src.width - 1, Math.floor((state.dir === 'ltr' ? t : 1 - t) * src.width));
-  const bw = Math.max(2, Math.round(W * state.band / 100));
-  ctx.globalAlpha = state.bright / 100; ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(src, col, 0, 1, src.height, (W - bw) / 2, 0, bw, H);
+  const span = O.partSpan(render.canvas.width, render.partIndex, render.partCount);
+  const directed = render.config.dir === 'ltr' ? progress : 1 - progress;
+  const column = span.start + Math.min(span.length - 1, Math.max(0, Math.floor(directed * span.length)));
+  const width = Math.max(2, Math.round(W * render.config.band / 100));
+  ctx.globalAlpha = render.config.bright / 100; ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(render.canvas, column, 0, 1, render.canvas.height, (W - width) / 2, 0, width, H);
   ctx.globalAlpha = 1;
 }
-async function run() {
-  const dlg = $('run');
-  running = true; dlg.classList.remove('sweeping');
+
+function localCueState(cue, now) {
+  const remainingMs = cue.startAt - now;
+  if (remainingMs > 0) return { phase: 'waiting', countdown: Math.ceil(remainingMs / 1000), progress: 0, remainingMs };
+  const elapsed = -remainingMs;
+  if (elapsed >= cue.durationMs) return { phase: 'done', countdown: 0, progress: 1, remainingMs: 0 };
+  return { phase: 'painting', countdown: 0, progress: elapsed / cue.durationMs, remainingMs: cue.durationMs - elapsed };
+}
+
+async function prepareRunEnvironment() {
+  const warnings = [], dlg = $('run');
   if (!dlg.open) dlg.showModal();
-  try { await document.documentElement.requestFullscreen?.(); } catch {}
-  try { lock = await navigator.wakeLock?.request('screen'); } catch {}
-  if (!running) return;
-  const st = $('stage'), dpr = Math.min(2, devicePixelRatio || 1); st.width = innerWidth * dpr; st.height = innerHeight * dpr;
-  const ctx = st.getContext('2d'); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, st.width, st.height);
-  for (const n of [3, 2, 1]) { if (!running) return; $('count').textContent = n; beep(660); await new Promise(r => setTimeout(r, 1000)); }
-  if (!running) return;
-  $('count').textContent = ''; dlg.classList.add('sweeping'); beep(1320, .18); navigator.vibrate?.(60);
-  const t0 = performance.now(), ms = state.dur * 1000;
-  const step = now => {
-    if (!running) return;
-    const t = (now - t0) / ms;
-    if (t >= 1) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, st.width, st.height); beep(440, .25); endTimer = setTimeout(stop, 600); return; }
-    frame(ctx, st.width, st.height, t); raf = requestAnimationFrame(step);
+  if (!document.documentElement.requestFullscreen) {
+    warnings.push('Fullscreen is unavailable; keep this tab in front.');
+  } else {
+    try {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+    } catch { warnings.push('Fullscreen was blocked; keep this tab in front.'); }
+  }
+  if (!navigator.wakeLock?.request) {
+    warnings.push('Screen wake lock is unavailable; disable sleep.');
+  } else {
+    try {
+      wakeLock = await navigator.wakeLock.request('screen') || wakeLock;
+    } catch { warnings.push('Screen wake lock was blocked; disable sleep.'); }
+  }
+  if (matchMedia('(pointer: coarse)').matches && screen.orientation?.lock) {
+    try {
+      await Promise.race([
+        screen.orientation.lock('portrait'),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('orientation timeout')), 1500)),
+      ]);
+      orientationLocked = true;
+    } catch { warnings.push('Orientation lock is unavailable; hold the phone upright.'); }
+  } else if (matchMedia('(pointer: coarse)').matches) {
+    warnings.push('Orientation lock is unavailable; hold the phone upright.');
+  }
+  return warnings;
+}
+
+function runInfo(render, warnings = []) {
+  const part = render.partCount > 1 ? `Part ${render.partIndex + 1} of ${render.partCount}` : '';
+  const warning = warnings.length ? warnings.join(' ') : '';
+  return [part, warning].filter(Boolean).join(' · ');
+}
+
+async function startScheduledRun(cue, { ensemble: isEnsemble = false, clockNow = () => performance.now(), canvas = src } = {}) {
+  if (running || !canvas) return false;
+  await fontsReady;
+  running = true; playback = {
+    cue, ensemble: isEnsemble, clockNow, started: false, complete: false,
+    canvas, partIndex: cue.partIndex || 0, partCount: cue.partCount || 1,
+    config: { ...cue.config }, warnings: [],
   };
-  raf = requestAnimationFrame(step);
+  if (typeof sync === 'function') sync();
+  const dlg = $('run');
+  dlg.classList.remove('sweeping');
+  $('stop').textContent = isEnsemble && ensemble.role === 'conductor' ? 'Stop & cancel cue' : 'Stop';
+  $('cueinfo').textContent = runInfo(playback);
+  $('count').textContent = '';
+  playback.warnings = await prepareRunEnvironment();
+  if (!running || playback?.cue.id !== cue.id) return false;
+  if (!isEnsemble) cue.startAt = performance.now() + 3000;
+  resizeStage();
+  const stage = $('stage'), ctx = stage.getContext('2d');
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, stage.width, stage.height);
+  lastCountdown = 0;
+  const tick = () => {
+    if (!running || !playback) return;
+    const phase = isEnsemble ? O.cueState(cue, clockNow()) : localCueState(cue, clockNow());
+    $('cueinfo').textContent = runInfo(playback, playback.warnings);
+    if (phase.phase === 'waiting') {
+      $('count').textContent = phase.countdown;
+      if (phase.countdown !== lastCountdown) {
+        beep(660);
+        lastCountdown = phase.countdown;
+      }
+    } else if (phase.phase === 'painting') {
+      if (!playback.started) {
+        playback.started = true;
+        $('count').textContent = '';
+        dlg.classList.add('sweeping');
+        beep(1320, .18);
+        navigator.vibrate?.(60);
+        if (isEnsemble && typeof ensembleCueStarted === 'function') ensembleCueStarted(cue);
+      }
+      frame(ctx, stage.width, stage.height, phase.progress, playback);
+    } else if (!playback.complete) {
+      playback.complete = true;
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, stage.width, stage.height);
+      beep(440, .25);
+      endTimer = setTimeout(() => finishRun(), 600);
+      return;
+    }
+    raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+  return true;
 }
-function cleanup() {
-  running = false; cancelAnimationFrame(raf); clearTimeout(endTimer);
-  $('run').classList.remove('sweeping'); $('count').textContent = '';
-  lock?.release().catch(() => {}); lock = null; if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+
+function cleanupRun() {
+  running = false; cancelAnimationFrame(raf); clearTimeout(endTimer); raf = 0; endTimer = 0;
+  $('run').classList.remove('sweeping'); $('count').textContent = ''; $('cueinfo').textContent = '';
+  wakeLock?.release().catch(() => {}); wakeLock = null;
+  if (orientationLocked) screen.orientation?.unlock?.();
+  orientationLocked = false;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  $('stop').textContent = 'Stop';
+  if (typeof sync === 'function') sync();
 }
-let stoppedAt = 0;
-function stop() {
-  cleanup(); stoppedAt = performance.now();
+
+function finishRun() {
+  const completed = playback;
+  if (completed?.ensemble && typeof ensembleCueFinished === 'function') ensembleCueFinished(completed.cue);
+  playback = null; cleanupRun(); stoppedAt = performance.now();
   if ($('run').open) $('run').close();
 }
-$('stop').addEventListener('click', stop);
-// Stop on click, not pointerdown: after a touch pointerdown the follow-up click would land on #go under the closed dialog and restart the run
-$('run').addEventListener('click', e => { if (!e.target.closest('#stop')) stop(); });
-$('run').addEventListener('close', cleanup);
+
+function stopRun(reason = 'manual') {
+  const current = playback;
+  if (current?.ensemble && typeof ensembleCueStopped === 'function') ensembleCueStopped(current.cue, reason);
+  playback = null; cleanupRun(); stoppedAt = performance.now();
+  if ($('run').open) $('run').close();
+}
+
+async function runSolo() {
+  const audioReady = primeAudio();
+  await fontsReady;
+  await audioReady;
+  src = SOURCES[state.source].make();
+  const cue = {
+    id: `solo-${Date.now()}`,
+    startAt: performance.now() + 3000,
+    durationMs: state.dur * 1000,
+    partIndex: 0,
+    partCount: 1,
+    config: { dir: state.dir, band: state.band, bright: state.bright },
+  };
+  return startScheduledRun(cue, { canvas: src });
+}
+
+$('stop').addEventListener('click', () => stopRun('manual'));
+// Stop on click, not pointerdown: after a touch pointerdown the follow-up click would land on #go under the closed dialog and restart the run.
+$('run').addEventListener('click', event => { if (!event.target.closest('#stop')) stopRun('manual'); });
+$('run').addEventListener('cancel', event => { event.preventDefault(); stopRun('manual'); });
+$('run').addEventListener('close', () => {
+  if (running) {
+    const current = playback;
+    playback = null; cleanupRun();
+    if (current?.ensemble && typeof ensembleCueStopped === 'function') ensembleCueStopped(current.cue, 'closed');
+  }
+});
+window.addEventListener('resize', resizeStage);
+window.addEventListener('orientationchange', () => {
+  resizeStage();
+  if (playback) playback.warnings = [...new Set([...playback.warnings, 'Orientation changed; the cue clock was not reset.'])];
+});
+
+/* ---------- Static ensemble transport ---------- */
+const CHANNEL_NAME = 'creative-lab-light-brush-orchestra-v1';
+const CUE_LEAD_MS = 4000;
+const MAX_CUE_FUTURE_MS = 30000;
+const localRates = new Map();
+let participantTimer = 0, staleTimer = 0, participantJoinTimer = 0;
+let localMessages = 0, localMessageWindow = performance.now();
+let lastIncomingError = 0;
+
+function safeToken(length = 12) {
+  try { return O.randomToken(length); }
+  catch { return ''; }
+}
+
+const ensemble = {
+  role: 'solo',
+  transport: 'peer',
+  id: safeToken(16),
+  room: '',
+  channel: null,
+  participantPC: null,
+  participantChannel: null,
+  rtcPeers: new Map(),
+  localPeers: new Map(),
+  currentInvite: '',
+  connected: false,
+  conductorId: '',
+  audioReady: false,
+  clock: new O.ClockSync(),
+  lastPongAt: 0,
+  launchingCue: false,
+  seenCues: new Set(),
+  pendingPings: new Map(),
+  pendingCue: null,
+  activeCue: null,
+};
+
+function setEnsembleStatus(message, tone = '') {
+  const node = $('ensembleStatus');
+  node.textContent = message;
+  node.dataset.tone = tone;
+}
+
+function connectedPeers() {
+  if (ensemble.role !== 'conductor') return [];
+  if (ensemble.transport === 'local') return [...ensemble.localPeers.values()].filter(peer => peer.status === 'connected');
+  return [...ensemble.rtcPeers.values()].filter(peer => peer.status === 'connected' && peer.channel?.readyState === 'open');
+}
+
+function connectedLabel() {
+  if (ensemble.role === 'conductor') {
+    const count = connectedPeers().length;
+    return count ? `${count} participant${count === 1 ? '' : 's'} connected.` : 'No participants connected yet.';
+  }
+  if (ensemble.connected) return 'Connected to the conductor.';
+  return 'Waiting for a connection.';
+}
+
+function updatePeerList() {
+  const list = $('peerList');
+  list.replaceChildren();
+  if (ensemble.role === 'conductor') {
+    const peers = ensemble.transport === 'local' ? ensemble.localPeers.values() : ensemble.rtcPeers.values();
+    for (const peer of peers) {
+      const item = document.createElement('li');
+      const name = document.createElement('b');
+      const status = document.createElement('span');
+      name.textContent = peer.label;
+      status.textContent = peer.cueStatus || peer.status;
+      item.append(name, status);
+      list.append(item);
+    }
+  } else if (ensemble.role === 'participant') {
+    const item = document.createElement('li'), name = document.createElement('b'), status = document.createElement('span');
+    name.textContent = 'Conductor';
+    status.textContent = ensemble.connected ? 'connected' : 'waiting';
+    item.append(name, status);
+    list.append(item);
+  }
+}
+
+function updateClockUI() {
+  const clock = ensemble.clock.snapshot();
+  if (ensemble.role === 'participant') {
+    $('clockStatus').textContent = clock.ready
+      ? `Shared clock active: ${Math.round(clock.rttMs)} ms round trip, ±${Math.ceil(clock.uncertaintyMs)} ms estimate.`
+      : 'Clock sync is waiting for a reply from the conductor.';
+  } else if (ensemble.role === 'conductor') {
+    $('clockStatus').textContent = connectedLabel();
+  }
+}
+
+function syncEnsembleUI() {
+  $('ensemblePanel').hidden = ensemble.role === 'solo';
+  $('sessionSummary').hidden = ensemble.role === 'solo' || (!ensemble.room && ensemble.rtcPeers.size === 0);
+  $('conductorPeerPanel').hidden = ensemble.role !== 'conductor' || ensemble.transport !== 'peer';
+  $('conductorLocalPanel').hidden = ensemble.role !== 'conductor' || ensemble.transport !== 'local';
+  $('participantPeerPanel').hidden = ensemble.role !== 'participant' || ensemble.transport !== 'peer';
+  $('participantLocalPanel').hidden = ensemble.role !== 'participant' || ensemble.transport !== 'local';
+  $('prepareDevice').hidden = ensemble.role !== 'participant' || !ensemble.connected || ensemble.audioReady;
+  $('cancelCue').hidden = ensemble.role !== 'conductor' || !ensemble.activeCue;
+  $('disconnect').hidden = ensemble.role === 'solo';
+  $('createInvite').disabled = connectedPeers().length + [...ensemble.rtcPeers.values()].filter(peer => peer.status.startsWith('invite')).length >= O.LIMITS.MAX_PARTS - 1;
+  $('ensembleRole').querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.role === ensemble.role)));
+  $('ensembleTransport').querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.transport === ensemble.transport)));
+  $('startLocalRoom').textContent = ensemble.room && ensemble.transport === 'local' ? 'Replace local room' : 'Start local room';
+  $('sessionHeading').textContent = ensemble.role === 'conductor' ? connectedLabel() : 'Session';
+  updatePeerList();
+  updateClockUI();
+}
+
+function incomingError(source, error, close) {
+  const now = performance.now();
+  if (now - lastIncomingError > 1000) {
+    setEnsembleStatus(`${source}: ${error instanceof Error ? error.message : String(error)}`, 'error');
+    lastIncomingError = now;
+  }
+  if (close) close();
+}
+
+function rateAllowed(record) {
+  const now = performance.now();
+  if (!record.rateStart || now - record.rateStart >= 1000) {
+    record.rateStart = now;
+    record.rateCount = 0;
+  }
+  record.rateCount++;
+  return record.rateCount <= 48;
+}
+
+function decodeIncoming(raw, record) {
+  if (!rateAllowed(record)) throw new O.ValidationError('Peer sent too many messages.');
+  return O.decodeWire(raw);
+}
+
+function outbound(kind, fields, room = ensemble.room) {
+  return { protocol: O.PROTOCOL, version: O.VERSION, kind, room, sender: ensemble.id, ...fields };
+}
+
+function sendRaw(send, kind, fields = {}, room = ensemble.room) {
+  const encoded = O.encodeWire(outbound(kind, fields, room));
+  send(encoded);
+}
+
+function sendToPeer(peer, kind, fields = {}) {
+  if (!peer.channel || peer.channel.readyState !== 'open') throw new O.ValidationError(`${peer.label} is not open.`);
+  if (peer.channel.bufferedAmount > O.LIMITS.WIRE_BYTES * 8) throw new O.ValidationError(`${peer.label} has a blocked data channel.`);
+  sendRaw(encoded => peer.channel.send(encoded), kind, fields, peer.room);
+}
+
+function sendToLocal(kind, fields = {}) {
+  if (!ensemble.channel) throw new O.ValidationError('The local room is not open.');
+  sendRaw(encoded => ensemble.channel.postMessage(encoded), kind, fields);
+}
+
+function sendAsParticipant(kind, fields = {}) {
+  if (ensemble.transport === 'local') sendToLocal(kind, fields);
+  else {
+    if (ensemble.participantChannel?.readyState !== 'open') throw new O.ValidationError('The conductor channel is not open.');
+    if (ensemble.participantChannel.bufferedAmount > O.LIMITS.WIRE_BYTES * 8) throw new O.ValidationError('The conductor channel is backed up.');
+    sendRaw(encoded => ensemble.participantChannel.send(encoded), kind, fields);
+  }
+}
+
+function sendAll(kind, fields = {}) {
+  const sent = [];
+  const errors = [];
+  for (const peer of connectedPeers()) {
+    try {
+      if (ensemble.transport === 'local') sendToLocal(kind, { ...fields, recipient: peer.id });
+      else sendToPeer(peer, kind, fields);
+      sent.push(peer);
+    } catch (error) { errors.push([peer, error]); }
+  }
+  return { sent, errors };
+}
+
+function waitForIce(pc, timeout = 10000) {
+  if (pc.iceGatheringState === 'complete') return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const finish = error => {
+      clearTimeout(timer);
+      pc.removeEventListener('icegatheringstatechange', changed);
+      error ? reject(error) : resolve();
+    };
+    const changed = () => { if (pc.iceGatheringState === 'complete') finish(); };
+    const timer = setTimeout(() => finish(new Error('ICE gathering timed out. No complete LAN candidates were produced.')), timeout);
+    pc.addEventListener('icegatheringstatechange', changed);
+  });
+}
+
+function peerLabel(index) {
+  return `Device ${index}`;
+}
+
+function setPeerStatus(peer, status, cueStatus = '') {
+  peer.status = status;
+  peer.lastSeen = performance.now();
+  peer.cueStatus = cueStatus;
+  syncEnsembleUI();
+  sync();
+}
+
+function setupConductorChannel(peer, channel) {
+  peer.channel = channel;
+  channel.addEventListener('open', () => setPeerStatus(peer, 'invite handshake'));
+  channel.addEventListener('close', () => {
+    peer.status = 'disconnected';
+    peer.cueStatus = '';
+    syncEnsembleUI(); sync();
+  });
+  channel.addEventListener('error', () => setEnsembleStatus(`${peer.label}: the data channel failed.`, 'error'));
+  channel.addEventListener('message', event => {
+    let message;
+    try {
+      message = decodeIncoming(event.data, peer);
+      if (message.room !== peer.room) throw new O.ValidationError('Peer used the wrong room.');
+      handleConductorMessage(peer, message);
+    } catch (error) {
+      incomingError(peer.label, error, () => channel.close());
+    }
+  });
+}
+
+function watchConnection(peer) {
+  peer.pc.addEventListener('connectionstatechange', () => {
+    const state = peer.pc.connectionState;
+    if (state === 'failed') {
+      peer.status = 'failed';
+      peer.cueStatus = 'connection failed';
+      setEnsembleStatus(`${peer.label} could not connect. Recreate the invite or switch to Local tabs.`, 'error');
+    } else if (state === 'disconnected' || state === 'closed') {
+      peer.status = 'disconnected';
+      peer.cueStatus = '';
+    }
+    syncEnsembleUI(); sync();
+  });
+}
+
+async function createInvite() {
+  const allPeers = [...ensemble.rtcPeers.values()];
+  if (connectedPeers().length + allPeers.filter(peer => peer.status.startsWith('invite')).length >= O.LIMITS.MAX_PARTS - 1) {
+    setEnsembleStatus(`This MVP is capped at ${O.LIMITS.MAX_PARTS} total screens.`, 'warn');
+    return;
+  }
+  if (!window.RTCPeerConnection) {
+    setEnsembleStatus('WebRTC is unavailable here. Choose Local tabs for the same-device fallback.', 'error');
+    return;
+  }
+  const button = $('createInvite');
+  button.disabled = true;
+  try {
+    const room = O.randomToken(16), pc = new RTCPeerConnection({ iceServers: [] });
+    const peer = {
+      id: room,
+      room,
+      pc,
+      channel: null,
+      participantId: '',
+      status: 'invite forming',
+      cueStatus: '',
+      label: peerLabel(allPeers.length + 1),
+      createdAt: Date.now(),
+      rateStart: 0,
+      rateCount: 0,
+    };
+    ensemble.rtcPeers.set(room, peer);
+    ensemble.currentInvite = room;
+    watchConnection(peer);
+    setupConductorChannel(peer, pc.createDataChannel('light-brush-cues', { ordered: true }));
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    await waitForIce(pc);
+    const signal = O.encodeSignal({
+      protocol: O.PROTOCOL,
+      version: O.VERSION,
+      kind: 'offer',
+      room,
+      createdAt: Date.now(),
+      description: { type: 'offer', sdp: pc.localDescription.sdp },
+    });
+    const page = new URL(location.href);
+    page.hash = '';
+    $('inviteOut').value = `${page.href}#join=${signal}`;
+    $('answerIn').value = '';
+    $('inviteArea').hidden = false;
+    peer.status = 'invite waiting';
+    setEnsembleStatus('Invite ready. Send it privately, then paste the participant answer here.', '');
+    syncEnsembleUI();
+    sync();
+  } catch (error) {
+    setEnsembleStatus(error.message || 'Could not create the participant invite.', 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function acceptAnswer() {
+  try {
+    const answer = O.decodeSignal($('answerIn').value, 'answer');
+    const peer = ensemble.rtcPeers.get(answer.room);
+    if (!peer) throw new O.ValidationError('This answer belongs to another or expired invite.');
+    if (peer.pc.signalingState !== 'have-local-offer') throw new O.ValidationError('This invite has already received an answer.');
+    peer.status = 'invite connecting';
+    await peer.pc.setRemoteDescription(answer.description);
+    setEnsembleStatus(`Connecting ${peer.label}. Keep both tabs open.`, '');
+    syncEnsembleUI(); sync();
+  } catch (error) {
+    setEnsembleStatus(error.message || 'Could not use that participant answer.', 'error');
+  }
+}
+
+function setupParticipantChannel(channel) {
+  ensemble.participantChannel = channel;
+  channel.addEventListener('open', () => {
+    setEnsembleStatus('Data channel open. Registering with the conductor…', '');
+    sendAsParticipant('hello');
+    startParticipantSync();
+  });
+  channel.addEventListener('close', () => {
+    if (ensemble.role === 'participant' && (ensemble.connected || ensemble.activeCue || ensemble.pendingCue)) {
+      disconnectEnsemble(false);
+      setEnsembleStatus('The conductor disconnected. Solo mode remains available.', 'warn');
+    }
+  });
+  channel.addEventListener('error', () => setEnsembleStatus('The conductor data channel failed. Create a new invite.', 'error'));
+  channel.addEventListener('message', event => {
+    let message;
+    try {
+      message = decodeIncoming(event.data, ensemble);
+      if (message.room !== ensemble.room) throw new O.ValidationError('Conductor used the wrong room.');
+      handleParticipantMessage(message);
+    } catch (error) {
+      incomingError('Conductor', error, () => channel.close());
+    }
+  });
+}
+
+async function joinInvite() {
+  let signal;
+  try {
+    signal = O.decodeSignal($('inviteIn').value, 'offer');
+    if (!window.RTCPeerConnection) throw new O.ValidationError('WebRTC is unavailable in this browser.');
+    disconnectEnsemble(true);
+    ensemble.room = signal.room;
+    ensemble.connected = false;
+    ensemble.conductorId = '';
+    ensemble.clock = new O.ClockSync();
+    const pc = new RTCPeerConnection({ iceServers: [] });
+    ensemble.participantPC = pc;
+    pc.addEventListener('datachannel', event => setupParticipantChannel(event.channel));
+    pc.addEventListener('connectionstatechange', () => {
+      if (['failed', 'closed'].includes(pc.connectionState)) {
+        ensemble.connected = false;
+        setEnsembleStatus('WebRTC pairing failed. Try a new private invite or use Local tabs on one device.', 'error');
+        syncEnsembleUI(); sync();
+      }
+    });
+    await pc.setRemoteDescription(signal.description);
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    await waitForIce(pc);
+    const code = O.encodeSignal({
+      protocol: O.PROTOCOL,
+      version: O.VERSION,
+      kind: 'answer',
+      room: signal.room,
+      createdAt: Date.now(),
+      description: { type: 'answer', sdp: pc.localDescription.sdp },
+    });
+    $('answerOut').value = code;
+    $('answerArea').hidden = false;
+    ensemble.audioReady = await primeAudio();
+    history.replaceState(null, '', `${location.pathname}${location.search}`);
+    setEnsembleStatus('Answer ready. Send it privately to the conductor, then wait for the connection.', '');
+    syncEnsembleUI(); sync();
+  } catch (error) {
+    setEnsembleStatus(error.message || 'Could not create an answer from that invite.', 'error');
+  }
+}
+
+function startLocalRoom() {
+  disconnectEnsemble(true);
+  if (!window.BroadcastChannel) {
+    setEnsembleStatus('BroadcastChannel is unavailable, so the local-tab fallback cannot run in this browser.', 'error');
+    return;
+  }
+  try {
+    ensemble.room = O.randomToken(8);
+    ensemble.channel = new BroadcastChannel(CHANNEL_NAME);
+    ensemble.channel.addEventListener('message', event => handleLocalBroadcast(event.data));
+    $('localRoomCode').textContent = ensemble.room;
+    $('localRoomArea').hidden = false;
+    setEnsembleStatus('Local room ready. Join from another same-browser tab, then schedule a cue.', '');
+    startStaleChecks();
+    syncEnsembleUI(); sync();
+  } catch (error) {
+    setEnsembleStatus(error.message || 'Could not open the local room.', 'error');
+  }
+}
+
+function joinLocalRoom() {
+  const room = $('localRoomIn').value.trim();
+  if (!/^[A-Za-z0-9_-]{4,48}$/.test(room)) {
+    setEnsembleStatus('Enter the room code shown by the conductor.', 'warn');
+    return;
+  }
+  if (!window.BroadcastChannel) {
+    setEnsembleStatus('BroadcastChannel is unavailable in this browser.', 'error');
+    return;
+  }
+  disconnectEnsemble(true);
+  ensemble.room = room;
+  ensemble.connected = false;
+  ensemble.clock = new O.ClockSync();
+  ensemble.channel = new BroadcastChannel(CHANNEL_NAME);
+  ensemble.channel.addEventListener('message', event => handleLocalBroadcast(event.data));
+  sendToLocal('hello');
+  startParticipantSync();
+  primeAudio().then(ready => { ensemble.audioReady = ready; syncEnsembleUI(); });
+  participantJoinTimer = setTimeout(() => {
+    if (!ensemble.connected) setEnsembleStatus('No conductor answered this local room. Check the code and keep the conductor tab open.', 'error');
+  }, 8000);
+  setEnsembleStatus('Looking for the conductor in this browser…', '');
+  syncEnsembleUI(); sync();
+}
+
+function handleLocalBroadcast(raw) {
+  const now = performance.now();
+  if (now - localMessageWindow >= 1000) {
+    localMessageWindow = now;
+    localMessages = 0;
+  }
+  if (++localMessages > 96) return;
+  let message;
+  try { message = O.decodeWire(raw); }
+  catch (error) { incomingError('Local room', error); return; }
+  if (message.room !== ensemble.room) return;
+  if (message.recipient && message.recipient !== ensemble.id) return;
+  const key = message.sender;
+  if (!localRates.has(key)) localRates.set(key, { rateStart: 0, rateCount: 0 });
+  if (!rateAllowed(localRates.get(key))) {
+    incomingError('Local room', new O.ValidationError('A tab sent too many messages.'));
+    return;
+  }
+  try {
+    if (ensemble.role === 'conductor') handleLocalConductorMessage(message);
+    else if (ensemble.role === 'participant') handleParticipantMessage(message);
+  } catch (error) {
+    incomingError('Local room', error);
+  }
+}
+
+function handleLocalConductorMessage(message) {
+  let peer = ensemble.localPeers.get(message.sender);
+  if (!peer && message.kind === 'hello') {
+    if (ensemble.localPeers.size >= O.LIMITS.MAX_PARTS - 1) {
+      sendToLocal('leave', { recipient: message.sender, reason: 'The room is full.' });
+      return;
+    }
+    peer = {
+      id: message.sender,
+      room: ensemble.room,
+      label: peerLabel(ensemble.localPeers.size + 1),
+      status: 'connecting',
+      cueStatus: '',
+      rateStart: 0,
+      rateCount: 0,
+    };
+    ensemble.localPeers.set(message.sender, peer);
+  }
+  if (!peer) return;
+  handleConductorMessage(peer, message);
+}
+
+function handleConductorMessage(peer, message) {
+  peer.lastSeen = performance.now();
+  if (peer.status === 'stale') setPeerStatus(peer, 'connected', peer.cueStatus === 'no clock reply' ? '' : peer.cueStatus);
+  if (message.kind === 'hello') {
+    peer.participantId = message.sender;
+    peer.status = 'connected';
+    setPeerStatus(peer, 'connected', '');
+    startStaleChecks();
+    if (ensemble.transport === 'local') sendToLocal('welcome', { recipient: message.sender });
+    else sendToPeer(peer, 'welcome', { recipient: message.sender });
+    setEnsembleStatus(connectedLabel(), '');
+  } else if (message.kind === 'ping') {
+    if (ensemble.transport === 'local') sendToLocal('pong', { recipient: message.sender, sentAt: message.sentAt, conductorAt: performance.now() });
+    else sendToPeer(peer, 'pong', { recipient: message.sender, sentAt: message.sentAt, conductorAt: performance.now() });
+  } else if (message.kind === 'ready') {
+    peer.cueStatus = message.ready ? `ready, ${Math.round(message.rttMs)} ms` : 'not ready';
+  } else if (message.kind === 'ack') {
+    peer.cueStatus = `${message.status}${message.reason ? `: ${message.reason}` : ''}`;
+    if (message.status === 'done') setEnsembleStatus(`${peer.label} completed the cue.`, '');
+  } else if (message.kind === 'leave') {
+    peer.status = 'disconnected';
+    peer.cueStatus = 'left session';
+  }
+  syncEnsembleUI();
+  sync();
+}
+
+function startParticipantSync() {
+  clearInterval(participantTimer);
+  const sendPing = () => {
+    if (ensemble.role !== 'participant') return;
+    const sentAt = performance.now();
+    ensemble.pendingPings.set(String(sentAt), sentAt);
+    if (ensemble.pendingPings.size > 12) ensemble.pendingPings.delete(ensemble.pendingPings.keys().next().value);
+    try { sendAsParticipant('ping', { sentAt }); }
+    catch {}
+  };
+  sendPing();
+  participantTimer = setInterval(sendPing, 1800);
+  startStaleChecks();
+}
+
+function startStaleChecks() {
+  clearInterval(staleTimer);
+  staleTimer = setInterval(() => {
+    const now = performance.now();
+    if (ensemble.role === 'conductor') {
+      for (const peer of connectedPeers()) {
+        if (now - (peer.lastSeen || 0) > 15000) {
+          peer.status = 'stale';
+          peer.cueStatus = 'no clock reply';
+        }
+      }
+      syncEnsembleUI(); sync();
+    } else if (ensemble.role === 'participant' && ensemble.connected) {
+      if (!ensemble.lastPongAt || now - ensemble.lastPongAt > 12000) {
+        setEnsembleStatus('The conductor is not replying to clock pings.', 'warn');
+      }
+    }
+  }, 3000);
+}
+
+function handleParticipantMessage(message) {
+  if (ensemble.conductorId && message.sender !== ensemble.conductorId) {
+    throw new O.ValidationError('Message came from a different conductor.');
+  }
+  if (message.kind !== 'welcome' && message.kind !== 'leave' && !ensemble.connected) return;
+  if (message.kind === 'welcome') {
+    if (ensemble.conductorId && ensemble.conductorId !== message.sender) return;
+    ensemble.conductorId = message.sender;
+    ensemble.connected = true;
+    clearTimeout(participantJoinTimer);
+    setEnsembleStatus('Connected. Clock sync is active; prepare audio before the first cue.', '');
+    try { sendAsParticipant('ready', { ready: ensemble.audioReady, rttMs: ensemble.clock.snapshot().rttMs }); } catch {}
+  } else if (message.kind === 'pong') {
+    const key = String(message.sentAt);
+    if (!ensemble.pendingPings.has(key)) throw new O.ValidationError('Unexpected clock response.');
+    ensemble.pendingPings.delete(key);
+    try {
+      const sample = ensemble.clock.addSample(message.sentAt, performance.now(), message.conductorAt);
+      ensemble.lastPongAt = performance.now();
+      if (ensemble.audioReady && sample.ready) sendAsParticipant('ready', { ready: true, rttMs: sample.rttMs });
+      if (ensemble.pendingCue) maybeStartParticipantCue(ensemble.pendingCue);
+    } catch (error) { incomingError('Clock sync', error); }
+  } else if (message.kind === 'cue') {
+    receiveParticipantCue(message.cue);
+  } else if (message.kind === 'cancel') {
+    if (!message.cueId || ensemble.activeCue?.id === message.cueId || ensemble.pendingCue?.id === message.cueId) {
+      ensemble.pendingCue = null;
+      ensemble.activeCue = null;
+      stopRun('remote');
+      setEnsembleStatus(`Cue cancelled${message.reason ? `: ${message.reason}` : '.'}`, 'warn');
+    }
+  } else if (message.kind === 'leave') {
+    const reason = message.reason || 'The conductor ended the session.';
+    disconnectEnsemble(false);
+    setEnsembleStatus(reason, 'warn');
+  }
+  syncEnsembleUI();
+  sync();
+}
+
+function receiveParticipantCue(cue) {
+  if (ensemble.seenCues.has(cue.id)) {
+    try { sendAsParticipant('ack', { cueId: cue.id, status: 'error', reason: 'This cue was already received.' }); } catch {}
+    return;
+  }
+  if (ensemble.role !== 'participant' || ensemble.pendingCue || ensemble.activeCue || running) {
+    try { sendAsParticipant('ack', { cueId: cue.id, status: 'error', reason: 'A cue is already active.' }); } catch {}
+    return;
+  }
+  ensemble.seenCues.add(cue.id);
+  if (ensemble.seenCues.size > 16) ensemble.seenCues.delete(ensemble.seenCues.values().next().value);
+  ensemble.pendingCue = cue;
+  if (ensemble.clock.snapshot().ready) maybeStartParticipantCue(cue);
+  else {
+    setEnsembleStatus('Cue received. Waiting for the first clock reply…', 'warn');
+    setTimeout(() => {
+      if (ensemble.pendingCue?.id === cue.id && ensemble.clock.snapshot().ready) maybeStartParticipantCue(cue);
+      else if (ensemble.pendingCue?.id === cue.id) {
+        ensemble.pendingCue = null;
+        setEnsembleStatus('Cue rejected because the shared clock did not synchronize in time.', 'error');
+        try { sendAsParticipant('ack', { cueId: cue.id, status: 'error', reason: 'Clock sync unavailable.' }); } catch {}
+      }
+    }, 1200);
+  }
+}
+
+async function maybeStartParticipantCue(cue) {
+  if (ensemble.pendingCue?.id !== cue.id || ensemble.activeCue || running) return;
+  const sharedNow = ensemble.clock.now(performance.now());
+  const wait = cue.startAt - sharedNow;
+  if (wait > MAX_CUE_FUTURE_MS || wait < -1000) {
+    ensemble.pendingCue = null;
+    setEnsembleStatus('Cue rejected because its shared start time is outside the supported window.', 'error');
+    try { sendAsParticipant('ack', { cueId: cue.id, status: 'error', reason: 'Invalid start window.' }); } catch {}
+    return;
+  }
+  ensemble.pendingCue = null;
+  ensemble.activeCue = cue;
+  Object.assign(state, { ...cue.config, dur: cue.durationMs / 1000 });
+  sync();
+  await update();
+  const canvas = SOURCES[cue.config.source].make();
+  setEnsembleStatus(`Cue received. You are part ${cue.partIndex + 1} of ${cue.partCount}.`, '');
+  try { sendAsParticipant('ack', { cueId: cue.id, status: 'ready' }); } catch {}
+  const started = await startScheduledRun(cue, {
+    ensemble: true,
+    clockNow: () => ensemble.clock.now(performance.now()),
+    canvas,
+  });
+  if (!started) {
+    ensemble.activeCue = null;
+    try { sendAsParticipant('ack', { cueId: cue.id, status: 'error', reason: 'Playback could not start.' }); } catch {}
+  }
+}
+
+function ensembleCueStarted(cue) {
+  if (ensemble.role === 'participant') {
+    try { sendAsParticipant('ack', { cueId: cue.id, status: 'painting' }); } catch {}
+  }
+}
+
+function ensembleCueFinished(cue) {
+  if (ensemble.role === 'participant') {
+    try { sendAsParticipant('ack', { cueId: cue.id, status: 'done' }); } catch {}
+    setEnsembleStatus('Cue complete. Waiting for the conductor.', '');
+  } else if (ensemble.role === 'conductor') {
+    setEnsembleStatus('Ensemble cue complete.', '');
+  }
+  if (ensemble.activeCue?.id === cue.id) ensemble.activeCue = null;
+  syncEnsembleUI(); sync();
+}
+
+function broadcastCancellation(cueId, reason) {
+  if (ensemble.role !== 'conductor') return;
+  const result = sendAll('cancel', { cueId, reason });
+  if (result.errors.length) setEnsembleStatus('Cue cancellation reached only part of the ensemble.', 'error');
+}
+
+function ensembleCueStopped(cue, reason) {
+  if (ensemble.role === 'conductor' && ensemble.activeCue?.id === cue.id && ['manual', 'closed'].includes(reason)) {
+    broadcastCancellation(cue.id, 'The conductor cancelled the cue.');
+  }
+  if (ensemble.role === 'participant' && ensemble.connected) {
+    try { sendAsParticipant('ack', { cueId: cue.id, status: 'stopped', reason: reason === 'remote' ? '' : 'Stopped on this device.' }); } catch {}
+  }
+  if (ensemble.activeCue?.id === cue.id) ensemble.activeCue = null;
+  syncEnsembleUI(); sync();
+}
+
+function buildCueConfig() {
+  if (!O.SOURCES.includes(state.source)) throw new O.ValidationError('Choose a built-in source for ensemble mode. Uploaded images stay local.');
+  return {
+    source: state.source,
+    text: state.text,
+    color: state.color,
+    band: state.band,
+    bright: state.bright,
+    dir: state.dir,
+    seed: state.seed,
+  };
+}
+
+async function cueEnsemble() {
+  if (running || ensemble.activeCue || ensemble.launchingCue) return;
+  const peers = connectedPeers();
+  if (!peers.length) {
+    setEnsembleStatus('Connect at least one participant before cueing the ensemble.', 'warn');
+    return;
+  }
+  ensemble.launchingCue = true;
+  sync();
+  try {
+    await primeAudio();
+    if (ensemble.role !== 'conductor') throw new O.ValidationError('The conductor role changed before the cue was ready.');
+    const id = O.randomToken(14), config = buildCueConfig(), startAt = performance.now() + CUE_LEAD_MS;
+    const partCount = peers.length + 1;
+    const durationMs = state.dur * 1000;
+    const cues = peers.map((peer, index) => [peer, O.normalizeCue({
+      id, startAt, durationMs, config, partIndex: index + 1, partCount,
+    })]);
+    const sent = [];
+    try {
+      for (const [peer, cue] of cues) {
+        if (ensemble.transport === 'local') sendToLocal('cue', { recipient: peer.id, cue });
+        else sendToPeer(peer, 'cue', { cue });
+        sent.push(peer);
+      }
+    } catch (error) {
+      for (const peer of sent) {
+        try {
+          if (ensemble.transport === 'local') sendToLocal('cancel', { recipient: peer.id, cueId: id, reason: 'Delivery failed before the cue.' });
+          else sendToPeer(peer, 'cancel', { cueId: id, reason: 'Delivery failed before the cue.' });
+        } catch {}
+      }
+      throw error;
+    }
+    ensemble.activeCue = O.normalizeCue({ id, startAt, durationMs, config, partIndex: 0, partCount });
+    setEnsembleStatus(`Cue sent. Part 1 of ${partCount} begins in four seconds.`, '');
+    const canvas = SOURCES[state.source].make();
+    syncEnsembleUI(); sync();
+    await startScheduledRun(ensemble.activeCue, { ensemble: true, clockNow: () => performance.now(), canvas });
+  } catch (error) {
+    ensemble.activeCue = null;
+    setEnsembleStatus(error.message || 'The ensemble cue could not be sent.', 'error');
+  } finally {
+    ensemble.launchingCue = false;
+    syncEnsembleUI(); sync();
+  }
+}
+
+function cancelActiveEnsembleCue() {
+  if (!ensemble.activeCue) return;
+  const id = ensemble.activeCue.id;
+  broadcastCancellation(id, 'The conductor cancelled the cue.');
+  ensemble.activeCue = null;
+  stopRun('cancelled');
+  setEnsembleStatus('Ensemble cue cancelled.', 'warn');
+  syncEnsembleUI(); sync();
+}
+
+function clearConnectionTimers() {
+  clearInterval(participantTimer); clearInterval(staleTimer); clearTimeout(participantJoinTimer);
+  participantTimer = 0; staleTimer = 0; participantJoinTimer = 0;
+}
+
+function closePeer(peer) {
+  try { peer.channel?.close(); } catch {}
+  try { peer.pc?.close(); } catch {}
+}
+
+function disconnectEnsemble(announce = true) {
+  if (announce && ensemble.activeCue && ensemble.role === 'conductor') {
+    broadcastCancellation(ensemble.activeCue.id, 'The conductor disconnected.');
+  }
+  if (announce && ensemble.role === 'conductor' && connectedPeers().length) {
+    sendAll('leave', { reason: 'The conductor ended the session.' });
+  }
+  if (announce && ensemble.connected && ensemble.role === 'participant') {
+    try { sendAsParticipant('leave', { reason: 'Participant disconnected.' }); } catch {}
+  }
+  clearConnectionTimers();
+  for (const peer of ensemble.rtcPeers.values()) closePeer(peer);
+  ensemble.rtcPeers.clear();
+  ensemble.localPeers.clear();
+  localRates.clear();
+  try { ensemble.participantChannel?.close(); } catch {}
+  try { ensemble.participantPC?.close(); } catch {}
+  try { ensemble.channel?.close(); } catch {}
+  ensemble.channel = null;
+  ensemble.participantPC = null;
+  ensemble.participantChannel = null;
+  ensemble.currentInvite = '';
+  ensemble.room = '';
+  ensemble.connected = false;
+  ensemble.conductorId = '';
+  ensemble.pendingPings.clear();
+  ensemble.pendingCue = null;
+  ensemble.activeCue = null;
+  ensemble.launchingCue = false;
+  ensemble.seenCues.clear();
+  ensemble.clock = new O.ClockSync();
+  ensemble.lastPongAt = 0;
+  if (running) stopRun('remote');
+  $('inviteArea').hidden = true;
+  $('answerArea').hidden = true;
+  $('localRoomArea').hidden = true;
+  $('answerIn').value = '';
+  syncEnsembleUI();
+  sync();
+}
+
+function switchRole(role) {
+  if (!['solo', 'conductor', 'participant'].includes(role)) return;
+  disconnectEnsemble(true);
+  ensemble.role = role;
+  ensemble.audioReady = false;
+  if (role === 'solo') setEnsembleStatus('Solo playback stays on this device.');
+  else if (role === 'conductor') setEnsembleStatus('Choose a connection, then add at least one participant.', '');
+  else setEnsembleStatus('Choose a private invite or enter a local room code.', '');
+  syncEnsembleUI();
+  sync();
+}
+
+function switchTransport(transport) {
+  if (!['peer', 'local'].includes(transport) || transport === ensemble.transport) return;
+  disconnectEnsemble(true);
+  ensemble.transport = transport;
+  setEnsembleStatus(transport === 'peer'
+    ? 'Private invites use WebRTC without a server, STUN, or TURN.'
+    : 'Local tabs use BroadcastChannel in this same browser profile.', '');
+  syncEnsembleUI();
+  sync();
+}
+
+async function prepareDevice() {
+  ensemble.audioReady = await primeAudio();
+  if (!ensemble.audioReady) {
+    setEnsembleStatus('Audio is blocked here. The visual cue still runs, but be sure the devices are visible.', 'warn');
+  } else {
+    setEnsembleStatus('Audio is ready. The screen will request fullscreen, wake lock, and upright orientation at cue time.', '');
+  }
+  if (ensemble.connected) {
+    try { sendAsParticipant('ready', { ready: ensemble.audioReady, rttMs: ensemble.clock.snapshot().rttMs }); } catch {}
+  }
+  syncEnsembleUI(); sync();
+}
+
+async function copyValue(value, node, label) {
+  try {
+    await navigator.clipboard.writeText(value);
+    setEnsembleStatus(`${label} copied.`, '');
+  } catch {
+    node.focus();
+    node.select?.();
+    setEnsembleStatus(`Copy was blocked. The ${label.toLowerCase()} is selected for manual copy.`, 'warn');
+  }
+}
 
 /* ---------- Controls ---------- */
 const seg = (el, key, opts, after) => {
   for (const [v, label] of opts) {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.dataset.v = v;
-    b.onclick = () => { if (state[key] === v && key === 'source' && ['parking', 'bars'].includes(v)) state.seed++; state[key] = v; sync(); update(); after?.(); };
+    b.onclick = () => {
+      if (state[key] === v && key === 'source' && ['parking', 'bars'].includes(v)) state.seed = state.seed >= 2147483646 ? 1 : state.seed + 1;
+      state[key] = v; sync(); update(); after?.();
+    };
     $(el).append(b);
   }
 };
@@ -240,10 +1328,19 @@ seg('source', 'source', Object.entries(SOURCES).map(([k, s]) => [k, s.label]));
 seg('dir', 'dir', [['ltr', 'Left → right'], ['rtl', 'Right → left']]);
 function sync() {
   for (const k of ['source', 'dir']) $(k).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state[k])));
-  // Image with nothing chosen yet: nothing to paint, so nothing to run
   const noImage = state.source === 'image' && !state.image;
-  $('go').disabled = noImage; $('gohint').hidden = !noImage;
+  const ensembleImage = ensemble.role === 'conductor' && state.source === 'image';
+  const waitingForPeers = ensemble.role === 'conductor' && connectedPeers().length === 0;
+  $('go').textContent = ensemble.role === 'conductor' ? 'Cue ensemble' : ensemble.role === 'participant' ? 'Waiting for conductor' : 'Run';
+  $('go').disabled = running || ensemble.launchingCue || (ensemble.role === 'solo' && noImage) || (ensemble.role === 'participant') || (ensemble.role === 'conductor' && (ensembleImage || waitingForPeers));
+  let hint = '';
+  if (ensemble.role === 'participant') hint = 'The conductor schedules this device; use Disconnect to return to solo.';
+  else if (ensembleImage) hint = 'Choose a built-in source. Uploaded images never leave this device.';
+  else if (ensemble.role === 'conductor' && waitingForPeers) hint = 'Connect at least one participant first.';
+  else if (noImage) hint = 'Choose an image first.';
+  $('gohint').textContent = hint; $('gohint').hidden = !hint;
   $('dur').value = state.dur; $('band').value = state.band; $('bright').value = state.bright; $('text').value = state.text; $('color').value = state.color;
+  syncEnsembleUI();
 }
 $('text').oninput = e => { state.text = e.target.value; update(); };
 $('color').onchange = e => { state.color = e.target.value; update(); };
@@ -258,7 +1355,46 @@ $('file').onchange = async e => {
   catch { requestAnimationFrame(() => { msg.textContent = `Couldn't open ${f.name || 'that image'}. Try a JPG or PNG.`; }); }
   e.target.value = '';
 };
-$('go').onclick = () => { if (performance.now() - stoppedAt > 500) run(); }; // a stray click right after stopping must not start a new run
+
+$('ensembleRole').addEventListener('click', event => {
+  const button = event.target.closest('button[data-role]');
+  if (button && button.dataset.role !== ensemble.role) switchRole(button.dataset.role);
+});
+$('ensembleTransport').addEventListener('click', event => {
+  const button = event.target.closest('button[data-transport]');
+  if (button) switchTransport(button.dataset.transport);
+});
+$('createInvite').onclick = createInvite;
+$('acceptAnswer').onclick = acceptAnswer;
+$('copyInvite').onclick = () => copyValue($('inviteOut').value, $('inviteOut'), 'Invite link');
+$('startLocalRoom').onclick = startLocalRoom;
+$('copyLocalRoom').onclick = () => copyValue($('localRoomCode').textContent, $('localRoomCode'), 'Room code');
+$('joinInvite').onclick = joinInvite;
+$('copyAnswer').onclick = () => copyValue($('answerOut').value, $('answerOut'), 'Answer');
+$('joinLocalRoom').onclick = joinLocalRoom;
+$('prepareDevice').onclick = prepareDevice;
+$('cancelCue').onclick = cancelActiveEnsembleCue;
+$('disconnect').onclick = () => {
+  switchRole('solo');
+  setEnsembleStatus('Disconnected. Solo Light Brush is ready on this device.');
+};
+$('go').onclick = () => {
+  if (performance.now() - stoppedAt <= 500) return;
+  if (ensemble.role === 'conductor') cueEnsemble();
+  else if (ensemble.role === 'solo') runSolo();
+};
+
+window.addEventListener('pagehide', () => disconnectEnsemble(false));
+document.addEventListener('visibilitychange', () => {
+  if (ensemble.role === 'participant' && ensemble.activeCue && document.visibilityState === 'visible') resizeStage();
+});
+
+if (location.hash.startsWith('#join=')) {
+  ensemble.role = 'participant';
+  ensemble.transport = 'peer';
+  $('inviteIn').value = location.href;
+  setEnsembleStatus('A private invite was opened. Create the answer, then send it to the conductor.');
+}
 sync(); update();
 </script>
 </body>
