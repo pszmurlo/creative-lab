@@ -114,11 +114,12 @@
     const tasks = Brief.tasks().filter(t => t.id);
     const box = $('tasks'), countEl = $('t-count');
     if (!tasks.length) {
-      countEl.textContent = '';
+      countEl.textContent = ''; $('t-edit').hidden = true; // the empty state carries its own link
       if (!box.querySelector('.empty')) box.innerHTML = '<p class="empty">No tasks today. Add them in <a href="../daily/">Daily Page</a>.</p>';
       return;
     }
     countEl.textContent = `${tasks.filter(t => t.done).length}/${tasks.length}`;
+    $('t-edit').hidden = false; // Daily Page is off the gallery list: this is the way back to where tasks are written
     const updateBtn = (b, t) => {
       b.setAttribute('aria-pressed', t.done ? 'true' : 'false');
       b.querySelector('.ttext').textContent = t.text;
