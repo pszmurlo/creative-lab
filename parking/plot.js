@@ -121,7 +121,7 @@ function build(o) {
   return { PW, PH, pen1, pen2, labels, events };
 }
 
-/* ---------- Single-stroke Hershey-like vector font (cap height = 10, baseline = 0) ---------- */
+/* ---------- Hand-drawn single-stroke font for the plotter SVG (cap height = 10, baseline = 0) ---------- */
 // Each entry is [advanceWidth, ...strokeStrings] with x,y pairs in glyph units (y grows up).
 const _G = {
   ' ': [3.6],
@@ -331,7 +331,7 @@ function labelPaths(r) {
   return out;
 }
 
-/* ---------- Plotter path optimization (greedy nearest-neighbor + stroke reversal) ---------- */
+/* ---------- Path ordering for the plotter: greedy nearest-neighbour, strokes may be reversed ---------- */
 function penUpDistance(paths, origin = [0, 0]) {
   let dist = 0, cx = origin[0], cy = origin[1];
   for (let i = 0; i < paths.length; i++) {

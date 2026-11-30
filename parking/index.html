@@ -80,7 +80,7 @@
       <button type="button" class="primary" id="svg">Download SVG</button>
     </div>
     <p class="stats" id="stats"></p>
-    <p class="note">The SVG is sized in millimetres with one layer per pen, single-stroke vector labels, and path-ordered pen travel—ready for Inkscape, AxiDraw, or vpype. Printing gives the sheet at true size. For twelve dated sheets, see the <a id="cal-note-link" href="../parking-calendar/">Parking Calendar</a>. Inspired by Simon Blackburn's "The geometry of perfect parking"; the gaps shown here come from this simulation, not his formula.</p>
+    <p class="note">The SVG is sized in millimetres with one layer per pen, labels in a single-stroke font, and strokes put in nearest-neighbour order to cut pen-up travel, ready for Inkscape, AxiDraw or vpype. Printing gives the sheet at true size. For twelve dated sheets, see the <a id="cal-note-link" href="../parking-calendar/">Parking Calendar</a>. Inspired by Simon Blackburn's "The geometry of perfect parking"; the gaps shown here come from this simulation, not his formula.</p>
   </div>
 </main>
 
@@ -135,7 +135,7 @@ function syncHandoffLinks() {
   $('cal-note-link').href = href;
 }
 
-/* ---------- Plot state & lazy TSP optimization ---------- */
+/* ---------- Plot state & lazy path ordering (nearest-neighbour) ---------- */
 let currentResult = null;
 let currentOpt = null;
 let optTimer = 0;
@@ -360,7 +360,7 @@ function startDryRun() {
 
   const duration = Math.min(6500, Math.max(2400, totalCost * .28));
   const t0 = performance.now();
-  $('hint').textContent = 'Dry-run started · dashed lines show optimized pen-up travel';
+  $('hint').textContent = 'Dry-run started · dashed lines show pen-up travel';
   const tick = now => {
     if (!dryActive) return;
     const t = Math.min(1, (now - t0) / duration);
