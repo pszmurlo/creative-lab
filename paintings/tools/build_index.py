@@ -4,7 +4,7 @@
 Browsers can't read the museum's image pixels (no CORS), so fingerprints are computed here once.
 Run:  python3 paintings/tools/build_index.py [cache_dir]   (needs Pillow; ~15 min for ~600 paintings)
       python3 paintings/tools/build_index.py [cache_dir] --palettes-only   (refresh palettes from cached images)
-The fingerprint must match fingerprint() in paintings/index.html: stretch to 128×128, then
+The fingerprint must match fingerprint() in paintings/composition.js: stretch to 128×128, then
 16×16 luminance cells and 4×4 RGB cells, both plain box averages.
 """
 import base64, io, json, sys, time, urllib.parse, urllib.request
