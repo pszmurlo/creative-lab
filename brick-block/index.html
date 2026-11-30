@@ -473,7 +473,7 @@
       sweep(preferY, 2, 2);
       sweep(!preferY, 2, 2);
     }
-    // 2) Pack 1-stud-wide runs of length >= 2 in primary orientation (locks corners on hollow walls)
+    // 2) Pack 1-stud-wide runs of length >= 2 in primary orientation (fills cells the 2-wide pass left)
     sweep(preferY, 1, 2);
     // 3) Pack perpendicular 1-stud-wide runs of length >= 2
     sweep(!preferY, 1, 2);
