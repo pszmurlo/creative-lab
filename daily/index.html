@@ -243,10 +243,11 @@ function stats() {
 }
 
 /* ---------- Notes ---------- */
-let saveT;
+let saveT, unsavedNote = null; // the day whose note is typed but not yet saved
 $('notes').addEventListener('input', () => {
   dayOf(current).notes = $('notes').value; syncPrintNotes($('notes').value); words();
-  clearTimeout(saveT); saveT = setTimeout(() => { save(); render(); }, 400);
+  unsavedNote = current;
+  clearTimeout(saveT); saveT = setTimeout(() => { save(); unsavedNote = null; render(); }, 400);
 });
 
 /* ---------- Tasks ---------- */
@@ -480,7 +481,19 @@ $('import').onchange = async e => {
   e.target.value = '';
 };
 // Another tab wrote: reload the data (but never under the cursor)
-addEventListener('storage', e => { if (e.key !== 'daily-page') return; try { db = JSON.parse(e.newValue) || db; db.days ||= {}; db.handled ||= {}; } catch {} render(); if ($('search-dlg').open) runSearch(); });
+// A note still waiting for its save keeps this tab's text, so a task toggled in Desk meanwhile can't undo the typing
+addEventListener('storage', e => {
+  if (e.key !== 'daily-page') return;
+  try {
+    const next = JSON.parse(e.newValue);
+    if (next && typeof next === 'object') {
+      next.days ||= {}; next.handled ||= {};
+      if (unsavedNote) (next.days[unsavedNote] ||= { notes: '', tasks: [] }).notes = db.days[unsavedNote]?.notes ?? '';
+      db = next;
+    }
+  } catch {}
+  render(); if ($('search-dlg').open) runSearch();
+});
 addEventListener('hashchange', () => { const h = location.hash.slice(1); current = isDay(h) ? h : key(new Date()); render(); });
 
 const h = location.hash.slice(1); if (isDay(h)) current = h;
