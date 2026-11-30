@@ -8,6 +8,7 @@
 <title>Light Brush</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
 <link rel="stylesheet" href="../lab.css">
+<link rel="stylesheet" href="../lab-switchboard.css">
 <style>
   /* Layout: setup (controls beside a preview of what the camera will catch); Run covers the screen in black and plays the image one slice at a time */
   body { font-size-adjust: from-font; }
@@ -68,6 +69,27 @@
     <p class="lede">Paint pictures in the air. Set a camera to a long exposure, press Run, and walk the phone across the frame: the screen plays the image one slice at a time and the camera stitches it together.</p>
   </div>
   <div class="controls">
+    <section class="switchboard" aria-labelledby="switchboard-title">
+      <h2 id="switchboard-title">Lab Switchboard</h2>
+      <div id="switchboard-pending" hidden>
+        <div class="switchboard-preview">
+          <div id="switchboard-thumb"></div>
+          <div>
+            <strong id="switchboard-name"></strong>
+            <p id="switchboard-meta"></p>
+          </div>
+        </div>
+        <div class="switchboard-actions">
+          <button type="button" id="switchboard-use">Use this image</button>
+          <button type="button" id="switchboard-dismiss">Dismiss</button>
+        </div>
+      </div>
+      <div class="switchboard-file">
+        <label class="file btn">Import switchboard file<input type="file" id="switchboard-file" accept=".lab.json,application/json"></label>
+        <p class="switchboard-copy">Images move only through this browser or a local file. Nothing is uploaded.</p>
+      </div>
+      <p class="switchboard-status" id="switchboard-status" role="status"></p>
+    </section>
     <fieldset><legend>Paint</legend><div class="seg" id="source"></div></fieldset>
     <label id="textrow">Text <input type="text" id="text" value="HELLO" maxlength="32"></label>
     <label id="colorrow">Colour <select id="color"><option value="white">White</option><option value="red">Red</option><option value="rainbow">Rainbow</option></select></label>
@@ -101,6 +123,7 @@
 </dialog>
 
 <script src="../parking/plot.js"></script>
+<script src="../lab-switchboard.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const state = { source: 'text', text: 'HELLO', color: 'white', dur: 6, band: 40, bright: 100, dir: 'ltr', image: null, seed: 1 };
@@ -160,7 +183,8 @@ const SOURCES = {
   } },
   image: { label: 'Image', make() {
     if (!state.image) { const c = document.createElement('canvas'); c.width = H0; c.height = H0; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, H0, H0); x.fillStyle = '#b8b5ae'; x.font = `24px ${F.mono}`; x.textAlign = 'center'; x.fillText('choose an image', H0 / 2, H0 / 2); return c; }
-    const im = state.image, w = Math.round(im.width * H0 / im.height), c = document.createElement('canvas'); c.width = w; c.height = H0;
+    const im = state.image, w = Math.max(1, Math.min(H0 * 12, Math.round(im.width * H0 / im.height)));
+    const c = document.createElement('canvas'); c.width = w; c.height = H0;
     c.getContext('2d').drawImage(im, 0, 0, w, H0); return c;
   } },
 };
@@ -258,8 +282,77 @@ $('file').onchange = async e => {
   catch { requestAnimationFrame(() => { msg.textContent = `Couldn't open ${f.name || 'that image'}. Try a JPG or PNG.`; }); }
   e.target.value = '';
 };
+
+/* ---------- Lab Switchboard: local inbox or portable capsule ---------- */
+let pendingArtifact = null, pendingOrigin = null;
+function switchboardMessage(message) { $('switchboard-status').textContent = message; }
+function hidePending() {
+  pendingArtifact = null; pendingOrigin = null; $('switchboard-pending').hidden = true;
+  $('switchboard-thumb').replaceChildren();
+}
+function showPending(artifact, origin) {
+  pendingArtifact = artifact; pendingOrigin = origin;
+  $('switchboard-name').textContent = artifact.title;
+  $('switchboard-meta').textContent = `${LabSwitchboard.experimentName(artifact.source)} · ${artifact.width} × ${artifact.height} px · same device`;
+  const preview = new Image();
+  preview.src = artifact.dataUrl;
+  preview.alt = `Preview of ${artifact.title}`;
+  $('switchboard-thumb').replaceChildren(preview);
+  $('switchboard-pending').hidden = false;
+}
+function readSwitchboardInbox() {
+  const result = LabSwitchboard.readInbox({ target: 'light-brush' });
+  if (result.artifact) {
+    showPending(result.artifact, 'inbox');
+    switchboardMessage('A local image is waiting. Choose Use this image to load it.');
+  } else if (!result.ok) {
+    switchboardMessage(result.code === 'storage-unavailable'
+      ? 'The local inbox is unavailable in this browser. Import a switchboard file instead.'
+      : `${result.error.message} You can still import a switchboard file.`);
+  }
+}
+$('switchboard-use').onclick = async () => {
+  if (!pendingArtifact) return;
+  const button = $('switchboard-use'), artifact = pendingArtifact, origin = pendingOrigin;
+  button.disabled = true; switchboardMessage('Opening the local image…');
+  try {
+    state.image = await LabSwitchboard.decodeImage(artifact);
+    state.source = 'image'; sync(); await update();
+    const removed = origin === 'inbox' ? LabSwitchboard.removeInbox(artifact.id) : { ok: true };
+    hidePending();
+    switchboardMessage(removed.ok
+      ? `Loaded ${artifact.title} as the Image source.`
+      : `Loaded ${artifact.title}, but the local inbox copy could not be cleared.`);
+  } catch (error) {
+    switchboardMessage(error instanceof LabSwitchboard.SwitchboardError ? error.message : 'The switchboard image could not be opened.');
+  } finally {
+    button.disabled = false;
+  }
+};
+$('switchboard-dismiss').onclick = () => {
+  if (!pendingArtifact) return;
+  const artifact = pendingArtifact;
+  const removed = pendingOrigin === 'inbox' ? LabSwitchboard.removeInbox(artifact.id) : { ok: true };
+  hidePending();
+  switchboardMessage(removed.ok ? 'Local handoff dismissed.' : 'The handoff is hidden, but its local inbox copy could not be cleared.');
+};
+$('switchboard-file').onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  switchboardMessage('Reading the local switchboard file…');
+  try {
+    const artifact = await LabSwitchboard.readArtifactFile(file);
+    if (artifact.target !== 'light-brush') throw new LabSwitchboard.SwitchboardError('target', `That artifact is for ${LabSwitchboard.experimentName(artifact.target)}, not Light Brush.`);
+    showPending(artifact, 'file');
+    switchboardMessage('Portable file ready. Choose Use this image to load it.');
+  } catch (error) {
+    hidePending();
+    switchboardMessage(error instanceof LabSwitchboard.SwitchboardError ? error.message : 'The switchboard file could not be imported.');
+  }
+  e.target.value = '';
+};
 $('go').onclick = () => { if (performance.now() - stoppedAt > 500) run(); }; // a stray click right after stopping must not start a new run
-sync(); update();
+sync(); update(); readSwitchboardInbox();
+addEventListener('storage', e => { if (e.key === LabSwitchboard.STORAGE_KEY) readSwitchboardInbox(); });
 </script>
 </body>
 </html>

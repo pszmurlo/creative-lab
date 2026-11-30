@@ -8,6 +8,7 @@
 <title>Dither Booth</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
 <link rel="stylesheet" href="../lab.css">
+<link rel="stylesheet" href="../lab-switchboard.css">
 <style>
   /* Layout: live 1-bit preview with the shutter on the left; styles, settings and your shots on the right; printing shows only the chosen shot */
   .wrap { max-width: 1240px; margin: 0 auto; padding: 28px max(16px, 3vw) 64px; display: grid; gap: 32px; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: start; }
@@ -93,11 +94,21 @@
       <button type="button" id="print" disabled>Print</button>
       <button type="button" id="save" disabled>Save PNG</button>
     </div>
+    <section class="switchboard" aria-labelledby="switchboard-title">
+      <h2 id="switchboard-title">Lab Switchboard</h2>
+      <p class="switchboard-copy">Continue the selected shot in Light Brush. Same-browser handoffs stay in this browser; portable files stay wherever you save them.</p>
+      <div class="switchboard-actions">
+        <button type="button" id="send" disabled>Send to Light Brush</button>
+        <button type="button" id="export" disabled>Save switchboard file</button>
+      </div>
+      <p class="switchboard-status" id="switchboard-status" role="status"></p>
+    </section>
     <p class="note">Print sends the selected shot at true width to a receipt printer set up as a normal printer; for phone-app printers, save the PNG, which is already 1-bit at 203 dpi.</p>
   </div>
 </main>
 <img id="printout" alt="">
 
+<script src="../lab-switchboard.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const view = $('view'), vctx = view.getContext('2d');
@@ -239,7 +250,7 @@ function renderShots() {
 function pickShot(i) {
   state.pick = i;
   $('shots').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.i === i)));
-  $('print').disabled = $('save').disabled = state.pick < 0;
+  $('print').disabled = $('save').disabled = $('send').disabled = $('export').disabled = state.pick < 0;
   const s = state.shots[state.pick]; if (!s) return;
   const mm = s.canvas.width >= 576 ? 72 : 48; // printable width of 80 / 58 mm paper
   $('printout').src = s.url; document.documentElement.style.setProperty('--print-w', mm + 'mm');
@@ -261,6 +272,41 @@ $('invert').onclick = () => toggle('invert', 'invert');
 $('snap').onclick = takePhoto; $('strip').onclick = takeStrip;
 $('print').onclick = () => print();
 $('save').onclick = () => { const s = state.shots[state.pick]; s.canvas.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `dither-${s.kind}-${s.at.toISOString().slice(0, 19).replace(/:/g, '')}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }); };
+function selectedArtifact() {
+  const s = state.shots[state.pick];
+  if (!s) throw new LabSwitchboard.SwitchboardError('canvas', 'Choose a Dither Booth shot first.');
+  return LabSwitchboard.createImageArtifact(s.canvas, {
+    source: 'dither',
+    target: 'light-brush',
+    title: `Dither Booth ${s.kind} · ${s.at.toLocaleString()}`,
+  });
+}
+function saySwitchboard(message) { $('switchboard-status').textContent = message; }
+$('send').onclick = () => {
+  saySwitchboard('');
+  try {
+    const artifact = selectedArtifact();
+    const result = LabSwitchboard.writeInbox(artifact);
+    if (result.ok) {
+      saySwitchboard('Opening Light Brush…');
+      location.assign('../light-brush/index.html');
+      return;
+    }
+    LabSwitchboard.downloadArtifact(artifact);
+    saySwitchboard('Browser storage is unavailable, so a portable switchboard file was downloaded. Open Light Brush and import it there.');
+  } catch (error) {
+    saySwitchboard(error instanceof LabSwitchboard.SwitchboardError ? error.message : 'The selected shot could not be sent. Try saving a PNG instead.');
+  }
+};
+$('export').onclick = () => {
+  saySwitchboard('');
+  try {
+    const name = LabSwitchboard.downloadArtifact(selectedArtifact());
+    saySwitchboard(`Saved ${name}. Import it from Light Brush on this or another device.`);
+  } catch (error) {
+    saySwitchboard(error instanceof LabSwitchboard.SwitchboardError ? error.message : 'The portable switchboard file could not be saved.');
+  }
+};
 document.addEventListener('keydown', e => {
   if (e.target.closest('input, select') || e.metaKey || e.ctrlKey || e.altKey) return;
   // Space on a focused button or link presses it; the shutter shortcut is only for the page itself

@@ -1,0 +1,65 @@
+/* Small, shared UI for private handoffs between Creative Lab experiments. */
+.switchboard {
+  margin: 18px 0;
+  padding: 12px;
+  border: 3px solid var(--line);
+  background: var(--bg);
+}
+.switchboard h2 {
+  margin: 0 0 6px;
+  color: var(--dim);
+}
+.switchboard .switchboard-copy {
+  margin: 0;
+  color: var(--dim);
+  font-size: 12px;
+}
+.switchboard-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+}
+.switchboard-preview img {
+  display: block;
+  flex: none;
+  width: 76px;
+  height: 76px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  background: #000;
+  border: 2px solid var(--line);
+}
+.switchboard-preview strong {
+  display: block;
+  margin-bottom: 2px;
+  overflow-wrap: anywhere;
+}
+.switchboard-preview p {
+  margin: 0;
+  color: var(--dim);
+  font-size: 11px;
+}
+.switchboard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.switchboard-file .btn {
+  margin-top: 2px;
+}
+.switchboard-status {
+  min-block-size: 1.5em;
+  margin: 6px 0 0;
+  color: var(--acc-text);
+  font-size: 12px;
+}
+.switchboard-status:empty {
+  min-block-size: 0;
+  margin: 0;
+}
+@media (max-width: 480px) {
+  .switchboard-actions > * {
+    flex: 1 1 auto;
+  }
+}
