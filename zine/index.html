@@ -329,7 +329,9 @@ function renderPageBar() {
   $('pgLayout').disabled = false;
   $('pgInk').disabled = false;
   $('pgSeed').disabled = false;
-  $('pgReset').disabled = !(it.layout || it.ink || it.seed);
+  const resetDis = !(it.layout || it.ink || it.seed);
+  if (resetDis && document.activeElement === $('pgReset')) $('pgLayout').focus();
+  $('pgReset').disabled = resetDis;
   const leftDis = state.selected <= 2, rightDis = state.selected >= 7;
   if (leftDis && document.activeElement === $('pgLeft')) $('pgRight').focus();
   if (rightDis && document.activeElement === $('pgRight')) $('pgLeft').focus();
@@ -361,18 +363,20 @@ function applyHash(isInitial) {
   try { h = new URLSearchParams(location.hash.slice(1)); } catch { h = new URLSearchParams(); }
   // Clear per-page overrides before applying hash
   all.forEach(it => { it.layout = null; it.ink = null; it.seed = 0; });
-  // Posts (deduplicated, backwards-compatible with numeric indices and personal c:<id> keys)
-  const picked = [], seen = new Set();
+  // Posts (deduplicated, backwards-compatible with numeric indices and personal c:<id> keys).
+  // Each of the six slots keeps its own p token when it resolves; a missing one (say, a personal
+  // note the recipient doesn't have) is filled from the shuffled pool, so the other picks survive.
+  const slots = [], fromHash = [], seen = new Set();
   const rawP = (h.get('p') || '').trim();
-  if (rawP) {
-    for (const tok of rawP.split(',')) {
-      const k = tok.trim();
-      const it = byKey.get(k);
-      if (it && !seen.has(it.key)) { seen.add(it.key); picked.push(it); if (picked.length === 6) break; }
-    }
+  const toks = rawP ? rawP.split(',').slice(0, 6) : [];
+  for (let i = 0; i < 6; i++) {
+    const it = i < toks.length ? byKey.get(toks[i].trim()) : null;
+    const ok = !!it && !seen.has(it.key);
+    if (ok) seen.add(it.key);
+    slots.push(ok ? it : null); fromHash.push(ok);
   }
-  state.chosen = picked;
-  if (state.chosen.length < 6) shuffle();
+  const spare = shuffledPool().filter(it => !seen.has(it.key));
+  state.chosen = slots.map(it => it || spare.shift()).filter(Boolean);
   // Seed
   const sVal = Number(h.get('s'));
   state.seed = Number.isInteger(sVal) && sVal >= 1 && sVal <= 999999 ? sVal : 1;
@@ -392,7 +396,8 @@ function applyHash(isInitial) {
   if (rawO) {
     const slots = rawO.split(',').slice(0, 6);
     slots.forEach((slot, i) => {
-      const it = state.chosen[i];
+      // Only a post that came from its own p token takes that slot's art direction
+      const it = fromHash[i] ? state.chosen[i] : null;
       if (!it || !slot) return;
       const [lay, ik, sd] = slot.split('.');
       if (lay && LAYOUTS.includes(lay)) it.layout = lay;
@@ -511,12 +516,14 @@ function renderPick() {
   // Print and PNG would export the last complete sheet, which no longer matches the picks
   $('print').disabled = $('png').disabled = state.chosen.length < 6;
 }
-function shuffle() {
-  // Prefer posts with something to say: the longest texts, shuffled
-  const pool = all.toSorted((a, b) => clean(b.text).length - clean(a.text).length).slice(0, 24);
+function shuffledPool() {
+  // Prefer posts with something to say: the longest texts, shuffled; the rest follow as a fallback
+  const sorted = all.toSorted((a, b) => clean(b.text).length - clean(a.text).length);
+  const pool = sorted.slice(0, 24);
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-  state.chosen = pool.slice(0, 6);
+  return [...pool, ...sorted.slice(24)];
 }
+function shuffle() { state.chosen = shuffledPool().slice(0, 6); }
 
 /* ---------- Controls ---------- */
 Object.keys(INKS).forEach(k => $('ink').add(new Option(k[0].toUpperCase() + k.slice(1), k)));
@@ -593,8 +600,7 @@ addEventListener('storage', e => {
   syncPool();
   state.chosen = chosenKeys.map(k => byKey.get(k)).filter(Boolean);
   buildPick();
-  renderPick();
-  if (state.chosen.length === 6) build(); else renderPageBar();
+  changed();
 });
 
 initSpreads();
