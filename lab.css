@@ -1,6 +1,6 @@
 /* Creative Lab: shared tokens and baseline for every experiment.
    Linked before each page's own <style>, so any page rule of equal specificity wins.
-   Desk Display keeps its own look and doesn't link this file. */
+   A page that must stay dark whatever the system scheme (a kiosk left on by day) sets <html data-theme="dark">. */
 
 /* ---------- Tokens ---------- */
 :root {
@@ -17,6 +17,9 @@
   :root { --bg: #151514; --fg: #f2f0eb; --dim: #8d8a83; --line: #f2f0eb; --field: #1e1e1c;
           --acc-text: #ff6248; --focus: #ff3b1f; color-scheme: dark; }
 }
+/* The same dark values, forced; keep the two blocks in step */
+:root[data-theme="dark"] { --bg: #151514; --fg: #f2f0eb; --dim: #8d8a83; --line: #f2f0eb; --field: #1e1e1c;
+                           --acc-text: #ff6248; --focus: #ff3b1f; color-scheme: dark; }
 
 /* ---------- Base ---------- */
 body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--mono); }
@@ -91,7 +94,7 @@ button:disabled, .btn[aria-disabled=true] { opacity: .4; cursor: not-allowed; po
      in print): restore the light tokens so rules, borders and text print as ink on paper.
      Same values as the light :root above; this block comes later, so it wins without !important.
      Background graphics stay the user's choice: a piece that needs exact fills opts in itself. */
-  :root { --bg: #e9e6df; --fg: #111; --dim: #57544f; --line: #111; --field: #f4f2ed;
+  :root, :root[data-theme] { --bg: #e9e6df; --fg: #111; --dim: #57544f; --line: #111; --field: #f4f2ed;
           --acc-text: #c2210b; --focus: #c2210b; color-scheme: light !important; }
   html, body { background: #fff !important; color: #000 !important; }
   body { font-size: 11pt; }

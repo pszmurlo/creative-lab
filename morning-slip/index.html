@@ -7,9 +7,16 @@
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
 <title>Morning Slip</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="screen-icon.svg">
 <link rel="stylesheet" href="../lab.css">
+<link rel="stylesheet" href="screen.css">
 <style>
-  /* Layout: options on the left, the receipt preview on the right; printing shows only the receipt */
+  /* Layout: options on the left, the receipt preview on the right; printing shows only the receipt.
+     The form rules are scoped with :where(.wrap), which adds no specificity, so they keep lab.css's order of precedence
+     but stay off the Screen view's settings dialog (screen.css) */
   :root { --err: #b42318; }
   @media (prefers-color-scheme: dark) { :root { --err: #ff8270; } }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--mono); font-size-adjust: from-font; }
@@ -19,19 +26,19 @@
   h1 { font: 400 clamp(56px, 9vw, 112px)/.85 var(--display); font-size-adjust: cap-height from-font; text-transform: uppercase; margin: 14px 0 12px; }
   h1 span { color: var(--acc); }
   .lede { color: var(--dim); margin: 0 0 24px; max-width: 52ch; }
-  form, fieldset { display: grid; gap: 8px; margin: 0 0 18px; border: 0; padding: 0; }
-  label, legend { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 0; }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  input[type=search], select { flex: 1; min-width: 0; font: 14px var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 8px 10px; border-radius: 0; }
+  :where(.wrap) :is(form, fieldset) { display: grid; gap: 8px; margin: 0 0 18px; border: 0; padding: 0; }
+  :where(.wrap) :is(label, legend) { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 0; }
+  :where(.wrap) .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  :where(.wrap) :is(input[type=search], select) { flex: 1; min-width: 0; font: 14px var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 8px 10px; border-radius: 0; }
   .checks label { display: flex; gap: 8px; align-items: center; font-weight: 400; text-transform: none; letter-spacing: 0; font-size: 14px; }
   .checks input { accent-color: var(--acc); width: 18px; height: 18px; }
-  button { font: 700 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg); background: none;
+  :where(.wrap) button { font: 700 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg); background: none;
            border: 2px solid var(--line); padding: 8px 12px; cursor: pointer; }
-  @media (hover: hover) and (pointer: fine) { button:hover { background: var(--fg); color: var(--bg); } }
-  input[aria-invalid="true"] { border-color: var(--err); }
+  @media (hover: hover) and (pointer: fine) { :where(.wrap) button:hover { background: var(--fg); color: var(--bg); } }
+  :where(.wrap) input[aria-invalid="true"] { border-color: var(--err); }
   .status { min-height: 1.5em; margin: 2px 0 0; color: var(--dim); font-size: 12px; }
   .status.err { color: var(--err); font-weight: 700; }
-  .note { color: var(--dim); font-size: 12px; }
+  :where(.wrap) .note { color: var(--dim); font-size: 12px; }
   .slip { position: sticky; top: 16px; display: grid; justify-items: center; }
   .slip img { display: block; width: 100%; max-width: 384px; height: auto; image-rendering: pixelated; background: #fff;
               box-shadow: 0 18px 30px -18px rgb(0 0 0 / .55); filter: drop-shadow(0 1px 0 rgb(0 0 0 / .15)); }
@@ -46,7 +53,7 @@
 <style id="pagesize"></style>
 </head>
 <body>
-<main class="wrap">
+<main class="wrap" id="slip">
   <div>
     <a class="back" href="../">← Creative Lab</a>
     <h1>Morning<br>slip<span>.</span></h1>
@@ -79,14 +86,59 @@
     <div class="row">
       <button type="button" class="primary" id="print">Print</button>
       <button type="button" id="png">Save PNG</button>
+      <a class="btn" href="#view=screen">Screen view</a>
     </div>
     <p class="note">Most USB and Bluetooth receipt printers show up as normal printers: Print sends the slip at true width. For printers driven by a phone app, save the PNG; it's already 1-bit at the printer's 203 dpi. Tasks, streaks and the shared hour come from <a href="../daily/">Daily Page</a>, <a href="../tap/">Tap Log</a> and <a href="../shared-hour/">Shared Hour</a> in this browser. Weather by <a href="https://open-meteo.com">Open-Meteo</a>.</p>
+    <p class="note">Screen view shows the same brief full screen on an old phone, tablet or e-reader: a big clock, today's weather, the shared hour, and tasks and habits you can tick off by tapping.</p>
   </div>
   <div class="slip"><img id="out" alt=""></div>
 </main>
 
+<main class="kiosk" id="kiosk" hidden>
+  <h1 class="sr">Morning Slip · Screen</h1>
+  <section class="clock" aria-label="Time"><b id="time">--:--</b><span id="date"></span></section>
+  <section class="side">
+    <div class="panel" id="p-weather"><h2 id="w-place">Weather</h2><div class="big" id="w-now">—</div><div class="sub" id="w-sub"></div></div>
+    <div class="panel" id="p-shared"><h2>Shared hour</h2><div class="big" id="s-big">—</div><div class="sub" id="s-sub"></div></div>
+    <div class="panel" id="p-tasks"><h2>Tasks <span id="t-count"></span></h2><div class="tasks" id="tasks"></div></div>
+    <div class="panel" id="p-habits"><h2>Today</h2><div class="habits" id="habits"></div></div>
+  </section>
+</main>
+<button class="gear" id="gear" type="button" aria-label="Screen settings" hidden>⚙</button>
+
+<dialog id="settings" closedby="any" aria-labelledby="st">
+  <h3 id="st">Screen</h3>
+  <label>Mode <select id="mode"><option value="ambient">Ambient (dark, for phones and tablets)</option><option value="eink">E-ink (black on white, no motion)</option></select></label>
+  <div class="row">
+    <label>Night from <select id="nfrom"></select></label>
+    <label>until <select id="nto"></select></label>
+  </div>
+  <label class="inline"><input type="checkbox" id="wake"> Keep the screen on <span id="wakestate" class="note"></span></label>
+  <label class="inline"><input type="checkbox" data-p="weather" checked> Weather</label>
+  <label class="inline"><input type="checkbox" data-p="shared" checked> Shared hour</label>
+  <label class="inline"><input type="checkbox" data-p="tasks" checked> Tasks</label>
+  <label class="inline"><input type="checkbox" data-p="habits" checked> Habits</label>
+  <form id="cityform" class="cityform" novalidate>
+    <label for="city">Weather city</label>
+    <div class="row">
+      <input type="search" id="city" name="city" placeholder="City" autocomplete="off" aria-invalid="false" style="flex:1">
+      <button type="submit" id="cityset">Set</button>
+    </div>
+    <p class="citystatus" id="citystatus" role="status" aria-live="polite"></p>
+  </form>
+  <div class="row">
+    <button type="button" id="fs">Full screen</button>
+    <button type="button" id="close" command="close" commandfor="settings">Close</button>
+    <a class="btn" href="#view=slip">Slip view</a>
+    <a class="btn" href="../">← Creative Lab</a>
+  </div>
+  <p class="note">Install it: Android Chrome menu → Add to home screen; iPhone/iPad Share → Add to Home Screen. Keep the device charging; on Android also turn on Developer options → Stay awake. On an iPad, Guided Access keeps it locked to this page. Kindle and other e-readers: open it in the built-in browser and pick E-ink.</p>
+  <p class="note">Tasks come from <a href="../daily/">Daily Page</a>, habits from <a href="../tap/">Tap Log</a>, friends from <a href="../shared-hour/">Shared Hour</a>, all stored in this browser; the city is the slip's. Tap a task or habit to update it.</p>
+</dialog>
+
 <script src="../shared-hour/hours.js"></script>
 <script src="brief.js"></script>
+<script src="screen.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const { store, pad2, hhmm, dayKey, sky, getPlace, promptFor } = Brief;
@@ -365,6 +417,22 @@ document.querySelectorAll('[data-s]').forEach(cb => { cb.checked = cfg.sections[
 $('print').onclick = () => print();
 $('png').onclick = () => canvas?.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `morning-slip-${dayKey(new Date())}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
 addEventListener('storage', e => { if (Brief.KEYS.includes(e.key)) render({ refetch: false }); });
+
+/* ---------- Views: the slip (default) or the Screen (#view=screen) ---------- */
+const view = () => new URLSearchParams(location.hash.slice(1)).get('view') === 'screen' ? 'screen' : 'slip';
+function applyView() {
+  const screen = view() === 'screen';
+  $('slip').hidden = screen;
+  document.title = screen ? 'Morning Slip · Screen' : 'Morning Slip';
+  if (screen) { ScreenView.start(); return; }
+  ScreenView.stop();
+  // The city may have changed in the Screen's settings
+  const p = getPlace();
+  if (p && document.activeElement !== $('q')) $('q').value = p.name === 'Here' ? '' : p.name;
+  render({ refetch: false });
+}
+addEventListener('hashchange', applyView);
+if (view() === 'screen') applyView();
 
 (async () => {
   // First visit: guess the city from the browser's time zone (Europe/Warsaw -> Warsaw); nothing is sent until then

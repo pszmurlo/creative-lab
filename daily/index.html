@@ -482,7 +482,7 @@ $('import').onchange = async e => {
   e.target.value = '';
 };
 // Another tab wrote: reload the data (but never under the cursor)
-// A note still waiting for its save keeps this tab's text, so a task toggled in Desk meanwhile can't undo the typing
+// A note still waiting for its save keeps this tab's text, so a task toggled in Morning Slip's Screen view meanwhile can't undo the typing
 addEventListener('storage', e => {
   if (e.key !== 'daily-page') return;
   try {
