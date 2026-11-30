@@ -1,0 +1,423 @@
+[
+  {
+    "slug": "life-almanac",
+    "no": 24,
+    "title": "Life Almanac",
+    "description": "Your week of Daily Page notes, Tap Log streaks, Shared Hours and X bookmarks folded into one eight-page pocket zine.",
+    "tag": "print · zine",
+    "href": "life-almanac/index.html",
+    "thumb": "thumbs/life-almanac.webp",
+    "storageKeys": [],
+    "inputs": [
+      "localStorage"
+    ],
+    "outputs": [
+      "print"
+    ]
+  },
+  {
+    "slug": "shadow-plotter",
+    "no": 23,
+    "title": "Shadow Plotter",
+    "description": "A full day of real solar shadows across any city block, cross-hatched as a layered pen-plotter drawing.",
+    "tag": "maps · plotter",
+    "href": "shadow-plotter/index.html",
+    "thumb": "thumbs/shadow-plotter.webp",
+    "storageKeys": [],
+    "inputs": [
+      "map"
+    ],
+    "outputs": [
+      "svg",
+      "print"
+    ]
+  },
+  {
+    "slug": "brick-block",
+    "no": 22,
+    "title": "Brick Block",
+    "description": "Any street block on Earth voxelized into a buildable brick set, with an isometric view, parts list and printable instruction booklet.",
+    "tag": "maps · bricks",
+    "href": "brick-block/index.html",
+    "thumb": "thumbs/brick-block.webp",
+    "storageKeys": [],
+    "inputs": [
+      "map"
+    ],
+    "outputs": [
+      "print",
+      "instructions"
+    ]
+  },
+  {
+    "slug": "punch-card",
+    "no": 21,
+    "title": "Punch-Card Box",
+    "description": "Compose for a hand-crank music box and print punchable paper strips—or slide a real punched strip under your webcam to hear it play.",
+    "tag": "audio · paper",
+    "href": "punch-card/index.html",
+    "thumb": "thumbs/punch-card.webp",
+    "storageKeys": [],
+    "inputs": [
+      "camera",
+      "audio"
+    ],
+    "outputs": [
+      "print",
+      "audio"
+    ]
+  },
+  {
+    "slug": "scanimation",
+    "no": 20,
+    "title": "Scanimation Studio",
+    "description": "Barrier-grid animation on paper: interleave six frames and slide a striped transparency over static ink to make it move.",
+    "tag": "optics · print",
+    "href": "scanimation/index.html",
+    "thumb": "thumbs/scanimation.webp",
+    "storageKeys": [],
+    "inputs": [
+      "camera",
+      "drawing"
+    ],
+    "outputs": [
+      "print",
+      "svg",
+      "png"
+    ]
+  },
+  {
+    "slug": "paper-sundial",
+    "no": 19,
+    "title": "Paper Sundial",
+    "description": "A single-sheet folded sundial calibrated to your exact latitude: two cuts, one fold, real solar time on a sunny sill.",
+    "tag": "shadow · paper",
+    "href": "paper-sundial/index.html",
+    "thumb": "thumbs/paper-sundial.webp",
+    "storageKeys": [],
+    "inputs": [
+      "location"
+    ],
+    "outputs": [
+      "print"
+    ]
+  },
+  {
+    "slug": "dither",
+    "no": 18,
+    "title": "Dither Booth",
+    "description": "A 1-bit photo booth: Atkinson, Floyd–Steinberg, Bayer or halftone, single shots or a four-frame strip for a receipt printer.",
+    "tag": "camera · print",
+    "href": "dither/index.html",
+    "thumb": "thumbs/dither.webp",
+    "storageKeys": [],
+    "inputs": [
+      "camera"
+    ],
+    "outputs": [
+      "png",
+      "print"
+    ]
+  },
+  {
+    "slug": "daily",
+    "no": 17,
+    "title": "Daily Page",
+    "description": "One page a day: open it and type. Unfinished tasks swipe to tomorrow. Stays on your device.",
+    "tag": "journal · daily",
+    "href": "daily/index.html",
+    "thumb": "thumbs/daily.webp",
+    "storageKeys": [
+      "daily-page"
+    ],
+    "inputs": [
+      "text"
+    ],
+    "outputs": [
+      "localStorage"
+    ]
+  },
+  {
+    "slug": "zine",
+    "no": 16,
+    "title": "Bookmark Zine",
+    "description": "Six X bookmarks as an eight-page zine: one sheet, one cut, folded by hand. Pages set by the Poster Machine.",
+    "tag": "print · zine",
+    "href": "zine/index.html",
+    "thumb": "thumbs/zine.webp",
+    "storageKeys": [],
+    "inputs": [
+      "bookmarks"
+    ],
+    "outputs": [
+      "print"
+    ]
+  },
+  {
+    "slug": "light-brush",
+    "no": 15,
+    "title": "Light Brush",
+    "description": "Paint text, parking arcs or images in the air: the phone plays them slice by slice during a long exposure.",
+    "tag": "light · photo",
+    "href": "light-brush/index.html",
+    "thumb": "thumbs/light-brush.webp",
+    "storageKeys": [],
+    "inputs": [
+      "text",
+      "image"
+    ],
+    "outputs": [
+      "display"
+    ]
+  },
+  {
+    "slug": "desk",
+    "no": 14,
+    "title": "Desk Display",
+    "description": "A kiosk for an old phone or e-reader: clock, weather, shared hour and tap-to-log habits. Dims at night.",
+    "tag": "kiosk · ambient",
+    "href": "desk/index.html",
+    "thumb": "thumbs/desk.webp",
+    "storageKeys": [
+      "desk-display",
+      "shared-hour",
+      "morning-slip",
+      "tap-log",
+      "tap-tags"
+    ],
+    "inputs": [
+      "localStorage",
+      "weather"
+    ],
+    "outputs": [
+      "display"
+    ]
+  },
+  {
+    "slug": "morning-slip",
+    "no": 13,
+    "title": "Morning Slip",
+    "description": "A daily receipt: weather, Tap Log streaks, today's shared hour and a prompt. 1-bit, thermal-printer width.",
+    "tag": "print · daily",
+    "href": "morning-slip/index.html",
+    "thumb": "thumbs/morning-slip.webp",
+    "storageKeys": [
+      "morning-slip",
+      "shared-hour",
+      "tap-log",
+      "tap-tags"
+    ],
+    "inputs": [
+      "weather",
+      "localStorage"
+    ],
+    "outputs": [
+      "print"
+    ]
+  },
+  {
+    "slug": "parking-calendar",
+    "no": 12,
+    "title": "Parking Calendar",
+    "description": "A year of Perfect Parking plots, one per month, seeded by the date. Prints to PDF, plots from SVG.",
+    "tag": "plotter · print",
+    "href": "parking-calendar/index.html",
+    "thumb": "thumbs/parking-calendar.webp",
+    "storageKeys": [],
+    "inputs": [
+      "date"
+    ],
+    "outputs": [
+      "svg",
+      "print"
+    ]
+  },
+  {
+    "slug": "city-score",
+    "no": 11,
+    "title": "City Score",
+    "description": "A city block played as music: buildings ring as a playhead sweeps the map. Loops live, saves WAV.",
+    "tag": "maps · audio",
+    "href": "city-score/index.html",
+    "thumb": "thumbs/city-score.webp",
+    "storageKeys": [],
+    "inputs": [
+      "map"
+    ],
+    "outputs": [
+      "audio",
+      "wav"
+    ]
+  },
+  {
+    "slug": "moodboard",
+    "no": 10,
+    "title": "Moodboard",
+    "description": "Five paintings pooled into one palette, a mood, a type pairing and a poster. Colour maths, no AI.",
+    "tag": "colour · type",
+    "href": "moodboard/index.html",
+    "thumb": "thumbs/moodboard.webp",
+    "storageKeys": [],
+    "inputs": [
+      "images"
+    ],
+    "outputs": [
+      "poster",
+      "png"
+    ]
+  },
+  {
+    "slug": "shared-hour",
+    "no": 9,
+    "title": "Shared Hour",
+    "description": "A 24-hour clock that finds the hours everyone in different time zones is awake.",
+    "tag": "time · svg",
+    "href": "shared-hour/index.html",
+    "thumb": "thumbs/shared-hour.webp",
+    "storageKeys": [
+      "shared-hour"
+    ],
+    "inputs": [
+      "timezone"
+    ],
+    "outputs": [
+      "svg",
+      "localStorage"
+    ]
+  },
+  {
+    "slug": "parking",
+    "no": 8,
+    "title": "Perfect Parking",
+    "description": "Simulated parallel-parking sweeps as pen-plotter drawings, three layouts, layered SVG in millimetres.",
+    "tag": "plotter · svg",
+    "href": "parking/index.html",
+    "thumb": "thumbs/parking.webp",
+    "storageKeys": [],
+    "inputs": [
+      "params"
+    ],
+    "outputs": [
+      "svg"
+    ]
+  },
+  {
+    "slug": "tap",
+    "no": 7,
+    "title": "Tap Log",
+    "description": "NFC stickers around the house: tap to log a habit and open a playlist. Streaks, heatmaps, QR fallback.",
+    "tag": "nfc · habits",
+    "href": "tap/index.html",
+    "thumb": "thumbs/tap.webp",
+    "storageKeys": [
+      "tap-log",
+      "tap-tags"
+    ],
+    "inputs": [
+      "nfc",
+      "qr"
+    ],
+    "outputs": [
+      "localStorage"
+    ]
+  },
+  {
+    "slug": "paintings",
+    "no": 6,
+    "title": "Painted Twin",
+    "description": "Your photos matched to 650 public-domain paintings by composition, in the browser.",
+    "tag": "images · matching",
+    "href": "paintings/index.html",
+    "thumb": "thumbs/paintings.webp",
+    "storageKeys": [],
+    "inputs": [
+      "camera",
+      "image"
+    ],
+    "outputs": [
+      "image"
+    ]
+  },
+  {
+    "slug": "brick-room",
+    "no": 5,
+    "title": "Brick Room",
+    "description": "Rooms as buildable brick models: a desk corner and a whole flat, with a printable instruction booklet and a parts order.",
+    "tag": "bricks · canvas",
+    "href": "brick-room/index.html",
+    "thumb": "thumbs/brick-room.webp",
+    "storageKeys": [],
+    "inputs": [
+      "params"
+    ],
+    "outputs": [
+      "print",
+      "instructions"
+    ]
+  },
+  {
+    "slug": "diorama",
+    "no": 4,
+    "title": "Street Diorama",
+    "description": "Any place on Earth as an isometric block at real building heights, four print styles.",
+    "tag": "maps · canvas",
+    "href": "diorama/index.html",
+    "thumb": "thumbs/diorama.webp",
+    "storageKeys": [],
+    "inputs": [
+      "map"
+    ],
+    "outputs": [
+      "png",
+      "print"
+    ]
+  },
+  {
+    "slug": "loaders",
+    "no": 3,
+    "title": "Loader a Day",
+    "description": "Thirty days of loading animations in pure HTML and CSS, each one copyable.",
+    "tag": "css · motion",
+    "href": "loaders/index.html",
+    "thumb": "thumbs/loaders.webp",
+    "storageKeys": [],
+    "inputs": [],
+    "outputs": [
+      "css"
+    ]
+  },
+  {
+    "slug": "poster-machine",
+    "no": 2,
+    "title": "Poster Machine",
+    "description": "X bookmarks reprinted as brutalist posters, five layouts, seven inks, PNG export.",
+    "tag": "canvas · type",
+    "href": "poster-machine/index.html",
+    "thumb": "thumbs/poster-machine.webp",
+    "storageKeys": [],
+    "inputs": [
+      "text"
+    ],
+    "outputs": [
+      "png"
+    ]
+  },
+  {
+    "slug": "ascii-mirror",
+    "no": 1,
+    "title": "ASCII Mirror",
+    "description": "Webcam to live ASCII art with glow, six glyph sets and five color modes. Records 5-second clips as GIF, video or a terminal animation.",
+    "tag": "webcam · canvas",
+    "href": "ascii-mirror/index.html",
+    "thumb": "thumbs/ascii-mirror.webp",
+    "storageKeys": [],
+    "inputs": [
+      "camera"
+    ],
+    "outputs": [
+      "gif",
+      "video",
+      "text"
+    ]
+  }
+]
