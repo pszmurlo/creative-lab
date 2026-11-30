@@ -1,0 +1,9 @@
+{
+  "number": 34,
+  "dir": "night-print",
+  "name": "Night Print",
+  "desc": "A light-painted message becomes a 1-bit receipt: simulated long exposure, four dither modes, true-width printing and a warning when ink gets thin.",
+  "tag": "print · light",
+  "thumb": "thumbs/night-print.webp",
+  "recipe": {}
+}

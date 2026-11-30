@@ -1,0 +1,9 @@
+{
+  "number": 17,
+  "dir": "daily",
+  "name": "Daily Page",
+  "desc": "One page a day: open it and type. Unfinished tasks swipe to tomorrow. Stays on your device.",
+  "tag": "journal · daily",
+  "thumb": "thumbs/daily.webp",
+  "recipe": {}
+}

@@ -1,0 +1,9 @@
+{
+  "number": 12,
+  "dir": "parking-calendar",
+  "name": "Parking Calendar",
+  "desc": "A year of Perfect Parking plots, one per month, seeded by the date. Prints to PDF, plots from SVG.",
+  "tag": "plotter · print",
+  "thumb": "thumbs/parking-calendar.webp",
+  "recipe": {}
+}

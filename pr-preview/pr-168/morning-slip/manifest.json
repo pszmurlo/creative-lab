@@ -1,0 +1,9 @@
+{
+  "number": 13,
+  "dir": "morning-slip",
+  "name": "Morning Slip",
+  "desc": "A daily receipt: weather, Tap Log streaks, today's shared hour and a prompt. 1-bit, thermal-printer width.",
+  "tag": "print · daily",
+  "thumb": "thumbs/morning-slip.webp",
+  "recipe": {}
+}
