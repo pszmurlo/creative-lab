@@ -34,7 +34,9 @@
   .stagewrap { position: sticky; top: 16px; width: min(100%, max(360px, 100svh - 170px)); }
   .stage { position: relative; }
   canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; border: 3px solid var(--line); background: var(--field);
-           cursor: pointer; touch-action: pan-y; }
+           cursor: pointer; touch-action: pan-y pinch-zoom; }
+  /* The ↑ North sweep scrubs with vertical drags, so the page pans sideways only there */
+  canvas.sweep-sn { touch-action: pan-x pinch-zoom; }
   canvas.scrubbing { cursor: grabbing; }
   /* Status lives with the map: a chip over it while loading, a panel with Retry when something fails.
      Once loaded the caption says what you'll hear, so the status line is only announced, not shown. */
@@ -67,7 +69,9 @@
 
   <div class="stagewrap">
     <div class="stage">
-      <canvas id="c" tabindex="0" role="img" aria-label="Top-down map of the block" aria-describedby="hint"></canvas>
+      <canvas id="c" tabindex="0" role="slider" aria-label="Playhead" aria-describedby="mapdesc hint"
+              aria-valuemin="0" aria-valuemax="20" aria-valuenow="0" aria-valuetext="0 of 20 seconds"></canvas>
+      <p class="sr" id="mapdesc">Top-down map of the block.</p>
       <div class="msg" id="msg"><p id="status" role="status"></p><button type="button" id="retry" hidden>Retry</button></div>
     </div>
     <div class="caption">
@@ -305,10 +309,15 @@ function midiBlob(sc, o) {
     { t: 0, p: 1, b: [0xff, 0x51, 0x03, (usPerQ >> 16) & 0xff, (usPerQ >> 8) & 0xff, usPerQ & 0xff] },
     { t: 0, p: 2, b: [0xc0, 12] }, { t: 0, p: 2, b: [0xc1, 89] }, { t: 0, p: 2, b: [0xc2, 98] },
   ];
-  for (const n of sc.notes) {
+  // One voice per pitch on channel 0: a re-strike ends the ringing note at that tick (note-offs sort before note-ons)
+  const open = new Map(); // pitch -> { on tick, its note-off event }
+  for (const n of [...sc.notes].sort((a, b) => a.t - b.t)) {
     const m = Math.max(0, Math.min(127, Math.round(n.midi))), vel = Math.max(1, Math.min(127, Math.round(n.vel * 127)));
-    const t0 = toTick(n.t), t1 = Math.max(t0 + 1, toTick(n.t + n.dur));
-    evs.push({ t: t0, p: 4, b: [0x90, m, vel] }, { t: t1, p: 3, b: [0x80, m, 0] });
+    const t0 = toTick(n.t), t1 = Math.max(t0 + 1, toTick(n.t + n.dur)), prev = open.get(m);
+    if (prev && prev.off.t > t0) { if (prev.t0 >= t0) continue; prev.off.t = t0; }
+    const off = { t: t1, p: 3, b: [0x80, m, 0] };
+    evs.push({ t: t0, p: 4, b: [0x90, m, vel] }, off);
+    open.set(m, { t0, off });
   }
   for (const s of sc.ticks) {
     const t0 = toTick(s * sc.step), t1 = t0 + Math.max(1, Math.round(PPQ / 8));
@@ -343,7 +352,18 @@ function midiBlob(sc, o) {
 /* ---------- Picture: the block from above, with playhead & interactive plucks ---------- */
 const cv = $('c'), cx = cv.getContext('2d'), S = 900;
 let plucks = [], playheadTime = -1, visRaf = 0;
+// The picture doubles as the playhead slider: its value is the playhead position in seconds
+let sliderText = '';
+function syncSlider(time) {
+  const v = Math.max(0, Math.min(state.len, time));
+  // Whole seconds while playing so a focused screen reader isn't flooded; tenths when scrubbing by hand
+  const now = src && !ptr?.scrubbing ? String(Math.floor(v)) : v.toFixed(1), text = `${now} of ${state.len} seconds`;
+  if (text === sliderText) return;
+  sliderText = text;
+  cv.setAttribute('aria-valuemax', state.len); cv.setAttribute('aria-valuenow', now); cv.setAttribute('aria-valuetext', text);
+}
 function draw(time = playheadTime) {
+  syncSlider(time);
   const d = state.data, css = getComputedStyle(document.body);
   const fg = css.getPropertyValue('--fg').trim(), field = css.getPropertyValue('--field').trim(), acc = css.getPropertyValue('--acc').trim();
   cx.setTransform(cv.width / S, 0, 0, cv.width / S, 0, 0);
@@ -438,7 +458,8 @@ function startFrom(offset = 0) {
   if (!current) return;
   const ac = ensureAudio();
   if (src) { try { src.stop(); } catch {} src.disconnect(); src = null; }
-  const off = ((offset % state.len) + state.len) % state.len;
+  // A playhead at the very end (End key, or arrows past it) starts on the last step instead of wrapping to 0
+  const off = offset >= state.len ? state.len * (GRID - 1) / GRID : ((offset % state.len) + state.len) % state.len;
   src = ac.createBufferSource(); src.buffer = current.buf; src.loop = true; src.loopStart = 0; src.loopEnd = state.len;
   src.connect(ac.destination); src.start(0, off); startedAt = ac.currentTime - off;
   $('play').setAttribute('aria-pressed', 'true'); // the label stays "Play"; pressed means playing
@@ -490,7 +511,8 @@ function triggerBuilding(b) {
   plucks.push({ b, at: now, dur: Math.max(.65, note.dur + .35) });
   const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   const pitch = names[note.midi % 12] + (Math.floor(note.midi / 12) - 1);
-  status(`Plucked ${pitch} (${Math.round(b.h)} m building).`);
+  // Announce only when the status is idle: a Loading chip or an error panel with Retry must stay put
+  if (!$('msg').dataset.state) $('status').textContent = `Plucked ${pitch} (${Math.round(b.h)} m building).`;
   scheduleVisual();
 }
 function scrubTo(tNorm, { seekAudio = false, pluckStep = true } = {}) {
@@ -517,7 +539,8 @@ cv.addEventListener('pointermove', e => {
   if (!ptr.scrubbing) {
     if (Math.abs(scrollY - ptr.sy) >= 4 || Math.abs(scrollX - ptr.sx) >= 4) { ptr = null; return; }
     if (dist < 8) return;
-    if (ptr.type === 'touch' && state.sweep === 'we' && Math.abs(dy) >= Math.abs(dx)) { ptr = null; return; }
+    // A touch drag across the sweep axis is the page scrolling (touch-action lets it), not a scrub
+    if (ptr.type === 'touch' && (state.sweep === 'sn' ? Math.abs(dx) >= Math.abs(dy) : state.sweep === 'we' && Math.abs(dy) >= Math.abs(dx))) { ptr = null; return; }
     ptr.scrubbing = true; cv.classList.add('scrubbing');
     try { cv.setPointerCapture(e.pointerId); } catch {}
   }
@@ -571,6 +594,7 @@ const why = (e, what) => e?.name === 'TimeoutError' ? `The ${what} took too long
   : e instanceof TypeError ? `The ${what} can’t be reached; check your connection.`
   : `The ${what} had a problem; try again in a moment.`;
 const RADII = [120, 200, 320], LENGTHS = [12, 20, 32];
+const MAX_LAT = 85.05; // web-map tiles stop here; nearer the poles the tile range blows up
 function parseNum(v) {
   if (v == null) return NaN;
   const s = String(v).trim();
@@ -585,19 +609,19 @@ function parseHash(hashStr) {
   if (/(?:^|&)lat=/.test(raw)) {
     const p = new URLSearchParams(raw);
     const lat = parseNum(p.get('lat')), lon = parseNum(p.get('lon'));
-    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > MAX_LAT || Math.abs(lon) > 180) return null;
     const r = parseNum(p.get('r')), l = parseNum(p.get('l'));
     return {
       lat, lon, R: RADII.includes(r) ? r : 200, name: (p.get('n') ?? '').trim() || 'Somewhere',
-      sweep: SWEEPS[p.get('s')] ? p.get('s') : null,
-      scale: SCALES[p.get('k')] ? p.get('k') : null,
+      sweep: Object.hasOwn(SWEEPS, p.get('s')) ? p.get('s') : null,
+      scale: Object.hasOwn(SCALES, p.get('k')) ? p.get('k') : null,
       len: LENGTHS.includes(l) ? l : null,
     };
   }
   const parts = raw.split(',');
   if (parts.length < 2) return null;
   const lat = parseNum(parts[0]), lon = parseNum(parts[1]);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > MAX_LAT || Math.abs(lon) > 180) return null;
   const r = parts.length >= 3 ? parseNum(parts[2]) : NaN;
   const rawName = parts.slice(3).join(',');
   const decoded = rawName ? safeDecode(rawName) : '';
@@ -618,22 +642,25 @@ for (const [k, v] of Object.entries(SWEEPS)) {
 function syncControls() {
   $('sweep').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.sweep)));
   $('scale').value = state.scale; $('length').value = state.len; $('radius').value = state.R;
+  cv.classList.toggle('sweep-sn', state.sweep === 'sn');
 }
 function persist() { history.replaceState(null, '', '#' + new URLSearchParams({ lat: state.lat.toFixed(5), lon: state.lon.toFixed(5), r: state.R, n: state.name, s: state.sweep, k: state.scale, l: state.len })); }
 let loadId = 0;
-async function go(lat, lon, name, R = state.R) {
+// opts: sweep/scale/len from a shared link; committed with the place only once it loads
+async function go(lat, lon, name, R = state.R, opts = {}) {
   const id = ++loadId; status(`Loading ${name}…`, 'loading');
   try {
     const data = await loadArea(lat, lon, R);
     if (id !== loadId) return;
-    Object.assign(state, { lat, lon, name, R, data });
-    $('radius').value = R;
+    Object.assign(state, { lat, lon, name, R, data,
+      sweep: opts.sweep ?? state.sweep, scale: opts.scale ?? state.scale, len: opts.len ?? state.len });
+    syncControls();
     $('cname').textContent = name;
     persist();
     updateBridge();
-    cv.setAttribute('aria-label', `Top-down map of ${name}, ${R * 2} metres across, ${data.buildings.length} building pieces.`);
+    $('mapdesc').textContent = `Top-down map of ${name}, ${R * 2} metres across, ${data.buildings.length} building pieces.`;
     await rebuild();
-  } catch (e) { if (id === loadId) { $('radius').value = state.R; status(`Couldn’t load ${name}. ${why(e, 'map server')}`, 'error', () => go(lat, lon, name, R)); } }
+  } catch (e) { if (id === loadId) { $('radius').value = state.R; status(`Couldn’t load ${name}. ${why(e, 'map server')}`, 'error', () => go(lat, lon, name, R, opts)); } }
 }
 async function search(q) {
   const id = ++loadId;
@@ -659,12 +686,9 @@ const dpr = Math.min(2, devicePixelRatio || 1); cv.width = cv.height = Math.roun
 function applyHash(fallback) {
   const p = parseHash(location.hash);
   if (p) {
-    if (p.sweep) state.sweep = p.sweep;
-    if (p.scale) state.scale = p.scale;
-    if (p.len) state.len = p.len;
-    syncControls();
+    syncControls(); // the size select shows the link's size while it loads; the rest follows once it has loaded
     $('radius').value = p.R;
-    go(p.lat, p.lon, p.name, p.R);
+    go(p.lat, p.lon, p.name, p.R, { sweep: p.sweep, scale: p.scale, len: p.len });
   } else if (fallback) {
     syncControls(); updateBridge(); go(state.lat, state.lon, state.name, state.R);
   }
