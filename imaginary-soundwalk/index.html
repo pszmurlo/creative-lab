@@ -139,7 +139,12 @@ function renderMix() {
     controls.append(
       button('↑', `Move ${item.name} up`, () => move(index, -1), index === 0),
       button('↓', `Move ${item.name} down`, () => move(index, 1), index === layers.length - 1),
-      button('Remove', `Remove ${item.name}`, () => { stop('Layer removed. Press play to listen.'); layers.splice(index, 1); renderMix(); })
+      button('Remove', `Remove ${item.name}`, () => {
+        stop('Layer removed. Press play to listen.');
+        layers.splice(index, 1); renderMix();
+        const next = mixList.children[Math.min(index, layers.length - 1)];
+        (next ? next.querySelector('button:last-child') : $('sample')).focus();
+      })
     );
     li.append(controls); mixList.append(li);
   });
