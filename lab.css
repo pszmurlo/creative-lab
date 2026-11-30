@@ -79,3 +79,17 @@ button:disabled, .btn[aria-disabled=true] { opacity: .4; cursor: not-allowed; po
 
 /* Keyboard shortcut hints mean nothing on touch */
 @media (hover: none) { .kbd-hint { display: none; } }
+
+/* ---------- Reduced motion & transparency ---------- */
+/* Honor the user's OS preference lab-wide. Guards what lab.css itself adds;
+   pieces keep (and can still add) their own reduced-motion rules, which load after this file. */
+@media (prefers-reduced-motion: reduce) {
+  /* The shared button press transform + 160ms transition were not guarded. */
+  button, .btn { transition: none; }
+  button:active, .btn:active { transform: none; }
+  html { scroll-behavior: auto; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  /* lab.css itself uses no translucent surfaces; don't signal disabled state by fading alone. */
+  button:disabled, .btn[aria-disabled=true] { opacity: 1; border-style: dashed; }
+}
