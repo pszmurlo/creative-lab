@@ -375,7 +375,8 @@ function render(opts = {}) {
   }
 
   if (updateUrl) {
-    const nextHash = '#' + new URLSearchParams(Object.entries(state)).toString();
+    // Keep validated calendar year/lang in the hash so the handoff survives reload
+    const nextHash = '#' + new URLSearchParams({ ...state, ...calExtra }).toString();
     if (location.hash !== nextHash) history.replaceState(null, '', nextHash);
   }
 }

@@ -251,7 +251,8 @@ function render(opts = {}) {
   syncHandoffLinks();
 
   if (updateUrl) {
-    const nextHash = '#' + new URLSearchParams(Object.entries(state)).toString();
+    // Keep validated single-sheet layout/seed/ghosts/count in the hash so the handoff survives reload
+    const nextHash = '#' + new URLSearchParams({ ...state, ...parkingExtra }).toString();
     if (location.hash !== nextHash) history.replaceState(null, '', nextHash);
   }
 }
