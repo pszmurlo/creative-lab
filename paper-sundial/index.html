@@ -75,7 +75,7 @@
   <header class="intro">
     <a class="back" href="../">← Creative Lab</a>
     <h1>Paper<br>sundial<span>.</span></h1>
-    <p class="lede">A single-sheet folded sundial calibrated to your exact latitude: two cuts, one fold, real solar time on a sunny sill.</p>
+    <p class="lede">A single-sheet folded sundial calibrated to your exact latitude: cut the solid lines and slots, fold the dashed creases at the marked angles, and read solar or clock time on a sunny sill.</p>
   </header>
 
   <div class="stagewrap">
@@ -145,7 +145,6 @@ const PAPERS = { A4: [210, 297], Letter: [215.9, 279.4] };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MDAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const state = { lat: 52.23, lon: 21.01, mer: 15, dst: false, name: 'Warsaw', type: 'horizontal', timeMode: 'solar', paper: 'A4', view: '3d', mins: 525, doy: 172 };
-let merManual = false;
 
 /* ---------- Solar ephemeris (Spencer 1971) & 3D ENU sun vector ---------- */
 function ephemeris(doy) {
@@ -167,8 +166,8 @@ const fmtDate = doy => { let d = clamp(Math.round(doy), 1, 365), m = 0; while (m
 const fmtCoord = (v, p, n) => `${Math.abs(v).toFixed(2)}°${v >= 0 ? p : n}`;
 const fmtSign = (v, u = '') => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(0)}${u}`;
 function fmtUTC(mer, dst = false) {
-  const h = mer / 15 + (dst ? 1 : 0), s = h >= 0 ? '+' : '−', ah = Math.abs(h);
-  const w = Math.floor(ah + 1e-9), mn = Math.round((ah - w) * 60);
+  const h = mer / 15 + (dst ? 1 : 0), tm = Math.round(Math.abs(h) * 60), s = h < 0 && tm ? '−' : '+';
+  const w = Math.floor(tm / 60), mn = tm % 60;
   return `UTC${s}${mn ? `${w}:${String(mn).padStart(2, '0')}` : w}`;
 }
 
@@ -275,8 +274,10 @@ function buildSheetSVG(st) {
   };
 
   const typeLabel = st.type === 'horizontal' ? 'HORIZONTAL' : st.type === 'equatorial' ? 'EQUATORIAL' : `${wallFace} WALL`;
+  const eqDst = st.type === 'equatorial' && st.timeMode === 'clock' && st.dst;
   const timeLabel = st.timeMode === 'clock'
-    ? (st.dst ? `CLOCK TIME · ${fmtUTC(st.mer, true)} (DST)` : `CLOCK TIME · ${fmtUTC(st.mer, false)}`)
+    ? (eqDst ? `CLOCK TIME · SUMMER ${fmtUTC(st.mer, true)} DST · WINTER ${fmtUTC(st.mer, false)}`
+      : st.dst ? `CLOCK TIME · ${fmtUTC(st.mer, true)} (DST)` : `CLOCK TIME · ${fmtUTC(st.mer, false)}`)
     : 'SOLAR TIME';
   t(M, M + 5.4, `PAPER SUNDIAL · ${st.name.toUpperCase()}`, 4.8, { sw: '0.52', maxW: W });
   t(PW - M, M + 9.4, `${fmtCoord(st.lat, 'N', 'S')} ${fmtCoord(st.lon, 'E', 'W')} · ${typeLabel} · ${timeLabel}`, 2.05, { align: 'right', maxW: W });
@@ -306,17 +307,18 @@ function buildSheetSVG(st) {
     line(fold, xL, hy, cx, hy);       // bottom hinge crease (fold up 90° - |φ|)
     line(fold, cx, cy, cx, hy);       // center back-fold crease (fold winter face 180° behind summer face)
 
-    const drawEqFace = (fcx, signX, season, dates) => {
+    // DST only on the summer face (in use during local DST in either hemisphere); winter face keeps the standard meridian
+    const drawEqFace = (fcx, signX, season, dates, fst) => {
       hrs.push(`M${(fcx - r + 3).toFixed(2)} ${cy.toFixed(2)}a${r - 3} ${r - 3} 0 1 0 ${(2 * (r - 3)).toFixed(2)} 0a${r - 3} ${r - 3} 0 1 0 ${(-2 * (r - 3)).toFixed(2)} 0`);
       hrs.push(`M${(fcx - 8).toFixed(2)} ${cy.toFixed(2)}a8 8 0 1 0 16 0a8 8 0 1 0 -16 0`);
-      for (let h = 5; h <= 20; h++) {
-        const a = hourAngle(h, st); if (Math.abs(a) > 2.2) continue;
+      for (let h = 5; h <= 21; h++) {
+        const a = hourAngle(h, fst); if (Math.abs(a) > 2.2) continue;
         // Summer face: dx = -sin(a), dy = +cos(a). Winter back face (folded 180° across X=cx): dx = +sin(a), dy = +cos(a).
         const dx = signX * Math.sin(a), dy = Math.cos(a);
         line(hrs, fcx + dx * 8, cy + dy * 8, fcx + dx * (r - 10), cy + dy * (r - 10));
         t(fcx + dx * (r - 6.0), cy + dy * (r - 6.0) + 1.25, String(h), 2.5, { align: 'center', bold: true });
-        if (h < 20) {
-          const ah = hourAngle(h + 0.5, st);
+        if (h < 21) {
+          const ah = hourAngle(h + 0.5, fst);
           if (Math.abs(ah) <= 2.2) line(hrs, fcx + signX * Math.sin(ah) * (r - 12.5), cy + Math.cos(ah) * (r - 12.5), fcx + signX * Math.sin(ah) * (r - 10), cy + Math.cos(ah) * (r - 10));
         }
       }
@@ -324,9 +326,14 @@ function buildSheetSVG(st) {
       line(hrs, fcx, cy - 3.5, fcx, cy + 3.5);
       t(fcx, cy - 23.5, season, 2.3, { align: 'center', bold: true });
       t(fcx, cy - 19.5, dates, 1.85, { align: 'center' });
+      if (st.timeMode === 'clock') t(fcx, cy - 15.5, fst.dst ? `${fmtUTC(fst.mer, true)} DST` : fmtUTC(fst.mer, false), 1.85, { align: 'center', bold: true });
     };
-    drawEqFace(cx1, -1, 'SUMMER', sumDates);
-    drawEqFace(cx2, 1, 'WINTER', winDates);
+    drawEqFace(cx1, -1, 'SUMMER', sumDates, st);
+    drawEqFace(cx2, 1, 'WINTER', winDates, { ...st, dst: false });
+    if (eqDst) {
+      t(cx, hy + 21.5, 'DST & THE EQUINOX FACE SWITCH DO NOT COINCIDE (FOR UP TO 5 WEEKS IN SPRING/AUTUMN):', 1.8, { align: 'center', maxW: W - 8 });
+      t(cx, hy + 25.3, 'ADD 1H TO THE WINTER FACE WHILE DST IS ON · SUBTRACT 1H FROM THE SUMMER FACE WHILE IT IS OFF', 1.8, { align: 'center', maxW: W - 8 });
+    }
 
     t(cx1, hy + 6.4, `FOLD UP ${(90 - absLat).toFixed(1)}°`, 2.2, { align: 'center', bold: true, maxW: 2 * r - 4 });
     t(cx1, hy + 12.2, `POINT HINGE TRUE ${pole}`, 2.0, { align: 'center', maxW: 2 * r - 4 });
@@ -353,7 +360,7 @@ function buildSheetSVG(st) {
       }
     }
     const slotLen = Math.min(gw.base, isH ? cy - by0 - 14 : by1 - cy - 16);
-    line(fold, cx, cy, cx, cy + yDir * slotLen); line(hrs, cx - 2.5, cy, cx + 2.5, cy);
+    line(cut, cx, cy, cx, cy + yDir * slotLen); line(hrs, cx - 2.5, cy, cx + 2.5, cy);
     if (isH) {
       poly(hrs, [[cx - 1.8, py + 9.7], [cx, py + 6.5], [cx + 1.8, py + 9.7]], false);
       t(cx + 3.5, py + 9.3, `TRUE ${pole}`, 2.3, { bold: true });
@@ -384,7 +391,7 @@ function buildSheetSVG(st) {
     const gx = lx + 6;
     poly(cut, gw.pts, false); line(fold, gx, gy, gx + gw.base, gy);
     poly(cut, [[gx, gy], [gx + 3, gy + 10], [gx + gw.base - 3, gy + 10], [gx + gw.base, gy]], false);
-    t(gx + gw.base / 2, gy + 6.3, 'FOLD 90° & ATTACH TO SLOT', 1.8, { align: 'center', maxW: Math.max(gw.base - 4, 48) });
+    t(gx + gw.base / 2, gy + 6.3, 'FOLD TAB 90° & PUSH INTO CUT SLOT', 1.8, { align: 'center', maxW: Math.max(gw.base - 4, 48) });
     t(gx + gw.base * 0.58, gy - Math.min(gw.h * 0.3, 16), `${gAngle.toFixed(1)}°`, 2.35, { align: 'center', bold: true });
     if (gw.dx >= 12) {
       const mx = gx + gw.dx * 0.48 - Math.sin(gw.rad) * 3.2, my = gy - gw.h * 0.48 - Math.cos(gw.rad) * 3.2, ar = Math.min(14, gw.dx * 0.45);
@@ -418,9 +425,9 @@ function buildSheetSVG(st) {
   }
   const gy0 = sy + 14;
   lbl.push(`<path d="M${rx.toFixed(2)} ${gy0.toFixed(2)}L${(rx + 8).toFixed(2)} ${gy0.toFixed(2)}" stroke="#111" stroke-width="0.45"/>`);
-  t(rx + 10, gy0 + 0.9, '1. CUT SOLID LINES', 2.0, { bold: true, maxW: rw - 10 });
+  t(rx + 10, gy0 + 0.9, '1. CUT SOLID LINES & SLOTS', 2.0, { bold: true, maxW: rw - 10 });
   lbl.push(`<path d="M${rx.toFixed(2)} ${(gy0 + 5.5).toFixed(2)}L${(rx + 8).toFixed(2)} ${(gy0 + 5.5).toFixed(2)}" stroke="#c2210b" stroke-width="0.35" stroke-dasharray="3 2"/>`);
-  t(rx + 10, gy0 + 6.4, '2. SCORE & FOLD DASHED 90°', 2.0, { bold: true, maxW: rw - 10 });
+  t(rx + 10, gy0 + 6.4, '2. SCORE & FOLD DASHED · ANGLES MARKED', 2.0, { bold: true, maxW: rw - 10 });
   t(rx, gy0 + 12, st.type === 'vertical' ? `3. MOUNT PLUMB ON ${wallFace} WALL` : st.type === 'equatorial' ? `3. POINT HINGE TRUE ${pole} ON SILL` : `3. AIM ARROW TRUE ${pole} ON SILL`, 2.0, { bold: true, maxW: rw });
 
   const gLayer = (id, label, stroke, w, arr, ex = '') => `<g id="${id}" inkscape:groupmode="layer" inkscape:label="${label}" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"${ex}>${arr.map(d => `<path d="${d}"/>`).join('')}</g>`;
@@ -485,8 +492,9 @@ function build3DStageSVG(st, sol) {
     const upperLit = sigma * Math.sin(sol.decl) >= 0;
     body += `<rect width="${W}" height="${H}" fill="url(#grid)"/><polygon points="${ptStr([proj(0, 14, 0), proj(0, -44, 0), proj(...onP(0, 12))])}" fill="#d6d1c5" stroke="#111" stroke-width="1.6"/>`
       + `<polygon points="${ptStr(ring2)}" fill="${!sunUp ? '#d5d2ca' : upperLit ? '#fbfaf6' : '#e4e0d6'}" stroke="#111" stroke-width="2"/>`;
-    for (let h = 5; h <= 20; h++) {
-      const a = hourAngle(h, st); if (Math.abs(a) > 2.2) continue;
+    const fst = st.timeMode === 'clock' && st.dst && !upperLit ? { ...st, dst: false } : st; // winter face keeps standard time
+    for (let h = 5; h <= 21; h++) {
+      const a = hourAngle(h, fst); if (Math.abs(a) > 2.2) continue;
       const du = Math.sin(a), dv = -Math.cos(a), [x1p, y1p] = proj(...onP(du * 10, dv * 10)), [x2p, y2p] = proj(...onP(du * (R - 11), dv * (R - 11))), [lx, ly] = proj(...onP(du * (R - 5), dv * (R - 5)));
       body += `<line x1="${x1p.toFixed(1)}" y1="${y1p.toFixed(1)}" x2="${x2p.toFixed(1)}" y2="${y2p.toFixed(1)}" stroke="#111" stroke-opacity="${h === 12 ? '.9' : '.45'}" stroke-width="${h === 12 ? 1.8 : 1}"/>`
         + `<text x="${lx.toFixed(1)}" y="${(ly + 3.5).toFixed(1)}" text-anchor="middle" font-family="Space Mono, monospace" font-size="10" font-weight="700" fill="#111">${h}</text>`;
@@ -554,7 +562,7 @@ makeSeg('paper', 'paper', [['A4', 'A4'], ['Letter', 'Letter']]);
 $('dstBtn').onclick = () => { state.dst = !state.dst; render(); };
 for (const p of PRESETS) {
   const b = document.createElement('button'); b.type = 'button'; b.textContent = p.name; b.dataset.name = p.name;
-  b.onclick = () => { Object.assign(state, p); merManual = false; render(); }; $('presets').append(b);
+  b.onclick = () => { Object.assign(state, p); render(); }; $('presets').append(b);
 }
 
 let lastSheetSVG = '';
@@ -592,7 +600,7 @@ function render() {
   lastSheetSVG = buildSheetSVG(state); $('sheet').innerHTML = lastSheetSVG;
   $('stage3d').hidden = state.view !== '3d'; $('sheet').hidden = state.view !== 'sheet';
   $('readout').innerHTML = `<span>Solar <b>${fmtTime(sol.solarMins)}</b></span><span>${state.dst ? 'DST' : 'Clock'} <b>${fmtTime(sol.clockMins)}</b></span><span>EoT <b>${fmtSign(sol.eot, 'm')}</b></span><span>Alt <b class="${sol.alt > 0 ? 'hot' : ''}">${sol.alt.toFixed(1)}°</b></span><span>Az <b>${sol.az.toFixed(0)}°</b></span>`;
-  $('hint').textContent = state.view === '3d' ? 'Drag across the dial or scrub the sliders to sweep the sun · switch to Flat sheet for the cut/fold layout.' : `${state.paper} (${PW} × ${PH} mm) · solid = cut · red dashed = fold 90° · 50 mm bar verifies 100% print scale.`;
+  $('hint').textContent = state.view === '3d' ? 'Drag across the dial or scrub the sliders to sweep the sun · switch to Flat sheet for the cut/fold layout.' : `${state.paper} (${PW} × ${PH} mm) · solid = cut · red dashed = fold at the marked angle · 50 mm bar verifies 100% print scale.`;
   updateAlignReadout();
 
   const parts = [state.lat.toFixed(2), state.lon.toFixed(2), state.type, state.mer, encodeURIComponent(state.name)];
@@ -605,8 +613,8 @@ function render() {
 
 /* ---------- Inputs, Drag Scrub, Geolocate, Compass & Export ---------- */
 $('lat').onchange = e => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) { state.lat = clamp(v, -85, 85); state.name = 'Custom'; render(); } };
-$('lon').onchange = e => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) { state.lon = clamp(v, -180, 180); if (!merManual) state.mer = Math.round(state.lon / 15) * 15; state.name = 'Custom'; render(); } };
-$('mer').onchange = e => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) { state.mer = clamp(v, -180, 180); merManual = true; render(); } };
+$('lon').onchange = e => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) { state.lon = clamp(v, -180, 180); state.name = 'Custom'; render(); } };
+$('mer').onchange = e => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) { state.mer = clamp(v, -180, 180); render(); } };
 $('tod').oninput = e => { state.mins = +e.target.value; render(); };
 $('doy').oninput = e => { state.doy = +e.target.value; render(); };
 $('nowBtn').onclick = () => {
@@ -619,7 +627,7 @@ $('geo').onclick = () => {
   navigator.geolocation.getCurrentPosition(p => {
     const y = new Date().getFullYear(), stdOff = Math.max(new Date(y, 0, 1).getTimezoneOffset(), new Date(y, 6, 1).getTimezoneOffset());
     state.lat = +clamp(p.coords.latitude, -85, 85).toFixed(2); state.lon = +clamp(p.coords.longitude, -180, 180).toFixed(2);
-    state.mer = clamp(-stdOff / 4, -180, 180); merManual = false; state.name = 'Here';
+    state.mer = clamp(-stdOff / 4, -180, 180); state.name = 'Here';
     $('status').textContent = `Calibrated to ${fmtCoord(state.lat, 'N', 'S')}, ${fmtCoord(state.lon, 'E', 'W')} (${fmtUTC(state.mer)}).`; render();
   }, err => { $('status').textContent = `Could not read location (${err.message}).`; }, { timeout: 8000 });
 };
@@ -669,7 +677,6 @@ function loadHash() {
   if (['horizontal', 'equatorial', 'vertical'].includes(p[2])) state.type = p[2];
   state.mer = Number.isFinite(mer) ? clamp(mer, -180, 180) : Math.round(state.lon / 15) * 15;
   if (p[4]) { try { state.name = decodeURIComponent(p[4]).slice(0, 28) || 'Custom'; } catch {} }
-  merManual = Number.isFinite(mer) && !PRESETS.some(pr => pr.name === state.name && pr.mer === state.mer);
   state.timeMode = ['solar', 'clock'].includes(p[5]) ? p[5] : 'solar';
   state.paper = PAPERS[p[6]] ? p[6] : 'A4';
   state.dst = p[7] === 'dst' || p[7] === '1';
