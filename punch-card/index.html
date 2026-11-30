@@ -55,6 +55,7 @@
   #print-sheet { display: none; }
   @media (prefers-reduced-motion: reduce) { button, .btn { transition: none; } }
   @media print {
+    :root { background: #fff; color-scheme: light; }
     body { background: #fff; color: #000; }
     .wrap { display: none !important; }
     #print-sheet { display: block !important; width: var(--sheet-w); height: var(--sheet-h); margin: 0; padding: 0; }
@@ -210,7 +211,9 @@ function restoreHash() {
   state.title = (h.get('t') || 'Custom Strip').slice(0, 28); state.holes = new Set();
   const maxL = SCALES[sc].midis.length;
   for (const tok of (h.get('p') || '').split(',').filter(Boolean)) {
-    const [a, b] = tok.split('.'), s = parseInt(a, 36), l = parseInt(b, 36);
+    const parts = tok.split('.');
+    if (parts.length !== 2 || !/^[0-9a-z]+$/i.test(parts[0]) || !/^[0-9a-z]+$/i.test(parts[1])) continue;
+    const s = parseInt(parts[0], 36), l = parseInt(parts[1], 36);
     if (s >= 0 && s < state.steps && l >= 0 && l < maxL) state.holes.add(key(s, l));
   }
   return true;
@@ -445,7 +448,7 @@ function buildSheetSvg() {
     for (let i = 0; i <= nSteps; i++) {
       const x = railX + i * stepMm, absS = s0 + i, isBar = absS % state.bar === 0, isBeat = absS % 2 === 0;
       if (isBar || isBeat) labels.push(`<path d="M${x.toFixed(2)} ${(sy + 4.2).toFixed(2)}V${(sy + h - 4.2).toFixed(2)}" stroke="${isBar ? '#444' : '#bbb'}" stroke-width="${isBar ? '.25' : '.12'}" fill="none"/>`);
-      if (isBar && i < nSteps) labels.push(`<text x="${(x + .8).toFixed(2)}" y="${(sy + 5.2).toFixed(2)}" font-size="1.8" fill="#444">${absS / state.bar + 1}</text>`);
+      if (isBar && i < nSteps) labels.push(`<text x="${(x + .45).toFixed(2)}" y="${(sy + 4.75).toFixed(2)}" font-size="1.35" fill="#444">${absS / state.bar + 1}</text>`);
     }
     for (const k of state.holes) {
       const [s, l] = parseKey(k); if (s < s0 || s >= s1 || l >= sc.midis.length) continue;
@@ -589,7 +592,7 @@ function syncUI() {
 function changed() {
   const sc = SCALES[state.scale], tiles = stripTiles(), lenMm = 14 + state.steps * 4 + 8, dur = (state.steps * 30 / state.bpm).toFixed(1);
   $('pname').textContent = state.title;
-  $('pmeta').textContent = `${state.holes.size} punches · ${dur} s loop · ${sc.label}`;
+  $('pmeta').textContent = `${state.holes.size} ${state.holes.size === 1 ? 'punch' : 'punches'} · ${dur} s loop · ${sc.label}`;
   $('stripmeta').textContent = `${sc.widthMm} mm × ${lenMm} mm · ${tiles.length} ${tiles.length === 1 ? 'strip' : 'strips'} on ${state.paper}`;
   drawTape(); updatePrintSheet();
 }
@@ -622,6 +625,7 @@ window.addEventListener('keydown', e => {
   }
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', drawTape);
+window.addEventListener('hashchange', () => { stopPlay(); warnFlash = null; if (!restoreHash()) loadPreset(PRESETS[0]); else { syncUI(); changed(); } });
 if (!restoreHash()) loadPreset(PRESETS[0]); else { syncUI(); changed(); }
 </script>
 </body>
