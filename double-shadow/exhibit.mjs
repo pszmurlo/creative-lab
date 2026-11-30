@@ -6,11 +6,11 @@ layer.max = layer.value = layers.length;
 
 function plan(course) {
   const grid = Array.from({length:size+1}, (_,i) => `M${i} 0v16 M0 ${i}h16`).join(' ');
-  const rects = course.map(({x,y,w,d}) => `<rect x="${x}" y="${size-y-d}" width="${w}" height="${d}" fill="#dce5ad" stroke="#27332b" stroke-width=".13"/>`).join('');
+  const rects = course.map(({x,y,w,d}) => `<rect class="brick" x="${x}" y="${size-y-d}" width="${w}" height="${d}" fill="#dce5ad" stroke="#27332b" stroke-width=".13"/>`).join('');
   const studs = course.flatMap(({x,y,w,d}) => Array.from({length:w*d}, (_,i) =>
     `<circle cx="${x+i%w+.5}" cy="${size-y-Math.floor(i/w)-.5}" r=".17" fill="none" stroke="#526049" stroke-width=".07"/>`)).join('');
   return `<svg viewBox="-.15 -.15 16.3 16.3" role="img" aria-label="Top view of layer ${course[0].z+1}, front edge at bottom">
-    <rect width="16" height="16" fill="#f5f5eb"/><path d="${grid}" stroke="#9da793" stroke-width=".045"/>${rects}${studs}</svg>`;
+    <rect class="bg" width="16" height="16" fill="#f5f5eb"/><path class="grid" d="${grid}" stroke="#9da793" stroke-width=".045"/>${rects}${studs}</svg>`;
 }
 
 function updateLight() {
@@ -58,7 +58,7 @@ function lampMat() {
   return `<svg class="mat" viewBox="0 0 170 170" role="img" aria-label="Full-size baseplate outline and perpendicular lamp axes">
     <rect x="14" y="12" width="128" height="128" fill="none" stroke="#202520" stroke-width=".6"/>
     <path d="${grid}" fill="none" stroke="#999" stroke-width=".15"/>
-    <g fill="#222" font-family="monospace" font-size="3.2" text-anchor="middle">
+    <g fill="#222" font-family="Space Mono, monospace" font-size="3.2" text-anchor="middle">
       <text x="78" y="9">BACK · CAT SCREEN</text><text x="78" y="78">16 × 16 BASEPLATE</text>
       <text x="78" y="166">0° CAT LAMP</text><text transform="translate(167 76) rotate(-90)">90° TEAPOT LAMP</text>
       <text transform="translate(10 76) rotate(-90)">TEAPOT SCREEN</text></g>
