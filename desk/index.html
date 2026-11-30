@@ -20,30 +20,47 @@
   html, body { height: 100%; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.4 var(--mono); overflow: hidden; }
   main { box-sizing: border-box; height: 100dvh; padding: max(4vmin, env(safe-area-inset-top)) max(5vmin, env(safe-area-inset-right)) max(4vmin, env(safe-area-inset-bottom)) max(5vmin, env(safe-area-inset-left));
-         display: grid; grid-template-columns: 1.15fr 1fr; gap: 5vmin; align-items: center; transition: transform 2s ease; }
-  /* Portrait: clock over panels, the pair centred in the screen instead of hanging from the top */
-  @media (orientation: portrait) { main { grid-template-columns: 1fr; grid-template-rows: auto auto; align-items: start; align-content: safe center; } }
+         display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 4.5vmin; align-items: center; transition: transform 2s ease; }
+  /* Portrait: clock over panels, the side panel scrolls internally if filled with many habits/tasks */
+  @media (orientation: portrait) { main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); align-items: start; align-content: safe center; } }
   body.eink main { transition: none; }
-  .clock b { display: block; font: 400 min(30vw, 46vh)/.82 var(--display); letter-spacing: -.01em; }
-  @media (orientation: portrait) { .clock b { font-size: min(36vw, 30vh); } }
-  .clock span { display: block; margin-top: 2vmin; font: 700 max(14px, 2.6vmin) var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
-  .side { display: grid; gap: 3.2vmin; align-content: center; }
-  .panel { border-top: 2px solid var(--line); padding-top: 1.6vmin; }
-  .panel h2 { margin: 0 0 .8vmin; font: 700 max(11px, 1.7vmin) var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
-  .big { font: 400 max(28px, 6.4vmin)/1 var(--display); text-transform: uppercase; }
+  .clock { min-width: 0; container-type: inline-size; }
+  .clock b { display: block; font: 400 min(38cqi, 42vh)/.82 var(--display); letter-spacing: -.01em; white-space: nowrap; }
+  @media (orientation: portrait) { .clock b { font-size: min(36cqi, 22vh); } }
+  .clock span { display: block; margin-top: 1.6vmin; font: 700 max(13px, 2.4vmin) var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
+  .side { display: grid; gap: clamp(10px, 2.4vmin, 26px); align-content: safe center; min-width: 0; min-height: 0; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 2px; box-sizing: border-box; }
+  .side::-webkit-scrollbar { display: none; }
+  .panel { border-top: 2px solid var(--line); padding-top: clamp(8px, 1.4vmin, 16px); min-width: 0; }
+  .panel h2 { margin: 0 0 .8vmin; font: 700 max(11px, 1.6vmin) var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); display: flex; justify-content: space-between; gap: 8px; }
+  .big { font: 400 max(26px, 5.6vmin)/1 var(--display); text-transform: uppercase; }
   .big.hot { color: var(--acc); }
-  .sub { font-size: max(13px, 2vmin); color: var(--dim); margin-top: .6vmin; }
+  .sub { font-size: max(12px, 1.85vmin); color: var(--dim); margin-top: .5vmin; overflow-wrap: anywhere; }
+  .tasks { display: grid; gap: .8vmin; }
+  .task-btn { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1.4vmin; align-items: center; width: 100%; text-align: left;
+              background: none; border: 2px solid var(--line); color: inherit; font: inherit; font-size: max(13px, 1.9vmin);
+              padding: clamp(7px, 1vmin, 12px) clamp(10px, 1.4vmin, 16px); cursor: pointer; box-sizing: border-box; min-block-size: 40px; }
+  .task-btn .tbox { width: max(15px, 2vmin); height: max(15px, 2vmin); border: 2px solid var(--fg); display: grid; place-items: center; box-sizing: border-box; flex-shrink: 0; font-size: max(11px, 1.5vmin); line-height: 1; font-weight: 700; }
+  .task-btn .ttext { overflow-wrap: anywhere; }
+  .task-btn[aria-pressed="true"] { border-color: var(--dim); color: var(--dim); }
+  .task-btn[aria-pressed="true"] .tbox { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  .task-btn[aria-pressed="true"] .tbox::after { content: '✓'; }
+  .task-btn[aria-pressed="true"] .ttext { text-decoration: line-through; }
+  .task-btn:active { transform: scale(.99); }
   .habits { display: grid; gap: 1vmin; }
-  .habit { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2vmin; align-items: center; width: 100%; text-align: left;
-           background: none; border: 2px solid var(--line); color: inherit; font: inherit; padding: 1.2vmin 1.6vmin; cursor: pointer; }
-  .habit b { font: 400 max(18px, 3.4vmin)/1.05 var(--display); text-transform: uppercase; display: block; }
-  .habit small { font-size: max(11px, 1.6vmin); color: var(--dim); }
-  .dots { display: flex; gap: .6vmin; }
-  .dots i { width: max(10px, 1.6vmin); height: max(10px, 1.6vmin); border: 2px solid var(--fg); box-sizing: border-box; }
+  .habits.many { grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); }
+  .habit { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.4vmin; align-items: center; width: 100%; text-align: left;
+           background: none; border: 2px solid var(--line); color: inherit; font: inherit; padding: clamp(8px, 1.1vmin, 14px) clamp(10px, 1.4vmin, 16px); cursor: pointer; box-sizing: border-box; min-width: 0; }
+  .habit > span:first-child { min-width: 0; }
+  .habit b { font: 400 max(17px, 3vmin)/1.05 var(--display); text-transform: uppercase; display: block; overflow-wrap: anywhere; }
+  .habits.many .habit { grid-template-columns: minmax(0, 1fr); gap: .7vmin; padding: clamp(7px, .9vmin, 11px) clamp(9px, 1.2vmin, 13px); }
+  .habits.many .habit b { font-size: max(16px, 2.3vmin); }
+  .habit small { font-size: max(11px, 1.5vmin); color: var(--dim); display: block; }
+  .dots { display: flex; gap: clamp(3px, .5vmin, 6px); flex-shrink: 0; }
+  .dots i { width: clamp(9px, 1.4vmin, 14px); height: clamp(9px, 1.4vmin, 14px); border: 2px solid var(--fg); box-sizing: border-box; }
   .dots i.on { background: var(--fg); }
   .habit.logged { border-color: var(--acc); }
   .habit:active { transform: scale(.98); }
-  .empty { color: var(--dim); font-size: max(13px, 1.9vmin); }
+  .empty { color: var(--dim); font-size: max(13px, 1.8vmin); margin: 0; }
   .empty a { color: inherit; }
 
   /* Night: only a faint clock, nothing else (tap to wake for 30 s) */
@@ -109,6 +126,7 @@
   <section class="side">
     <div class="panel" id="p-weather"><h2 id="w-place">Weather</h2><div class="big" id="w-now">—</div><div class="sub" id="w-sub"></div></div>
     <div class="panel" id="p-shared"><h2>Shared hour</h2><div class="big" id="s-big">—</div><div class="sub" id="s-sub"></div></div>
+    <div class="panel" id="p-tasks"><h2>Tasks <span id="t-count"></span></h2><div class="tasks" id="tasks"></div></div>
     <div class="panel" id="p-habits"><h2>Today</h2><div class="habits" id="habits"></div></div>
   </section>
 </main>
@@ -124,6 +142,7 @@
   <label class="inline"><input type="checkbox" id="wake"> Keep the screen on <span id="wakestate" class="note"></span></label>
   <label class="inline"><input type="checkbox" data-p="weather" checked> Weather</label>
   <label class="inline"><input type="checkbox" data-p="shared" checked> Shared hour</label>
+  <label class="inline"><input type="checkbox" data-p="tasks" checked> Tasks</label>
   <label class="inline"><input type="checkbox" data-p="habits" checked> Habits</label>
   <form id="cityform" class="cityform" novalidate>
     <label for="city">Weather city</label>
@@ -135,14 +154,17 @@
   </form>
   <div class="row"><button type="button" id="fs">Full screen</button><button type="button" id="close" command="close" commandfor="settings">Close</button></div>
   <p class="note">Install it: Android Chrome menu → Add to home screen; iPhone/iPad Share → Add to Home Screen. Keep the device charging; on Android also turn on Developer options → Stay awake. On an iPad, Guided Access keeps it locked to this page. Kindle and other e-readers: open it in the built-in browser and pick E-ink.</p>
-  <p class="note">Habits come from <a href="../tap/">Tap Log</a>, friends from <a href="../shared-hour/">Shared Hour</a>, the city from <a href="../morning-slip/">Morning Slip</a>, all stored in this browser. Tap a habit to log it.</p>
+  <p class="note">Tasks come from <a href="../daily/">Daily Page</a>, habits from <a href="../tap/">Tap Log</a>, friends from <a href="../shared-hour/">Shared Hour</a>, the city from <a href="../morning-slip/">Morning Slip</a>, all stored in this browser. Tap a task or habit to update it.</p>
 </dialog>
 
 <script src="../shared-hour/hours.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-const cfg = Object.assign({ mode: 'ambient', nightFrom: 23, nightTo: 7, wake: true, panels: { weather: true, shared: true, habits: true } }, store.get('desk-display', {}));
+const savedCfg = store.get('desk-display', {});
+const cfg = Object.assign({ mode: 'ambient', nightFrom: 23, nightTo: 7, wake: true }, savedCfg, {
+  panels: Object.assign({ weather: true, shared: true, tasks: true, habits: true }, savedCfg.panels),
+});
 const save = () => store.set('desk-display', cfg);
 const pad2 = n => String(n).padStart(2, '0');
 const hhmm = m => `${pad2(Math.floor(((m % 1440) + 1440) % 1440 / 60))}:${pad2(((m % 60) + 60) % 60)}`;
@@ -193,31 +215,115 @@ async function tickWeather() {
 function tickShared() {
   const s = sharedHours();
   if (!s) { $('s-big').textContent = 'Add friends'; $('s-big').className = 'big'; $('s-sub').innerHTML = 'Set them up in <a href="../shared-hour/" style="color:inherit">Shared Hour</a>.'; return; }
-  if (s.current) { $('s-big').textContent = 'Shared now'; $('s-big').className = 'big hot'; $('s-sub').textContent = `${dur(s.left)} left · ${s.names.join(', ')}`; }
-  else if (s.next) { $('s-big').textContent = `In ${dur(s.wait)}`; $('s-big').className = 'big'; $('s-sub').textContent = `${hhmm(s.next[0])}–${hhmm(s.next[1])} · ${s.names.join(', ')}`; }
-  else { $('s-big').textContent = 'No overlap'; $('s-big').className = 'big'; $('s-sub').textContent = s.names.join(', '); }
+  if (s.current) {
+    $('s-big').textContent = s.partial ? `${s.bestCount}/${s.total} awake` : 'Shared now';
+    $('s-big').className = 'big hot';
+    $('s-sub').textContent = `${dur(s.left)} left · ${hhmm(s.current[0])}–${hhmm(s.current[1])} · ${s.names.join(', ')}`;
+  } else if (s.next) {
+    $('s-big').textContent = `In ${dur(s.wait)}`;
+    $('s-big').className = 'big';
+    $('s-sub').textContent = `${s.partial ? `${s.bestCount}/${s.total} awake · ` : ''}${hhmm(s.next[0])}–${hhmm(s.next[1])} · ${s.names.join(', ')}`;
+  } else {
+    $('s-big').textContent = 'No overlap';
+    $('s-big').className = 'big';
+    $('s-sub').textContent = s.names.join(', ');
+  }
 }
 
-/* ---------- Habits: Tap Log's stickers, tap to log ---------- */
+/* ---------- Tasks: today's Daily Page tasks, tappable live checklist ---------- */
+function toggleTask(id) {
+  const today = dayKey(new Date());
+  const dp = store.get('daily-page', {});
+  const list = dp?.days?.[today]?.tasks;
+  if (!Array.isArray(list)) return;
+  const t = list.find(x => x && x.id === id);
+  if (!t) return;
+  t.done = !t.done;
+  store.set('daily-page', dp);
+  tickTasks();
+}
+function tickTasks() {
+  const today = dayKey(new Date());
+  const dp = store.get('daily-page', {});
+  const raw = Array.isArray(dp?.days?.[today]?.tasks) ? dp.days[today].tasks : [];
+  const tasks = raw.filter(t => t && typeof t.id === 'string' && typeof t.text === 'string' && t.text.trim());
+  const box = $('tasks'), countEl = $('t-count');
+  if (!tasks.length) {
+    countEl.textContent = '';
+    if (!box.querySelector('.empty')) box.innerHTML = '<p class="empty">No tasks today. Add them in <a href="../daily/">Daily Page</a>.</p>';
+    return;
+  }
+  const doneCount = tasks.filter(t => t.done).length;
+  countEl.textContent = `${doneCount}/${tasks.length}`;
+  // Reconcile in place when task IDs match so aria-pressed updates never drop keyboard focus
+  const existing = [...box.querySelectorAll('button.task-btn')];
+  const sameIds = existing.length === tasks.length && existing.every((el, i) => el.dataset.id === tasks[i].id);
+  const updateBtn = (b, t) => {
+    const done = t.done === true;
+    b.setAttribute('aria-pressed', done ? 'true' : 'false');
+    b.querySelector('.ttext').textContent = t.text.trim();
+    b.setAttribute('aria-label', `${t.text.trim()}, ${done ? 'done' : 'not done'}. Tap to toggle.`);
+  };
+  if (sameIds) {
+    existing.forEach((b, i) => updateBtn(b, tasks[i]));
+    return;
+  }
+  const focusedId = box.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+  box.replaceChildren(...tasks.map(t => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'task-btn'; b.dataset.id = t.id;
+    b.innerHTML = '<span class="tbox" aria-hidden="true"></span><span class="ttext"></span>';
+    updateBtn(b, t);
+    b.onclick = () => toggleTask(t.id);
+    return b;
+  }));
+  if (focusedId) box.querySelector(`button.task-btn[data-id="${CSS.escape(focusedId)}"]`)?.focus({ preventScroll: true });
+}
+
+/* ---------- Habits: Tap Log's stickers, tap to log (all habits, responsive grid) ---------- */
 function tickHabits() {
   const tags = store.get('tap-tags', {}), log = store.get('tap-log', []), today = new Date(); today.setHours(0, 0, 0, 0);
   const slugs = Object.keys(tags);
-  if (!slugs.length) { $('habits').innerHTML = '<p class="empty">No habits yet. Make stickers in <a href="../tap/">Tap Log</a>.</p>'; return; }
-  $('habits').replaceChildren(...slugs.slice(0, 4).map(slug => {
-    const days = new Map(); for (const x of log) if (x.t === slug) { const k = dayKey(new Date(x.ts)); days.set(k, (days.get(k) || 0) + 1); }
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'habit';
-    const n = days.get(dayKey(today)) || 0;
-    b.innerHTML = `<span><b></b><small>${n ? `${n}× today` : 'not yet today'}</small></span><span class="dots" aria-hidden="true"></span>`;
-    b.querySelector('b').textContent = tags[slug].n;
+  const box = $('habits');
+  box.classList.toggle('many', slugs.length > 3);
+  if (!slugs.length) {
+    if (!box.querySelector('.empty')) box.innerHTML = '<p class="empty">No habits yet. Make stickers in <a href="../tap/">Tap Log</a>.</p>';
+    return;
+  }
+  const countsFor = slug => {
+    const days = new Map();
+    for (const x of log) if (x && x.t === slug) { const k = dayKey(new Date(x.ts)); days.set(k, (days.get(k) || 0) + 1); }
+    return days;
+  };
+  const updateBtn = (b, slug) => {
+    const days = countsFor(slug), n = days.get(dayKey(today)) || 0;
+    const name = tags[slug]?.n || slug;
+    b.querySelector('b').textContent = name;
+    b.querySelector('small').textContent = n ? `${n}× today` : 'not yet today';
     b.querySelector('.dots').innerHTML = Array.from({ length: 7 }, (_, i) => { const d = new Date(today); d.setDate(d.getDate() - 6 + i); return `<i class="${days.has(dayKey(d)) ? 'on' : ''}"></i>`; }).join('');
-    b.setAttribute('aria-label', `${tags[slug].n}: ${n} today. Tap to log.`);
+    b.setAttribute('aria-label', `${name}: ${n} today. Tap to log.`);
+  };
+  // Reconcile in place when habit slugs match so tapping or activating via keyboard never drops focus
+  const existing = [...box.querySelectorAll('button.habit')];
+  const sameSlugs = existing.length === slugs.length && existing.every((el, i) => el.dataset.slug === slugs[i]);
+  if (sameSlugs) {
+    existing.forEach((b, i) => updateBtn(b, slugs[i]));
+    return;
+  }
+  const focusedSlug = box.contains(document.activeElement) ? document.activeElement.dataset.slug : null;
+  box.replaceChildren(...slugs.map(slug => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'habit'; b.dataset.slug = slug;
+    b.innerHTML = '<span><b></b><small></small></span><span class="dots" aria-hidden="true"></span>';
+    updateBtn(b, slug);
     b.onclick = () => {
       const all = store.get('tap-log', []), last = all.at(-1);
       if (!(last && last.t === slug && Date.now() - last.ts < 10000)) { all.push({ t: slug, ts: Date.now() }); store.set('tap-log', all); }
-      tickHabits(); const nb = [...$('habits').children][slugs.indexOf(slug)]; nb?.classList.add('logged'); setTimeout(() => nb?.classList.remove('logged'), 1500);
+      tickHabits();
+      b.classList.add('logged'); setTimeout(() => b.classList.remove('logged'), 1500);
     };
     return b;
   }));
+  if (focusedSlug) box.querySelector(`button.habit[data-slug="${CSS.escape(focusedSlug)}"]`)?.focus({ preventScroll: true });
 }
 
 /* ---------- Keeping the screen on, burn-in shift, modes ---------- */
@@ -235,10 +341,9 @@ function shift() { // move everything a few pixels now and then so an OLED doesn
 function applyCfg() {
   document.body.classList.toggle('eink', cfg.mode === 'eink');
   document.querySelector('meta[name=theme-color]').content = cfg.mode === 'eink' ? '#ffffff' : '#000000';
-  for (const k of ['weather', 'shared', 'habits']) $(`p-${k}`).hidden = !cfg.panels[k];
+  for (const k of ['weather', 'shared', 'tasks', 'habits']) $(`p-${k}`).hidden = !cfg.panels[k];
 }
-// Don't rebuild the habit buttons under a keyboard user's focus
-function refresh() { tickClock(); tickShared(); if (!$('habits').contains(document.activeElement)) tickHabits(); }
+function refresh() { tickClock(); tickShared(); tickTasks(); tickHabits(); }
 
 /* ---------- Settings ---------- */
 for (let h = 0; h < 24; h++) { $('nfrom').add(new Option(`${pad2(h)}:00`, h)); $('nto').add(new Option(`${pad2(h)}:00`, h)); }
