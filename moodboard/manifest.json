@@ -1,0 +1,9 @@
+{
+  "number": 10,
+  "dir": "moodboard",
+  "name": "Moodboard",
+  "desc": "Five paintings pooled into one palette, a mood, a type pairing and a poster. Colour maths, no AI.",
+  "tag": "colour · type",
+  "thumb": "thumbs/moodboard.webp",
+  "recipe": {}
+}

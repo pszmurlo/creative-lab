@@ -1,0 +1,9 @@
+{
+  "number": 22,
+  "dir": "brick-block",
+  "name": "Brick Block",
+  "desc": "Any street block on Earth voxelized into a buildable brick set, with an isometric view, parts list and printable instruction booklet.",
+  "tag": "maps · bricks",
+  "thumb": "thumbs/brick-block.webp",
+  "recipe": {}
+}
