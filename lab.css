@@ -1,6 +1,6 @@
 /* Creative Lab: shared tokens and baseline for every experiment.
    Linked before each page's own <style>, so any page rule of equal specificity wins.
-   ASCII Mirror and Desk Display keep their own look and don't link this file. */
+   Desk Display keeps its own look and doesn't link this file. */
 
 /* ---------- Tokens ---------- */
 :root {
@@ -76,3 +76,8 @@ button:disabled, .btn[aria-disabled=true] { opacity: .4; cursor: not-allowed; po
 
 /* Keyboard shortcut hints mean nothing on touch */
 @media (hover: none) { .kbd-hint { display: none; } }
+
+/* Progressive cross-document view transitions; omitted under prefers-reduced-motion: reduce */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+}

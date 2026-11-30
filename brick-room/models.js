@@ -143,8 +143,8 @@ const MODELS = [];
   m.fill(32, 1, 1, 3, 2, 3, 'lightgray');                                      // dresser
   // Work corner: desk on black legs, chair, slat panels around it
   for (const [x, y] of [[32, 9], [34, 9], [32, 14], [34, 14]]) m.fill(x, y, 1, 1, 1, 3, 'black');
-  m.fill(32, 9, 10, 3, 6, 1, 'darktan', { kind: 'plate' });
-  m.fill(32, 9, 11, 3, 6, 1, 'darktan', { kind: 'plate' });
+  m.fill(32, 9, 10, 3, 6, 1, 'darktan', { kind: 'plate' });                          // desk top, lower layer
+  for (let y = 9; y < 15; y += 2) m.fill(32, y, 11, 3, 2, 1, 'darktan', { kind: 'plate' }); // upper layer crosses it so the top holds together
   m.fill(33, 11, 12, 1, 3, 2, 'black');                                        // screen
   m.fill(30, 11, 1, 2, 2, 2, 'black'); m.fill(29, 11, 1, 1, 2, 4, 'black');    // chair + back
 
