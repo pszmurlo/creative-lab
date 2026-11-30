@@ -610,19 +610,31 @@
   }
 
   /* ---------- Mine Real LocalStorage + Fallback Assembly ---------- */
+  // Mirrors defaults() in shared-hour/index.html (its first clock uses the browser's zone)
+  const SH_DEFAULTS = [
+    { n: 'You', z: HERE, w: 8, s: 23 },
+    { n: 'New York', z: 'America/New_York', w: 8, s: 24 },
+    { n: 'Singapore', z: 'Asia/Singapore', w: 8, s: 24 },
+  ];
+
   function inspectLive(wk) {
     const daily = readJSON('daily-page', { days: {}, handled: {} });
     const tapLog = readJSON('tap-log', []);
     const tapTags = readJSON('tap-tags', {});
-    const people = readJSON('shared-hour', []);
+    const savedPeople = readJSON('shared-hour', []);
+    const people = (Array.isArray(savedPeople) ? savedPeople : []).filter(p =>
+      p && typeof p.n === 'string' && typeof p.z === 'string' && Number.isFinite(p.w) && Number.isFinite(p.s));
 
     const wkSet = new Set(wk.days);
     const hasDaily = wk.days.some(k => {
       const d = daily?.days?.[k];
-      return d && ((d.notes && d.notes.trim()) || (Array.isArray(d.tasks) && d.tasks.length > 0));
+      return d && ((typeof d.notes === 'string' && d.notes.trim()) || (Array.isArray(d.tasks) && d.tasks.length > 0));
     });
     const hasTap = Array.isArray(tapLog) && tapLog.some(x => x && wkSet.has(dayKeyLocal(new Date(x.ts))));
-    const hasShared = Array.isArray(people) && people.length >= 2;
+    // Shared Hour saves its three default clocks on first open; those are not the user's people
+    const isShDefaults = people.length === SH_DEFAULTS.length &&
+      SH_DEFAULTS.every((d, i) => ['n', 'z', 'w', 's'].every(f => people[i][f] === d[f]));
+    const hasShared = people.length >= 2 && !isShDefaults;
     return { daily, tapLog, tapTags, people, hasDaily, hasTap, hasShared, anyLive: hasDaily || hasTap };
   }
 
@@ -634,13 +646,8 @@
     const daily = useSample ? sample.daily : (live.daily || { days: {}, handled: {} });
     const tapLog = useSample ? sample.tapLog : (Array.isArray(live.tapLog) ? live.tapLog : []);
     const tapTags = useSample ? sample.tapTags : (live.tapTags || {});
-    const rawPeople = useSample
-      ? sample.people
-      : (live.hasShared ? live.people : [
-          { n: 'You', z: HERE, w: 8, s: 23 },
-          { n: 'New York', z: 'America/New_York', w: 8, s: 24 },
-          { n: 'Singapore', z: 'Asia/Singapore', w: 8, s: 24 },
-        ]);
+    // People are settings, not week data: real saved people win even in a Sample Week
+    const rawPeople = live.hasShared ? live.people : (useSample ? sample.people : SH_DEFAULTS);
 
     // 1. Mine Daily Notes & Tasks across wk.days
     const noteDays = [];
@@ -724,7 +731,7 @@
       let streak = 0, cur = streakRef;
       if (!byDay.has(cur)) cur = shiftKey(cur, -1);
       while (byDay.has(cur)) { streak++; cur = shiftKey(cur, -1); }
-      return { slug, name: (meta.n || slug).trim(), counts, weekTotal, streak };
+      return { slug, name: String((typeof meta.n === 'string' && meta.n.trim()) || slug).trim(), counts, weekTotal, streak };
     }).sort((a, b) => b.weekTotal - a.weekTotal || b.streak - a.streak);
 
     const totalTaps = habits.reduce((s, h) => s + h.weekTotal, 0);
@@ -750,7 +757,6 @@
 
     return {
       mode: useSample ? 'sample' : 'live',
-      autoFallback: useSample && !live.anyLive,
       activeSources,
       sharedIsDefault: !useSample && !live.hasShared,
       notes: { days: noteDays, writtenDays: noteDays.filter(d => d.words > 0).length, totalWords, pullQuote },
@@ -1283,7 +1289,7 @@
     ctx.fillText('DAILY CADENCE (ALL TAPS)', M, chartTop + 28);
     ctx.textAlign = 'right';
     ctx.fillStyle = th.dim;
-    ctx.fillText('SOLID = 1 TAP · ACCENT = 2+ TAPS', W - M, chartTop + 28);
+    ctx.fillText('ACCENT = BUSIEST DAY', W - M, chartTop + 28);
     ctx.textAlign = 'left';
 
     const maxTot = Math.max(1, ...hb.dailyTotals);
@@ -1834,7 +1840,20 @@
     return c;
   }
 
+  let renderFailed = false;
   function render() {
+    try {
+      renderAlmanac();
+      if (renderFailed) $('status').textContent = '';
+      renderFailed = false;
+    } catch (err) {
+      renderFailed = true;
+      console.warn('Life Almanac render failed', err);
+      $('status').textContent = 'Could not build this week’s almanac from local data. Toggle Sample week, or check the Daily Page, Tap Log and Shared Hour pages.';
+    }
+  }
+
+  function renderAlmanac() {
     const wk = isoWeekInfo(state.monKey);
     const liveCheck = inspectLive(wk);
     const useSample = state.sampleOverride !== null ? state.sampleOverride : !liveCheck.anyLive;
@@ -2127,8 +2146,8 @@
     if (h.get('v') === 'sheet' || h.get('v') === 'spreads') state.view = h.get('v');
     const sp = Number(h.get('sp'));
     if (h.has('sp') && Number.isInteger(sp) && sp >= 0 && sp < SPREADS.length) state.spread = sp;
-    if (INKS[h.get('ink')]) state.ink = h.get('ink');
-    if (SHEET_PAPERS[h.get('paper')]) state.paper = h.get('paper');
+    if (h.has('ink') && Object.hasOwn(INKS, h.get('ink'))) state.ink = h.get('ink');
+    if (h.has('paper') && Object.hasOwn(SHEET_PAPERS, h.get('paper'))) state.paper = h.get('paper');
     if (h.get('g') === '0') state.guides = false;
     if (h.get('sample') === '1') state.sampleOverride = true;
     else if (h.get('sample') === '0') state.sampleOverride = false;
