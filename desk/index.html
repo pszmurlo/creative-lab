@@ -66,6 +66,7 @@
   /* Night: only a faint clock, nothing else (tap to wake for 30 s) */
   .side, .clock span, .clock b { transition: opacity 400ms ease; } /* night falls and lifts gently instead of snapping */
   body.night .side, body.night .clock span { opacity: 0; }
+  body.night .side { pointer-events: none; } /* hidden panels can't be tapped; the waking tap only reveals them */
   body.night .clock b { opacity: .16; }
   body.night.eink .clock b { opacity: 1; }
   body.night.eink .side { opacity: 0; }
@@ -184,7 +185,15 @@ function tickClock() {
 // Any tap shows the gear for 4 s (it sits at .72 otherwise). On e-ink this is one repaint each way
 let revealT;
 document.addEventListener('pointerdown', () => { document.body.classList.add('reveal'); clearTimeout(revealT); revealT = setTimeout(() => document.body.classList.remove('reveal'), 4000); }, true);
-document.addEventListener('pointerdown', e => { if (document.body.classList.contains('night') && !e.target.closest('dialog, .gear')) { wokeUntil = Date.now() + 30000; tickClock(); e.preventDefault(); } }, true);
+// The waking tap only reveals the display. preventDefault on pointerdown doesn't cancel the click that follows,
+// and by then night is lifted, so that one click is swallowed too: it can't tick a task or habit you couldn't see
+let swallowClick = false;
+document.addEventListener('pointerdown', e => {
+  swallowClick = false;
+  if (document.body.classList.contains('night') && !e.target.closest('dialog, .gear')) { wokeUntil = Date.now() + 30000; tickClock(); e.preventDefault(); swallowClick = true; }
+}, true);
+document.addEventListener('click', e => { if (swallowClick) { swallowClick = false; e.preventDefault(); e.stopPropagation(); } }, true);
+document.addEventListener('keydown', () => { swallowClick = false; }, true); // a tap with no click must not eat a later Enter
 
 /* ---------- Weather (city from Morning Slip, or guessed from the time zone) ---------- */
 function sky(code) {
