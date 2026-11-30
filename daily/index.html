@@ -365,12 +365,14 @@ function runSearch() {
   const terms = rawQ ? rawQ.toLowerCase().split(/\s+/).filter(Boolean) : [];
   const keys = Object.keys(db.days).filter(k => isDay(k) && hasContent(k)).sort().reverse();
   const results = [];
+  let more = false;
   for (const k of keys) {
     const d = db.days[k];
     const notes = typeof d.notes === 'string' ? d.notes : '';
     const tasks = Array.isArray(d.tasks) ? d.tasks : [];
     const blob = (notes + '\n' + tasks.map(t => t.text || '').join('\n')).toLowerCase();
     if (terms.length && !terms.every(t => blob.includes(t))) continue;
+    if (results.length === 40) { more = true; break; } // a 41st match: say the list is cut
     const lines = [];
     const notesMatch = !terms.length || terms.some(t => notes.toLowerCase().includes(t));
     if (notes.trim() && notesMatch) lines.push(highlight(snippet(notes, terms), terms));
@@ -381,14 +383,13 @@ function runSearch() {
       lines.push(`${t.done ? '[x] ' : '[ ] '}${highlight(t.text || '', terms)}`);
     }
     results.push({ k, lines: lines.slice(0, 3) });
-    if (results.length >= 40) break;
   }
   $('search-meta').textContent = !keys.length
     ? 'No saved pages yet.'
     : !terms.length
       ? `${keys.length} saved page${keys.length === 1 ? '' : 's'} — type to filter.`
       : results.length
-        ? `${results.length} matching day${results.length === 1 ? '' : 's'}${results.length === 40 ? ' (showing latest 40)' : ''}.`
+        ? `${results.length} matching day${results.length === 1 ? '' : 's'}${more ? ' (showing latest 40)' : ''}.`
         : `No matches for “${rawQ}”.`;
   const list = $('search-results');
   list.replaceChildren(...results.map(({ k, lines }) => {
