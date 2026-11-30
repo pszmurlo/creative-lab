@@ -100,11 +100,31 @@ function clipSeg(a, b, x0, y0, x1, y1) {
 /* ---------- Data: tiles around a point, in local metres (x east, y north) ---------- */
 const Z = 14;
 let TILE_URL = null;
+let TILE_URL_PROMISE = null;
 const tileCache = new Map();
+async function fetchOsm(url, timeout = 12000) {
+  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response;
+  } catch (error) {
+    if (controller.signal.aborted) throw new DOMException('Map request timed out', 'TimeoutError');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 async function tileTemplate() {
   if (TILE_URL) return TILE_URL;
-  const tj = await (await fetch('https://tiles.openfreemap.org/planet')).json();
-  return (TILE_URL = tj.tiles[0]);
+  if (!TILE_URL_PROMISE) TILE_URL_PROMISE = fetchOsm('https://tiles.openfreemap.org/planet')
+    .then(response => response.json())
+    .then(json => {
+      if (!json.tiles?.[0]) throw new Error('No map tile template');
+      return (TILE_URL = json.tiles[0]);
+    })
+    .catch(error => { TILE_URL_PROMISE = null; throw error; });
+  return TILE_URL_PROMISE;
 }
 const lon2t = lon => (lon + 180) / 360 * 2 ** Z;
 const lat2t = lat => (1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * 2 ** Z;
@@ -121,10 +141,13 @@ async function loadArea(lat, lon, R) {
   const jobs = [];
   for (let tx = tx0; tx <= tx1; tx++) for (let ty = ty0; ty <= ty1; ty++) {
     const key = `${tx}/${ty}`;
-    if (!tileCache.has(key)) tileCache.set(key, fetch(url.replace('{z}', Z).replace('{x}', tx).replace('{y}', ty))
-      .then(r => { if (!r.ok) throw new Error(`tile ${key}: HTTP ${r.status}`); return r.arrayBuffer(); })
-      .then(b => decodeTile(b, new Set(['building', 'transportation', 'water', 'park', 'landcover'])))
-      .catch(e => { tileCache.delete(key); throw e; }));
+    if (!tileCache.has(key)) {
+      if (tileCache.size >= 96) tileCache.delete(tileCache.keys().next().value);
+      tileCache.set(key, fetchOsm(url.replace('{z}', Z).replace('{x}', tx).replace('{y}', ty))
+        .then(r => r.arrayBuffer())
+        .then(b => decodeTile(b, new Set(['building', 'transportation', 'water', 'park', 'landcover'])))
+        .catch(e => { tileCache.delete(key); throw e; }));
+    }
     jobs.push(tileCache.get(key).then(layers => ({ tx, ty, layers })));
   }
   const tiles = await Promise.all(jobs);

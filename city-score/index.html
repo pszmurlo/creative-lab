@@ -30,10 +30,32 @@
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
   input[type=search], select { flex: 1; min-width: 0; font: 14px var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 8px 10px; border-radius: 0; }
   .presets button { padding: 6px 8px; font-size: 11px; }
+  .modes { display: flex; gap: 8px; }
+  .modes button { flex: 1; }
+  .radio-panel { display: grid; gap: 16px; }
+  .radio-panel fieldset { margin: 0; }
+  .range-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px; align-items: center; gap: 8px; }
+  .range-row input { min-width: 0; accent-color: var(--primary); }
+  .range-row output { font: 700 11px var(--mono); text-align: right; }
+  .move-grid { display: grid; grid-template-columns: repeat(3, 48px); gap: 6px; justify-content: start; }
+  .move-grid button { min-width: 48px; padding: 8px; }
+  .move-grid svg { display: block; width: 18px; height: 18px; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; }
+  .move-grid .north { grid-column: 2; grid-row: 1; }
+  .move-grid .west { grid-column: 1; grid-row: 2; }
+  .move-grid .centre { grid-column: 2; grid-row: 2; font-size: 11px; }
+  .move-grid .east { grid-column: 3; grid-row: 2; }
+  .move-grid .south { grid-column: 2; grid-row: 3; }
+  .radio-note { color: var(--dim); font-size: 11px; margin: 0; }
+  .radio-scene { min-height: 3em; border: 2px solid var(--line); margin: 0; padding: 8px 10px; font-size: 12px; }
+  .map-badge { position: absolute; left: 15px; bottom: 15px; max-width: calc(100% - 30px); padding: 6px 9px;
+               color: var(--fg); background: var(--bg); border: 2px solid var(--line);
+               font: 700 10px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; pointer-events: none; }
   /* Short enough that the caption with Play fits a laptop screen under the sticky top */
   .stagewrap { position: sticky; top: 16px; width: min(100%, max(360px, 100svh - 150px)); }
   .stage { position: relative; }
   canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; border: 3px solid var(--line); background: var(--field); }
+  canvas.is-radio { cursor: crosshair; touch-action: none; }
+  canvas:focus-visible { outline-offset: 4px; }
   /* Status lives with the map: a chip over it while loading, a panel with Retry when something fails.
      Once loaded the caption says what you'll hear, so the status line is only announced, not shown. */
   .msg:not([data-state]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -41,6 +63,7 @@
   .msg[data-state] { position: absolute; color: var(--fg); background: var(--bg); border: 2px solid var(--line); font-size: 12px; }
   .msg:is([data-state=loading], [data-state=warn]) { top: 15px; left: 15px; right: 15px; width: fit-content; padding: 6px 10px; pointer-events: none; }
   .msg[data-state=warn] { color: var(--acc-text); }
+  .msg[data-state=warn]:has(button:not([hidden])) { pointer-events: auto; display: grid; gap: 6px; justify-items: start; }
   .msg[data-state=error] { inset: 50% 15px auto; translate: 0 -50%; padding: 16px; display: grid; gap: 12px; justify-items: start; font-size: 13px; }
   .msg[data-state=error] p { font-weight: 700; }
   /* Caption: the place and what you'll hear, with Play and Save WAV right under the picture */
@@ -59,12 +82,14 @@
   <header class="intro">
     <a class="back" href="../">← Creative Lab</a>
     <h1>City<br>score<span>.</span></h1>
-    <p class="lede">A city block played as music. A playhead sweeps across the map; every building it reaches rings a note.</p>
+    <p class="lede">A city block played as music. Sweep its buildings as a score, or move through the map to mix a live World Radio.</p>
   </header>
 
   <div class="stagewrap">
     <div class="stage">
-      <canvas id="c" tabindex="-1" role="img" aria-label="Top-down map of the block"></canvas>
+      <canvas id="c" tabindex="-1" role="img" aria-label="Top-down map of the block" aria-describedby="maphelp">Interactive map</canvas>
+      <p id="maphelp" class="sr">In World Radio mode, drag on the map or use the arrow keys to move the listener. Hold Shift for a larger keyboard step.</p>
+      <div id="mapbadge" class="map-badge" hidden>World Radio · drag to listen</div>
       <div class="msg" id="msg"><p id="status" role="status"></p><button type="button" id="retry" hidden>Retry</button></div>
     </div>
     <div class="caption">
@@ -84,6 +109,14 @@
       <li>Roads tick, parks and water hum</li>
     </ul>
 
+    <fieldset>
+      <legend>Listening mode</legend>
+      <div class="modes" id="modes">
+        <button type="button" data-mode="score" aria-pressed="true">Score</button>
+        <button type="button" data-mode="radio" aria-pressed="false">World Radio</button>
+      </div>
+    </fieldset>
+
     <form id="search">
       <label for="q">Place</label>
       <div class="row">
@@ -101,7 +134,44 @@
         <option value="320">Quarter · 640 m</option>
       </select>
     </fieldset>
-    <fieldset><legend>Sweep</legend><div class="row" id="sweep"></div></fieldset>
+    <fieldset id="sweepControls"><legend>Sweep</legend><div class="row" id="sweep"></div></fieldset>
+    <div class="radio-panel" id="radioControls" hidden>
+      <fieldset>
+        <legend>Radio composition</legend>
+        <div class="row">
+          <select id="character" aria-label="Radio character">
+            <option value="balanced">Balanced</option>
+            <option value="spacious">Spacious</option>
+            <option value="rhythmic">Rhythmic</option>
+          </select>
+          <select id="pace" aria-label="Radio pace">
+            <option value="42">Drift · 42</option>
+            <option value="72" selected>Walk · 72</option>
+            <option value="104">Rush · 104</option>
+          </select>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Output level</legend>
+        <div class="range-row">
+          <input id="volume" type="range" min="15" max="100" value="62" aria-label="World Radio output level">
+          <output id="volumeValue" for="volume">62%</output>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Move listener</legend>
+        <div class="move-grid">
+          <button type="button" class="north" data-move="north" aria-label="Move listener north"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V3m-6 6 6-6 6 6"/></svg></button>
+          <button type="button" class="west" data-move="west" aria-label="Move listener west"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12H3m6-6-6 6 6 6"/></svg></button>
+          <button type="button" class="centre" id="centre" aria-label="Move listener to map centre">Centre</button>
+          <button type="button" class="east" data-move="east" aria-label="Move listener east"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18m-6-6 6 6-6 6"/></svg></button>
+          <button type="button" class="south" data-move="south" aria-label="Move listener south"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18m-6-6 6 6 6-6"/></svg></button>
+        </div>
+        <div class="row"><button type="button" id="clearRoute">Reset route</button></div>
+      </fieldset>
+      <p class="radio-scene" id="radioScene" aria-live="polite">Start World Radio, then move through the map.</p>
+      <p class="radio-note">Your listener path stays in this tab. Moving does not use location access or call map APIs.</p>
+    </div>
     <fieldset>
       <legend>Scale and length</legend>
       <div class="row">
@@ -116,277 +186,7 @@
 </main>
 
 <script src="../diorama/osm.js"></script>
-<script>
-const $ = id => document.getElementById(id);
-const state = { lat: 52.2497, lon: 21.0122, name: 'Warsaw Old Town', R: 200, sweep: 'we', scale: 'penta', len: 20, data: null };
-
-/* ---------- Turning the map into a score ---------- */
-const SCALES = {
-  penta: { label: 'Pentatonic', steps: [0, 2, 4, 7, 9] },
-  minor: { label: 'Minor pentatonic', steps: [0, 3, 5, 7, 10] },
-  dorian: { label: 'Dorian', steps: [0, 2, 3, 5, 7, 9, 10] },
-  whole: { label: 'Whole tone', steps: [0, 2, 4, 6, 8, 10] },
-};
-const SWEEPS = { we: '→ East', sn: '↑ North', ripple: 'Ripple' }; // short so all three fit one row
-const SWEEP_TITLES = { we: 'West to east', sn: 'South to north', ripple: 'From the centre out' };
-const GRID = 64; // playhead steps per pass
-
-function pip(rings, x, y) { // even-odd point in polygon over all rings
-  let inside = false;
-  for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-    const [xi, yi] = r[i], [xj, yj] = r[j];
-    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
-
-// Position of a point along the sweep (0 at start, 1 at end) and across it (-1 left, 1 right)
-function along(x, y, R, sweep) {
-  if (sweep === 'we') return [(x + R) / (2 * R), -y / R];
-  if (sweep === 'sn') return [(y + R) / (2 * R), x / R];
-  return [Math.hypot(x, y) / (R * Math.SQRT2), Math.cos(Math.atan2(y, x))];
-}
-
-function score(d, o) {
-  const R = d.R, step = o.len / GRID, sc = SCALES[o.scale].steps;
-  const notesTotal = sc.length * 3; // three octaves, tallest building lowest
-  const maxH = Math.max(12, ...d.buildings.map(b => b.h));
-  const notes = [];
-  for (const b of d.buildings) {
-    let t0 = 1, t1 = 0, area = 0;
-    for (const [x, y] of b.rings[0]) { const [t] = along(x, y, R, o.sweep); t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
-    const r = b.rings[0]; for (let i = 0, j = r.length - 1; i < r.length; j = i++) area += (r[j][0] - r[i][0]) * (r[j][1] + r[i][1]);
-    area = Math.abs(area / 2);
-    if (area < 12) continue; // sheds and slivers
-    const hn = Math.log(Math.max(3, b.h) / 3) / Math.log(maxH / 3); // 0 low-rise .. 1 tallest
-    const idx = Math.round((1 - hn) * (notesTotal - 1));
-    const midi = 45 + Math.floor(idx / sc.length) * 12 + sc[idx % sc.length]; // from A2 upward
-    const [, pan] = along(b.cx, b.cy, R, o.sweep);
-    const s = Math.round(Math.max(0, t0) * GRID);
-    notes.push({ b, s, t: s * step, dur: Math.min(2.4, Math.max(.18, (t1 - t0) * o.len)), midi, vel: Math.min(1, .18 + Math.sqrt(area) / 60), pan: Math.max(-1, Math.min(1, pan)) });
-  }
-  // Keep it playable: per step and pitch only the loudest, and at most four notes per step
-  const byStep = new Map();
-  for (const n of notes) { const k = n.s; (byStep.get(k) || byStep.set(k, []).get(k)).push(n); }
-  const kept = [];
-  for (const list of byStep.values()) {
-    const seen = new Map(); for (const n of list) if (!seen.has(n.midi) || seen.get(n.midi).vel < n.vel) seen.set(n.midi, n);
-    kept.push(...[...seen.values()].sort((a, b) => b.vel - a.vel).slice(0, 4));
-  }
-  // Road ticks: one per step where a bigger road crosses the playhead
-  const ticks = new Set();
-  for (const r of d.roads) {
-    if (!['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor'].includes(r.cls)) continue;
-    const [ta] = along(r.a[0], r.a[1], R, o.sweep), [tb] = along(r.b[0], r.b[1], R, o.sweep);
-    for (let s = Math.ceil(Math.min(ta, tb) * GRID); s <= Math.floor(Math.max(ta, tb) * GRID); s++) if (s % 2 === 0) ticks.add(s);
-  }
-  // Green and water: how much of the playhead is over them at each step
-  const pad = Array.from({ length: GRID }, (_, s) => {
-    let g = 0, w = 0; const n = 24;
-    for (let i = 0; i < n; i++) {
-      const u = -R + (i + .5) * 2 * R / n, t = (s + .5) / GRID;
-      const [x, y] = o.sweep === 'we' ? [-R + t * 2 * R, u] : o.sweep === 'sn' ? [u, -R + t * 2 * R]
-        : (() => { const rr = t * R * Math.SQRT2, a = (i / n) * Math.PI * 2; return [rr * Math.cos(a), rr * Math.sin(a)]; })();
-      if (Math.abs(x) > R || Math.abs(y) > R) continue;
-      if (d.green.some(r => pip(r, x, y))) g++; else if (d.water.some(r => pip(r, x, y))) w++;
-    }
-    return { g: g / n, w: w / n };
-  });
-  return { notes: kept.sort((a, b) => a.t - b.t), ticks: [...ticks].sort((a, b) => a - b), pad, step, rootMidi: 45 + sc[0] };
-}
-
-/* ---------- Sound: rendered offline once, then looped live or saved as WAV ---------- */
-const hz = m => 440 * 2 ** ((m - 69) / 12);
-function reverbIR(ctx, secs = 2.6) {
-  const len = Math.floor(ctx.sampleRate * secs), buf = ctx.createBuffer(2, len, ctx.sampleRate);
-  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (rnd() * 2 - 1) * (1 - i / len) ** 2.6; }
-  return buf;
-}
-async function render(sc, o) {
-  const rate = 44100, tail = 3, ctx = new OfflineAudioContext(2, Math.ceil((o.len + tail) * rate), rate);
-  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.connect(ctx.destination);
-  const dry = ctx.createGain(); dry.gain.value = .8; dry.connect(comp);
-  const verb = ctx.createConvolver(); verb.buffer = reverbIR(ctx); const wet = ctx.createGain(); wet.gain.value = .32; verb.connect(wet).connect(comp);
-  const bus = ctx.createGain(); bus.connect(dry); bus.connect(verb);
-
-  // Buildings: a soft mallet (triangle + a quiet bell partial), brighter when louder
-  for (const n of sc.notes) {
-    const t = n.t, f = hz(n.midi), g = ctx.createGain(), p = ctx.createStereoPanner(), lp = ctx.createBiquadFilter();
-    p.pan.value = n.pan * .8; lp.type = 'lowpass'; lp.frequency.value = 900 + 3200 * n.vel;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.22 * n.vel, t + .008); g.gain.exponentialRampToValueAtTime(.0005, t + n.dur + .5);
-    const o1 = ctx.createOscillator(); o1.type = 'triangle'; o1.frequency.value = f;
-    const o2 = ctx.createOscillator(); o2.frequency.value = f * 2.76; const g2 = ctx.createGain(); g2.gain.value = .18;
-    o1.connect(lp); o2.connect(g2).connect(lp); lp.connect(g).connect(p).connect(bus);
-    for (const osc of [o1, o2]) { osc.start(t); osc.stop(t + n.dur + .6); }
-  }
-  // Roads: short filtered noise ticks
-  const noise = ctx.createBuffer(1, rate * .05, rate); { const d = noise.getChannelData(0); let s = 3; for (let i = 0; i < d.length; i++) d[i] = ((s = (s * 16807) % 2147483647) / 2147483647 * 2 - 1) * (1 - i / d.length) ** 3; }
-  for (const s of sc.ticks) {
-    const src = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), g = ctx.createGain();
-    src.buffer = noise; hp.type = 'highpass'; hp.frequency.value = 6000; g.gain.value = .12;
-    src.connect(hp).connect(g).connect(bus); src.start(s * sc.step);
-  }
-  // Parks and water: a drone on the root and fifth that swells with how much green or water is under the playhead
-  const padOut = ctx.createGain(); padOut.connect(bus);
-  const lpPad = ctx.createBiquadFilter(); lpPad.type = 'lowpass'; lpPad.frequency.value = 700; lpPad.connect(padOut);
-  padOut.gain.setValueAtTime(0, 0);
-  sc.pad.forEach((v, s) => padOut.gain.linearRampToValueAtTime(.09 * Math.min(1, (v.g + v.w) * 2.2), (s + .5) * sc.step));
-  padOut.gain.linearRampToValueAtTime(0, o.len + .5);
-  for (const [m, det] of [[sc.rootMidi - 12, -6], [sc.rootMidi - 12, 6], [sc.rootMidi - 5, 0]]) {
-    const osc = ctx.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = hz(m); osc.detune.value = det;
-    const g = ctx.createGain(); g.gain.value = .33; osc.connect(g).connect(lpPad); osc.start(0); osc.stop(o.len + 1);
-  }
-  // Normalise so quiet blocks and busy ones come out at the same level (peak −1 dBFS)
-  const out = await ctx.startRendering();
-  let peak = 0; for (let c = 0; c < out.numberOfChannels; c++) for (const v of out.getChannelData(c)) peak = Math.max(peak, Math.abs(v));
-  if (peak > 0) { const k = .89 / peak; for (let c = 0; c < out.numberOfChannels; c++) { const d = out.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] *= k; } }
-  return out;
-}
-function wavBlob(buf, seconds) {
-  const ch = 2, rate = buf.sampleRate, n = Math.min(buf.length, Math.ceil(seconds * rate)), out = new DataView(new ArrayBuffer(44 + n * ch * 2));
-  const w = (o, s) => [...s].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)));
-  w(0, 'RIFF'); out.setUint32(4, 36 + n * ch * 2, true); w(8, 'WAVE'); w(12, 'fmt '); out.setUint32(16, 16, true); out.setUint16(20, 1, true);
-  out.setUint16(22, ch, true); out.setUint32(24, rate, true); out.setUint32(28, rate * ch * 2, true); out.setUint16(32, ch * 2, true); out.setUint16(34, 16, true);
-  w(36, 'data'); out.setUint32(40, n * ch * 2, true);
-  const L = buf.getChannelData(0), Rr = buf.getChannelData(1);
-  for (let i = 0, o = 44; i < n; i++) for (const d of [L, Rr]) { const v = Math.max(-1, Math.min(1, d[i])); out.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true); o += 2; }
-  return new Blob([out], { type: 'audio/wav' });
-}
-
-/* ---------- Picture: the block from above, with the playhead ---------- */
-const cv = $('c'), cx = cv.getContext('2d'), S = 900;
-function draw(time = -1) {
-  const d = state.data, css = getComputedStyle(document.body);
-  const fg = css.getPropertyValue('--fg').trim(), field = css.getPropertyValue('--field').trim(), acc = css.getPropertyValue('--acc').trim();
-  cx.setTransform(cv.width / S, 0, 0, cv.width / S, 0, 0);
-  cx.fillStyle = field; cx.fillRect(0, 0, S, S);
-  if (!d) return;
-  const R = d.R, P = ([x, y]) => [(x + R) / (2 * R) * S, (R - y) / (2 * R) * S];
-  const fill = (rings, col) => { cx.beginPath(); for (const r of rings) r.forEach((p, i) => { const [a, b] = P(p); i ? cx.lineTo(a, b) : cx.moveTo(a, b); }); cx.fillStyle = col; cx.fill('evenodd'); };
-  d.green.forEach(r => fill(r, 'rgb(90 150 90 / .22)'));
-  d.water.forEach(r => fill(r, 'rgb(70 120 190 / .25)'));
-  cx.strokeStyle = 'rgb(128 128 128 / .45)'; cx.lineCap = 'round';
-  for (const r of d.roads) { cx.lineWidth = ['primary', 'secondary', 'trunk', 'motorway'].includes(r.cls) ? 5 : 2.5; cx.beginPath(); cx.moveTo(...P(r.a)); cx.lineTo(...P(r.b)); cx.stroke(); }
-  const maxH = Math.max(12, ...d.buildings.map(b => b.h));
-  for (const b of d.buildings) fill(b.rings, `color-mix(in srgb, ${fg} ${Math.round(25 + 60 * Math.log(Math.max(3, b.h) / 3) / Math.log(maxH / 3))}%, ${field})`);
-  if (!current || time < 0) return;
-  // Notes light up as they ring, then fade
-  for (const n of current.sc.notes) {
-    const age = time - n.t;
-    if (age >= 0 && age < n.dur + .4) { cx.globalAlpha = Math.max(0, 1 - age / (n.dur + .4)); fill(n.b.rings, acc); cx.globalAlpha = 1; }
-  }
-  // Playhead
-  const t = Math.min(1, time / state.len); cx.strokeStyle = acc; cx.lineWidth = 3;
-  cx.beginPath();
-  if (state.sweep === 'we') { cx.moveTo(t * S, 0); cx.lineTo(t * S, S); }
-  else if (state.sweep === 'sn') { cx.moveTo(0, S - t * S); cx.lineTo(S, S - t * S); }
-  else cx.arc(S / 2, S / 2, t * S / 2 * Math.SQRT2, 0, Math.PI * 2);
-  cx.stroke();
-}
-
-/* ---------- Playback ---------- */
-let actx = null, src = null, startedAt = 0, raf = 0, current = null, buildId = 0;
-async function rebuild() {
-  stop(); current = null; $('play').disabled = $('wav').disabled = true;
-  if (!state.data) return;
-  const id = ++buildId; status('Composing…', 'loading');
-  const sc = score(state.data, state), buf = await render(sc, state);
-  if (id !== buildId) return;
-  current = { sc, buf };
-  $('play').disabled = $('wav').disabled = false;
-  $('cmeta').textContent = `${sc.notes.length} notes · ${sc.ticks.length} road ticks · ${state.len} s · ${SCALES[state.scale].label}`;
-  status(`${sc.notes.length} buildings ring, ${state.data.buildings.length} pieces mapped.`);
-  draw();
-}
-function play() {
-  if (!current) return;
-  actx ||= new AudioContext();
-  actx.resume();
-  src = actx.createBufferSource(); src.buffer = current.buf; src.loop = true; src.loopEnd = state.len;
-  src.connect(actx.destination); src.start(); startedAt = actx.currentTime;
-  $('play').setAttribute('aria-pressed', 'true'); // the label stays "Play"; pressed means playing
-  const tick = () => { draw((actx.currentTime - startedAt) % state.len); raf = requestAnimationFrame(tick); };
-  tick();
-}
-function stop() {
-  if (src) { try { src.stop(); } catch {} src.disconnect(); src = null; }
-  cancelAnimationFrame(raf); $('play').setAttribute('aria-pressed', 'false'); draw();
-}
-$('play').onclick = () => src ? stop() : play();
-$('wav').onclick = () => {
-  const a = document.createElement('a'); a.href = URL.createObjectURL(wavBlob(current.buf, state.len + 3));
-  a.download = `city-score-${state.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.wav`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-};
-
-/* ---------- Place, controls, URL ---------- */
-// state: 'loading' (chip over the map), 'error' (panel over it, with Retry when there is something to retry),
-// 'warn' (red chip, the last block stays playable), or idle (announced only; the caption shows the result)
-let retryWith = null;
-function status(msg, state, retry = null) {
-  $('status').textContent = msg;
-  if (state) $('msg').dataset.state = state; else delete $('msg').dataset.state;
-  // Hiding a focused Retry would drop keyboard focus to <body>; hand it to the picture instead
-  if (!retry && document.activeElement === $('retry')) cv.focus();
-  retryWith = retry; $('retry').hidden = !retry;
-}
-$('retry').onclick = () => retryWith?.();
-// Plain words instead of "Failed to fetch" or "tile 4581/2702: HTTP 503"
-const why = (e, what) => e?.name === 'TimeoutError' ? `The ${what} took too long to answer.`
-  : e instanceof TypeError ? `The ${what} can’t be reached; check your connection.`
-  : `The ${what} had a problem; try again in a moment.`;
-const PRESETS = [['Warsaw Old Town', 52.2497, 21.0122], ['Flatiron, NYC', 40.7411, -73.9897], ['Eixample, Barcelona', 41.3936, 2.1630],
-                 ['Rialto, Venice', 45.4380, 12.3359], ['Shibuya, Tokyo', 35.6595, 139.7005], ['Central Park South', 40.7681, -73.9772]];
-for (const [n, la, lo] of PRESETS) { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.onclick = () => go(la, lo, n); $('presets').append(b); }
-for (const [k, v] of Object.entries(SCALES)) $('scale').add(new Option(v.label, k));
-for (const [k, v] of Object.entries(SWEEPS)) {
-  const b = document.createElement('button'); b.type = 'button'; b.textContent = v; b.title = SWEEP_TITLES[k]; b.dataset.v = k;
-  b.onclick = () => { state.sweep = k; syncControls(); persist(); rebuild(); }; $('sweep').append(b);
-}
-function syncControls() {
-  $('sweep').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.sweep)));
-  $('scale').value = state.scale; $('length').value = state.len; $('radius').value = state.R;
-}
-function persist() { history.replaceState(null, '', '#' + new URLSearchParams({ lat: state.lat.toFixed(5), lon: state.lon.toFixed(5), r: state.R, n: state.name, s: state.sweep, k: state.scale, l: state.len })); }
-let loadId = 0;
-async function go(lat, lon, name) {
-  Object.assign(state, { lat, lon, name }); persist(); stop();
-  const id = ++loadId; status(`Loading ${name}…`, 'loading'); $('cname').textContent = name;
-  try {
-    const data = await loadArea(lat, lon, state.R);
-    if (id !== loadId) return;
-    state.data = data;
-    cv.setAttribute('aria-label', `Top-down map of ${name}, ${state.R * 2} metres across, ${data.buildings.length} building pieces.`);
-    await rebuild();
-  } catch (e) { if (id === loadId) status(`Couldn’t load ${name}. ${why(e, 'map server')}`, 'error', () => go(lat, lon, name)); }
-}
-async function search(q) {
-  status(`Searching for “${q}”…`, 'loading');
-  let hit;
-  try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(10000) });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    [hit] = await r.json();
-  } catch (e) { return status(`Couldn’t search for “${q}”. ${why(e, 'place search')}`, 'error', () => search(q)); }
-  if (!hit) return status(`Nothing found for “${q}”. Try a street with its city.`, 'warn');
-  go(+hit.lat, +hit.lon, hit.name || hit.display_name.split(',')[0]);
-}
-$('search').addEventListener('submit', e => {
-  e.preventDefault(); const q = $('q').value.trim(); if (q) search(q);
-});
-$('radius').onchange = e => { state.R = +e.target.value; go(state.lat, state.lon, state.name); };
-$('scale').onchange = e => { state.scale = e.target.value; persist(); rebuild(); };
-$('length').onchange = e => { state.len = +e.target.value; persist(); rebuild(); };
-
-const dpr = Math.min(2, devicePixelRatio || 1); cv.width = cv.height = Math.round(S * dpr);
-const h = new URLSearchParams(location.hash.slice(1));
-if (h.get('lat') && isFinite(h.get('lat')) && isFinite(h.get('lon'))) {
-  state.R = [120, 200, 320].includes(+h.get('r')) ? +h.get('r') : 200;
-  if (SWEEPS[h.get('s')]) state.sweep = h.get('s');
-  if (SCALES[h.get('k')]) state.scale = h.get('k');
-  if ([12, 20, 32].includes(+h.get('l'))) state.len = +h.get('l');
-  syncControls(); go(+h.get('lat'), +h.get('lon'), h.get('n') || 'Somewhere');
-} else { syncControls(); go(state.lat, state.lon, state.name); }
-</script>
+<script src="world-radio.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
