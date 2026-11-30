@@ -50,6 +50,7 @@
         <div class="row"><button class="primary" type="submit">Search Freesound</button></div>
       </form>
       <p class="note">No key? Try a local, synthesized sample instead. It is not a Freesound recording and makes no network request for audio.</p>
+      <p class="note">The <a href="https://freesound.org/docs/api/terms_of_use.html" target="_blank" rel="noopener noreferrer">Freesound API is free for non-commercial use only</a>. Each recording has its own license; an API key does not grant recording reuse rights.</p>
       <button id="sample" type="button">Add synthesized sample</button>
       <p id="search-status" class="status" role="status" aria-live="polite"></p>
       <ul id="results" class="cards" aria-label="Search results"></ul>
@@ -137,8 +138,8 @@ function renderMix() {
     label.append(' ', input); volume.append(label); li.append(volume);
     const controls = element('div', null, 'row');
     controls.append(
-      button('↑', `Move ${item.name} up`, () => move(index, -1), index === 0),
-      button('↓', `Move ${item.name} down`, () => move(index, 1), index === layers.length - 1),
+      button('Move up', `Move up: ${item.name}`, () => move(index, -1), index === 0),
+      button('Move down', `Move down: ${item.name}`, () => move(index, 1), index === layers.length - 1),
       button('Remove', `Remove ${item.name}`, () => {
         stop('Layer removed. Press play to listen.');
         layers.splice(index, 1); renderMix();
