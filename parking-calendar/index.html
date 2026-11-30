@@ -83,22 +83,22 @@ const LAYOUTS = ['rosette', 'grid', 'street'];
 const clamp = (v, lo, hi, d) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d;
 
 // Month m (0-11): layout and car count rotate through the year; the seed is the date itself
-function monthPlot(year, m, paper) {
+function monthPlot(year, m, paper, pens = state.pens) {
   const [PW, PH] = PAPERS[paper], M = PW * .085;
   const layout = LAYOUTS[m % 3];
   const count = layout === 'rosette' ? 8 + (m % 5) * 2 : layout === 'grid' ? 4 + (m % 2) * 2 : 6;
-  const o = { layout, paper, pens: state.pens, ghosts: 12, count, seed: year * 100 + m + 1,
+  const o = { layout, paper, pens, ghosts: 12, count, seed: year * 100 + m + 1,
               area: { x: M, y: M, w: PW - 2 * M, h: PH * .6 - M } };
   return { o, r: build(o) };
 }
 
 // Screen and print: month name, weekday row, dates (Monday first) as <text> in Anton and Space Mono; Sundays go on pen 2
-function calendarTextLayer(year, m, paper) {
+function calendarTextLayer(year, m, paper, s = state) {
   // k scales type by the tighter side, so A4 and A3 (same ratio) are unchanged and the 30 cm square doesn't grow its type into the plot
   const [PW, PH] = PAPERS[paper], M = PW * .085, k = Math.min(PW / 210, PH / 297);
-  const ink2 = state.pens === 1 ? '#111' : '#e8341c';
-  const monthName = new Intl.DateTimeFormat(state.lang, { month: 'long' }).format(new Date(year, m, 1));
-  const days = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(state.lang, { weekday: 'short' }).format(new Date(2024, 0, 1 + i))); // 1 Jan 2024 was a Monday
+  const ink2 = s.pens === 1 ? '#111' : '#e8341c';
+  const monthName = new Intl.DateTimeFormat(s.lang, { month: 'long' }).format(new Date(year, m, 1));
+  const days = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(s.lang, { weekday: 'short' }).format(new Date(2024, 0, 1 + i))); // 1 Jan 2024 was a Monday
   const top = PH * .64, gridTop = top + 18 * k, cw = (PW - 2 * M) / 7, rows = 6, rh = (PH - M - gridTop) / rows;
   const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   let pen1 = '', pen2 = '';
@@ -120,11 +120,11 @@ function calendarTextLayer(year, m, paper) {
 }
 
 // Plotter SVG only: the same layout as single-stroke polylines (zero <text> elements)
-function calendarPaths(year, m, paper) {
+function calendarPaths(year, m, paper, lang = state.lang) {
   // k scales type by the tighter side, so A4 and A3 (same ratio) are unchanged and the 30 cm square doesn't grow its type into the plot
   const [PW, PH] = PAPERS[paper], M = PW * .085, k = Math.min(PW / 210, PH / 297);
-  const monthName = new Intl.DateTimeFormat(state.lang, { month: 'long' }).format(new Date(year, m, 1)).toUpperCase();
-  const days = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(state.lang, { weekday: 'short' }).format(new Date(2024, 0, 1 + i)).replace(/\./g, '').toUpperCase()); // 1 Jan 2024 was a Monday
+  const monthName = new Intl.DateTimeFormat(lang, { month: 'long' }).format(new Date(year, m, 1)).toUpperCase();
+  const days = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(lang, { weekday: 'short' }).format(new Date(2024, 0, 1 + i)).replace(/\./g, '').toUpperCase()); // 1 Jan 2024 was a Monday
   const top = PH * .64, gridTop = top + 18 * k, cw = (PW - 2 * M) / 7, rows = 6, rh = (PH - M - gridTop) / rows;
 
   const yearStr = String(year);
@@ -150,9 +150,9 @@ function calendarPaths(year, m, paper) {
 }
 
 // Plotter SVG only: 4 calendar (pen 1) and 5 calendar sundays (pen 2) as ordered single-stroke <path>s
-function calendarStrokeLayer(year, m, paper) {
-  const { k, title, yearStrokes, rule, bodyPen1, sunPen2 } = calendarPaths(year, m, paper);
-  const ink2 = state.pens === 1 ? '#111' : '#e8341c';
+function calendarStrokeLayer(year, m, paper, s = state) {
+  const { k, title, yearStrokes, rule, bodyPen1, sunPen2 } = calendarPaths(year, m, paper, s.lang);
+  const ink2 = s.pens === 1 ? '#111' : '#e8341c';
   const swTitle = (.58 * k).toFixed(2);
   const swYear = (.42 * k).toFixed(2);
   const swRule = (.5 * k).toFixed(2);
@@ -183,13 +183,14 @@ function calendarStrokeLayer(year, m, paper) {
 
 // plotter = false: the on-screen and printed sheet, with type in Anton and Space Mono.
 // plotter = true: the downloaded SVG, all single-stroke paths in nearest-neighbour order.
-function buildMonthSvg(m, plotter = false) {
-  const { o, r } = monthPlot(state.year, m, state.paper);
-  const fmt = new Intl.DateTimeFormat(state.lang, { month: 'long' });
-  const label = fmt.format(new Date(state.year, m, 1));
-  const named = markup => markup.replace('role="img" aria-label="Plot of', `role="img" aria-label="${label} ${state.year}: plot of`);
-  if (!plotter) return { o, r, label, markup: named(svg(r, o, calendarTextLayer(state.year, m, state.paper))) };
-  const cal = calendarStrokeLayer(state.year, m, state.paper);
+// s: the settings to draw with (defaults to the live state; the 12-sheet batch passes a snapshot).
+function buildMonthSvg(m, plotter = false, s = state) {
+  const { o, r } = monthPlot(s.year, m, s.paper, s.pens);
+  const fmt = new Intl.DateTimeFormat(s.lang, { month: 'long' });
+  const label = fmt.format(new Date(s.year, m, 1));
+  const named = markup => markup.replace('role="img" aria-label="Plot of', `role="img" aria-label="${label} ${s.year}: plot of`);
+  if (!plotter) return { o, r, label, markup: named(svg(r, o, calendarTextLayer(s.year, m, s.paper, s))) };
+  const cal = calendarStrokeLayer(s.year, m, s.paper, s);
   const rawLabels = labelPaths(r);
   const plotBefore = penUpDistance(r.pen1) + penUpDistance(r.pen2) + penUpDistance(rawLabels);
   const opt = optimizePlot(r);
@@ -281,13 +282,13 @@ function render(opts = {}) {
   }
 }
 
-function download(m) {
-  const res = buildMonthSvg(m, true);
+function download(m, s = state) {
+  const res = buildMonthSvg(m, true, s);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([res.markup], { type: 'image/svg+xml' }));
-  a.download = `parking-calendar-${state.year}-${String(m + 1).padStart(2, '0')}.svg`;
+  a.download = `parking-calendar-${s.year}-${String(m + 1).padStart(2, '0')}.svg`;
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  $('status').innerHTML = `Exported <b>${res.label} ${state.year}</b> · pen-up travel <b>−${res.savedPct.toFixed(0)}%</b> (${(res.before / 1000).toFixed(1)}→${(res.after / 1000).toFixed(1)} m)`;
+  $('status').innerHTML = `Exported <b>${res.label} ${s.year}</b> · pen-up travel <b>−${res.savedPct.toFixed(0)}%</b> (${(res.before / 1000).toFixed(1)}→${(res.after / 1000).toFixed(1)} m)`;
   return res;
 }
 
@@ -335,14 +336,15 @@ $('year').onchange = e => { state.year = +e.target.value; render(); };
 $('lang').onchange = e => { state.lang = e.target.value; render(); };
 $('print').onclick = () => print();
 $('all').onclick = async () => {
+  const snap = { ...state }; // changing the year or paper mid-batch must not mix two calendars
   let totBefore = 0, totAfter = 0;
   for (let m = 0; m < 12; m++) {
-    const res = download(m);
+    const res = download(m, snap);
     totBefore += res.before; totAfter += res.after;
     await new Promise(r => setTimeout(r, 350));
   }
   const pct = totBefore > 0 ? Math.max(0, (totBefore - totAfter) / totBefore * 100) : 0;
-  $('status').innerHTML = `Exported <b>12 sheets (${state.year})</b> · total pen-up travel <b>−${pct.toFixed(0)}%</b> (${(totBefore / 1000).toFixed(1)}→${(totAfter / 1000).toFixed(1)} m)`;
+  $('status').innerHTML = `Exported <b>12 sheets (${snap.year})</b> · total pen-up travel <b>−${pct.toFixed(0)}%</b> (${(totBefore / 1000).toFixed(1)}→${(totAfter / 1000).toFixed(1)} m)`;
 };
 window.addEventListener('hashchange', () => { readHash(); render({ updateUrl: false }); });
 
