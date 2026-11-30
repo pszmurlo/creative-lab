@@ -294,7 +294,7 @@
     <div class="controls-top">
     <a class="back" href="../">← Creative Lab</a>
     <h1>Life<br>almanac<span>.</span></h1>
-    <p class="lede">Your week of Daily Page notes, Tap Log streaks, Shared Hours and X bookmarks folded into one eight-page pocket zine.</p>
+    <p class="lede">Your week of <a href="../daily/">Daily Page</a> notes, Tap Log streaks, Shared Hours and X bookmarks folded into one eight-page pocket zine.</p>
 
     <div class="week-box">
       <div class="week-head">
@@ -1883,7 +1883,7 @@
     if (data.mode === 'sample') {
       $('sourcemeta').textContent = liveCheck.anyLive
         ? 'Previewing Sample Week. Toggle off to use your local data.'
-        : 'No local entries for this week yet — filled with a seeded Sample Week.';
+        : 'No local entries for this week yet — filled with a seeded Sample Week. Write notes in Daily Page to fill it.';
     } else {
       $('sourcemeta').textContent = data.activeSources.length
         ? `Reading local ${data.activeSources.join(', ')}.`
