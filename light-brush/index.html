@@ -200,6 +200,9 @@ const SOURCES = {
 
 /* ---------- Simulated long-exposure smear (linear-light horizontal box convolution) ---------- */
 const LIN = Float32Array.from({ length: 256 }, (_, i) => (i / 255) ** 2.2);
+// Linear light back to 8-bit sRGB-ish values through a 64K-entry table instead of a per-pixel ** (1/2.2)
+const GAMMA_N = 65535, GAMMA = Uint8Array.from({ length: GAMMA_N + 1 }, (_, i) => Math.round((i / GAMMA_N) ** (1 / 2.2) * 255));
+const enc = v => GAMMA[Math.min(GAMMA_N, (v * GAMMA_N + .5) | 0)];
 function smearCanvas(ctx, w, h, radius) {
   if (radius < 1) return;
   const img = ctx.getImageData(0, 0, w, h), d = img.data, out = new Uint8ClampedArray(d.length);
@@ -212,9 +215,7 @@ function smearCanvas(ctx, w, h, radius) {
     }
     for (let x = 0; x < w; x++) {
       const o = (row + x) << 2;
-      out[o] = Math.min(255, Math.round((Math.max(0, sr) * inv) ** (1 / 2.2) * 255));
-      out[o + 1] = Math.min(255, Math.round((Math.max(0, sg) * inv) ** (1 / 2.2) * 255));
-      out[o + 2] = Math.min(255, Math.round((Math.max(0, sb) * inv) ** (1 / 2.2) * 255));
+      out[o] = enc(sr * inv); out[o + 1] = enc(sg * inv); out[o + 2] = enc(sb * inv);
       out[o + 3] = 255;
       const add = x + radius + 1, sub = x - radius;
       if (add < w) { const a = (row + add) << 2; sr += LIN[d[a]]; sg += LIN[d[a + 1]]; sb += LIN[d[a + 2]]; }
