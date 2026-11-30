@@ -481,7 +481,7 @@
     sweep(preferY, 1, 1);
   }
 
-  /* ---------- Voxelizer: OSM data -> Model (hollow interlocking walls + roof caps) ---------- */
+  /* ---------- Voxelizer: OSM data -> Model (solid interlocking courses + roof caps) ---------- */
   function voxelize(data, size, palKey, name) {
     const pal = PALETTES[palKey] || PALETTES.architectural;
     const cfg = SIZE_CFG[size] || SIZE_CFG[24];
@@ -586,9 +586,7 @@
     }));
     packLayer(model, baseGrid, size, 0, false, false, true);
 
-    // 4) Extrude hollow 1-stud perimeter walls (z = 1, 4, 7, ...) + 1-plate roof caps at aligned z
-    const activeAt = (x, y, c) => x >= 0 && y >= 0 && x < size && y < size && bGrid[y][x] && bGrid[y][x].courses > c;
-
+    // 4) Extrude solid interlocking building courses (z = 1, 4, 7, ...) + 1-plate roof caps at aligned z
     for (let c = 0; c <= maxCourseFound; c++) {
       const z = 1 + c * 3;
       const wallGrid = Array.from({ length: size }, () => Array(size).fill(null));
@@ -600,14 +598,10 @@
           const cell = bGrid[y][x];
           if (!cell) continue;
           if (cell.courses > c) {
-            // Hollow 1-stud perimeter check: only emit bricks on cells exposed on at least one orthogonal side
-            const exposed = !activeAt(x - 1, y, c) || !activeAt(x + 1, y, c) || !activeAt(x, y - 1, c) || !activeAt(x, y + 1, c);
-            if (exposed) {
-              wallGrid[y][x] = { c: cell.wallColor, kind: 'brick' };
-              hasWalls = true;
-            }
+            wallGrid[y][x] = { c: cell.wallColor, kind: 'brick' };
+            hasWalls = true;
           } else if (cell.courses === c && c > 0) {
-            // 1-plate/tile roof cap spans across the top of the hollow building
+            // 1-plate/tile roof cap sits directly atop solid masonry
             roofGrid[y][x] = { c: cell.roofColor, kind: pal.roofKind };
             hasRoofs = true;
           }
@@ -681,17 +675,24 @@
   /* ---------- App State & DOM ---------- */
   const $ = id => document.getElementById(id);
   const cv = $('c'), ctx = cv.getContext('2d');
+  const FALLBACK_PLACE = { lat: 52.2497, lon: 21.0122, name: 'Warsaw Courtyard (Offline Preview)' };
   const state = {
-    lat: 52.2497, lon: 21.0122, name: 'Warsaw Old Town',
+    requested: { lat: 52.2497, lon: 21.0122, name: 'Warsaw Old Town' },
     size: 24, palette: 'architectural',
     view: 0, step: 1, all: true,
     data: null, model: null, steps: [],
     bookletDirty: true, bookletOpen: false,
   };
+  const activePlace = () => (state.data && state.data.fallback) ? FALLBACK_PLACE : state.requested;
 
   let loadId = 0, retryWith = null;
-  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const slug = () => (state.name || 'brick-block').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'brick-block';
+  const esc = s => String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+  const slug = () => (activePlace().name || 'brick-block').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'brick-block';
 
   function setStatus(msg, kind = '', retry = null) {
     $('status').textContent = msg;
@@ -710,8 +711,9 @@
 
   function updateHashAndLinks() {
     const cfg = SIZE_CFG[state.size];
-    history.replaceState(null, '', `#${state.lat.toFixed(5)},${state.lon.toFixed(5)},${state.size},${state.palette},${encodeURIComponent(state.name)}`);
-    $('diorama-link').href = `../diorama/index.html#${state.lat.toFixed(5)},${state.lon.toFixed(5)},${cfg.dioramaR},${encodeURIComponent(state.name)}`;
+    const req = state.requested;
+    history.replaceState(null, '', `#${req.lat.toFixed(5)},${req.lon.toFixed(5)},${state.size},${state.palette},${encodeURIComponent(req.name)}`);
+    $('diorama-link').href = `../diorama/index.html#${req.lat.toFixed(5)},${req.lon.toFixed(5)},${cfg.dioramaR},${encodeURIComponent(req.name)}`;
   }
 
   function draw(target = ctx, px = cv.width, bgOverride = null) {
@@ -769,15 +771,17 @@
     $('summary-note').textContent = `${total} total bricks across ${inv.length} unique part types (${state.size} × ${state.size} studs, ${PALETTES[state.palette].label}). Build on a ${baseRec} baseplate.`;
     renderPartsList($('allparts'), m.bricks);
 
+    const place = activePlace();
     cv.setAttribute('aria-label', state.all
-      ? `Isometric brick block of ${state.name}, ${state.size} by ${state.size} studs, ${total} bricks.`
-      : `Isometric brick block of ${state.name}, step ${state.step} of ${nSteps}: adds ${now.length} bricks.`);
+      ? `Isometric brick block of ${place.name}, ${state.size} by ${state.size} studs, ${total} bricks.`
+      : `Isometric brick block of ${place.name}, step ${state.step} of ${nSteps}: adds ${now.length} bricks.`);
     draw();
   }
 
   function rebuildModel(resetStep = false) {
     if (!state.data) return;
-    state.model = voxelize(state.data, state.size, state.palette, state.name);
+    const place = activePlace();
+    state.model = voxelize(state.data, state.size, state.palette, place.name);
     state.steps = buildSteps(state.model);
     if (resetStep) { state.step = 1; state.all = true; }
     else state.step = Math.min(state.steps.length, Math.max(1, state.step));
@@ -786,17 +790,18 @@
     updateUI();
     const cfg = SIZE_CFG[state.size];
     if (state.data.fallback) {
-      setStatus(`Offline preview · built-in Warsaw courtyard block (${state.model.bricks.length} bricks).`, 'fallback', () => loadPlace(state.lat, state.lon, state.name));
+      const req = state.requested;
+      setStatus(`Offline preview · built-in Warsaw courtyard block (${state.model.bricks.length} bricks).`, 'fallback', () => loadPlace(req.lat, req.lon, req.name));
     } else if (!$('msg').dataset.state) {
       const bCount = state.data.buildings.length;
       setStatus(bCount
-        ? `${state.name} · ${bCount} buildings mapped into ${state.model.bricks.length} bricks (${cfg.R * 2} m).`
-        : `${state.name} has few mapped buildings here · try a denser block or another preset.`);
+        ? `${place.name} · ${bCount} buildings mapped into ${state.model.bricks.length} bricks (${cfg.R * 2} m).`
+        : `${place.name} has few mapped buildings here · try a denser block or another preset.`);
     }
   }
 
   async function loadPlace(lat, lon, name) {
-    Object.assign(state, { lat, lon, name });
+    state.requested = { lat, lon, name };
     const id = ++loadId;
     const cfg = SIZE_CFG[state.size];
     setBusy(true);
@@ -853,7 +858,8 @@
       if (nextSize === state.size) return;
       state.size = nextSize;
       document.querySelectorAll('#sizes button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.size === nextSize)));
-      loadPlace(state.lat, state.lon, state.name);
+      const req = state.requested;
+      loadPlace(req.lat, req.lon, req.name);
     };
   });
 
@@ -871,7 +877,7 @@
       loadPlace(+hit.lat, +hit.lon, hit.name || hit.display_name.split(',')[0]);
     } catch {
       setBusy(false);
-      setStatus(`Place search unavailable right now. Showing ${state.name}.`, 'warn', () => $('search').requestSubmit());
+      setStatus(`Place search unavailable right now. Showing ${activePlace().name}.`, 'warn', () => $('search').requestSubmit());
     }
   });
 
@@ -1000,8 +1006,9 @@
     const bSteps = bookletSteps(m);
     const inv = partsList(m.bricks);
     const invPages = Math.ceil(inv.length / 30);
-    const latStr = `${Math.abs(state.lat).toFixed(4)}°${state.lat >= 0 ? 'N' : 'S'}`;
-    const lonStr = `${Math.abs(state.lon).toFixed(4)}°${state.lon >= 0 ? 'E' : 'W'}`;
+    const place = activePlace();
+    const latStr = `${Math.abs(place.lat).toFixed(4)}°${place.lat >= 0 ? 'N' : 'S'}`;
+    const lonStr = `${Math.abs(place.lon).toFixed(4)}°${place.lon >= 0 ? 'E' : 'W'}`;
     const cfg = SIZE_CFG[state.size];
     const html = [];
     let pageNo = 1;
@@ -1104,14 +1111,15 @@
   function applyHash(isInit) {
     const parsed = parseHash();
     if (!parsed) {
-      if (isInit) loadPlace(state.lat, state.lon, state.name);
+      if (isInit) loadPlace(state.requested.lat, state.requested.lon, state.requested.name);
       return;
     }
-    const sameArea = !isInit && state.data &&
-      Math.abs(parsed.lat - state.lat) < 1e-5 &&
-      Math.abs(parsed.lon - state.lon) < 1e-5 &&
+    const req = state.requested;
+    const sameArea = !isInit && state.data && !state.data.fallback &&
+      Math.abs(parsed.lat - req.lat) < 1e-5 &&
+      Math.abs(parsed.lon - req.lon) < 1e-5 &&
       parsed.size === state.size;
-    if (sameArea && parsed.palette === state.palette && parsed.name === state.name) return;
+    if (sameArea && parsed.palette === state.palette && parsed.name === req.name) return;
 
     state.size = parsed.size;
     state.palette = parsed.palette;
@@ -1119,7 +1127,7 @@
     document.querySelectorAll('#palettes button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.pal === parsed.palette)));
 
     if (sameArea) {
-      state.name = parsed.name;
+      state.requested = { ...req, name: parsed.name };
       rebuildModel(false);
     } else {
       loadPlace(parsed.lat, parsed.lon, parsed.name);
