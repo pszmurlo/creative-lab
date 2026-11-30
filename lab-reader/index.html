@@ -114,6 +114,7 @@
   </div>
 </main>
 
+<script src="../shared/hatch.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" integrity="sha384-mZT2gIty7ZDdOGkxfP6joZcYdMW1Jvj9dRlfpTmaJAKKXTqzygtB22k7FLe+KZC1" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script>
 (function () {
@@ -124,6 +125,7 @@
     sundial: { label: 'Paper Sundial', page: '../paper-sundial/index.html', hint: 'lat=52.23;lon=21.01;type=horizontal;mer=15;name=Warsaw;timeMode=solar;paper=A4;dst=0' },
     oracle:  { label: 'Bookmark Oracle', page: '../bookmark-oracle/index.html', hint: 'seed=7;window=30;themes=5' },
     dice:    { label: 'Idea Dice', page: '../idea-dice/index.html', hint: 'seed=18' },
+    hatch:   { label: 'Plotter Cryptography', page: '../plotter-cryptography/index.html', hint: 'msg=MEET+AT+THE+LIGHT' },
     custom:  { label: 'Custom artifact', page: '../', hint: 'message=hello;madeBy=creative-lab' }
   };
   var VERSION = 1;
@@ -168,11 +170,16 @@
     box.hidden = false;
     $('rkind').textContent = KINDS[d.kind].label;
     $('rnote').textContent = 'Version ' + d.version + ' · checksum OK · ' + Object.keys(d.fields).length + ' fields';
-    $('rdl').innerHTML = Object.keys(d.fields).map(function (k) {
+    var fields = Object.keys(d.fields);
+    if (d.kind === 'hatch' && d.fields.msg && window.Hatch) {
+      fields.push('message');
+      d.fields.message = new TextDecoder().decode(new Uint8Array(window.Hatch.decode(d.fields.msg)));
+    }
+    $('rdl').innerHTML = fields.map(function (k) {
       return '<dt>' + String(k).replace(/[<>&]/g, '') + '</dt><dd></dd>';
     }).join('');
     var dds = $('rdl').querySelectorAll('dd');
-    Object.keys(d.fields).forEach(function (k, i) { dds[i].textContent = d.fields[k]; });
+    fields.forEach(function (k, i) { dds[i].textContent = d.fields[k]; });
     $('open').href = linkFor(d);
     $('status').textContent = 'Decoded ' + KINDS[d.kind].label + '. Checksum matches.';
     $('json').onclick = function () {
