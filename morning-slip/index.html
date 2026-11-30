@@ -74,16 +74,19 @@
       <label><input type="checkbox" data-s="habits" checked> Tap Log streaks</label>
       <label><input type="checkbox" data-s="shared" checked> Shared hour</label>
       <label><input type="checkbox" data-s="prompt" checked> Prompt of the day</label>
+      <label><input type="checkbox" data-s="rhythm" checked> Playable rhythm margin</label>
     </fieldset>
     <div class="row">
       <button type="button" class="primary" id="print">Print</button>
       <button type="button" id="png">Save PNG</button>
     </div>
+    <p class="note">Shade a beat to play it. Leave it empty for a rest. Read the printed margin in <a href="../punch-card/?mode=slip">Punch-Card Box</a>.</p>
     <p class="note">Most USB and Bluetooth receipt printers show up as normal printers: Print sends the slip at true width. For printers driven by a phone app, save the PNG; it's already 1-bit at the printer's 203 dpi. Streaks and the shared hour come from <a href="../tap/">Tap Log</a> and <a href="../shared-hour/">Shared Hour</a> in this browser. Weather by <a href="https://open-meteo.com">Open-Meteo</a>.</p>
   </div>
   <div class="slip"><img id="out" alt=""></div>
 </main>
 
+<script src="rhythm.js"></script>
 <script src="../shared-hour/hours.js"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -162,7 +165,7 @@ const fontsReady = document.fonts?.load
 
 function draw(data) {
   const W = cfg.paper == 80 ? 576 : 384, M = Math.round(W * .05), k = W / 384;
-  const c = document.createElement('canvas'); c.width = W; c.height = 4000;
+  const c = document.createElement('canvas'); c.width = W; c.height = Math.max(4000, Math.ceil((1400 + data.habits.length * 52) * k));
   const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, c.height); x.fillStyle = '#000'; x.strokeStyle = '#000';
   let y = M;
   const font = (sz, fam = 'Space Mono', wt = 400) => x.font = `${wt} ${Math.round(sz * k)}px ${FONTS[fam] || fam}`;
@@ -236,6 +239,15 @@ function draw(data) {
   // Prompt
   if (cfg.sections.prompt) { rule(); text('MAKE SOMETHING', 15, { wt: 700 }); y += 4 * k; wrap(promptFor(now), 17); }
 
+  if (cfg.sections.rhythm !== false) {
+    rule(); text('THREE BEATS', 15, { wt: 700 });
+    text('Shade to play. Leave empty to rest.', 13);
+    y += 8 * k;
+    x.save(); x.translate((W - SlipRhythm.width * k) / 2, y); x.scale(k, k);
+    SlipRhythm.draw(x); x.restore();
+    y += SlipRhythm.height * k;
+  }
+
   rule(false); text(`creative lab · ${hhmm(now.getHours() * 60 + now.getMinutes())}`, 12, { align: 'center' });
   y += M;
 
@@ -280,7 +292,7 @@ async function paint(data) {
   await fontsReady;
   canvas = draw(data);
   $('out').src = canvas.toDataURL('image/png');
-  $('out').alt = `Receipt for ${new Date().toDateString()}${data.weather ? `, ${Math.round(data.weather.min)} to ${Math.round(data.weather.max)} degrees in ${cfg.place.name}` : ''}, ${data.habits.length} habits.`;
+  $('out').alt = `Receipt for ${new Date().toDateString()}${data.weather ? `, ${Math.round(data.weather.min)} to ${Math.round(data.weather.max)} degrees in ${cfg.place.name}` : ''}, ${data.habits.length} habits.${cfg.sections.rhythm !== false ? ' Three empty beats to shade for Punch-Card Box.' : ''}`;
   const mm = cfg.paper == 80 ? 72 : 48; // printable width
   document.documentElement.style.setProperty('--print-w', mm + 'mm');
   $('pagesize').textContent = `@page { size: ${cfg.paper}mm ${Math.ceil(canvas.height / canvas.width * mm) + 10}mm; margin: 0 ${(cfg.paper - mm) / 2}mm; }`;

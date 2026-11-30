@@ -43,6 +43,14 @@
   #tape { display: block; width: 100%; min-width: 680px; height: auto; cursor: crosshair; }
   #tape:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
   #scan { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #141413; }
+  #slip-pane { padding: clamp(16px, 3vw, 32px); border: 3px solid var(--line); background: var(--field); }
+  #slip-pane h2 { font: 400 32px/1 var(--display); text-transform: uppercase; margin: 0; }
+  #slip-pane p { max-width: 58ch; }
+  #slip-video, #slip-preview { display: block; width: 100%; margin: 16px 0; }
+  #slip-video { max-height: 44vh; background: #161616; }
+  #slip-preview { max-width: 504px; }
+  #slip-beats { display: flex; gap: 16px; list-style: none; padding: 0; flex-wrap: wrap; }
+  #slip-beats li { border-top: 2px solid var(--line); padding-top: 4px; }
   .caption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 14px; margin-top: 12px; }
   .caption .what { display: grid; gap: 2px; min-width: 0; }
   .caption b { font: 400 clamp(24px, 3vw, 34px)/1 var(--display); text-transform: uppercase; }
@@ -80,6 +88,7 @@
       <div class="seg" role="group" aria-label="Mode">
         <button type="button" id="m-compose" aria-pressed="true">Compose</button>
         <button type="button" id="m-scan" aria-pressed="false">Read Strip</button>
+        <button type="button" id="m-slip" aria-pressed="false">Morning Slip</button>
       </div>
       <span class="meta" id="stripmeta"></span>
     </div>
@@ -113,6 +122,23 @@
       </div>
     </div>
 
+    <div id="slip-pane" hidden>
+      <h2>Read a Morning Slip</h2>
+      <p>Shade the beats on a <a href="../morning-slip/">printed Morning Slip</a>. Take a photo or choose one that shows all four corner marks.</p>
+      <div class="row">
+        <button type="button" id="slip-cam" aria-pressed="false">Start camera</button>
+        <button type="button" id="slip-choose">Choose photo</button>
+        <input id="slip-file" type="file" accept="image/*" hidden>
+      </div>
+      <video id="slip-video" muted playsinline hidden></video>
+      <button type="button" id="slip-capture" hidden>Read this frame</button>
+      <div id="slip-result" hidden>
+        <canvas id="slip-preview" role="img" aria-label="Perspective-corrected rhythm margin"></canvas>
+        <ol id="slip-beats" aria-label="Detected rhythm"></ol>
+        <button type="button" class="primary" id="slip-play">Play rhythm</button>
+      </div>
+    </div>
+
     <p class="status" id="status" role="status" aria-live="polite"></p>
   </section>
 
@@ -141,6 +167,8 @@
 </main>
 <div id="print-sheet" aria-hidden="true"></div>
 
+<script src="../morning-slip/rhythm.js"></script>
+<script src="read-slip.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
@@ -568,7 +596,7 @@ function updatePrintSheet() {
 const scanCv = $('scan'), sctx = scanCv.getContext('2d');
 const frameCv = document.createElement('canvas'); frameCv.width = scanCv.width = 960; frameCv.height = scanCv.height = 540;
 const fctx = frameCv.getContext('2d', { willReadFrequently: true });
-const video = document.createElement('video'); video.playsInline = true; video.muted = true;
+const video = $('slip-video');
 const reader = { cam: false, sim: false, mirror: false, threshold: 118, speed: 1.0, raf: 0, simPos: 0, lastTs: 0,
                  armed: new Uint8Array(30), lastTrig: new Float64Array(30), flash: new Float32Array(30), recent: [], totalHits: 0 };
 
@@ -657,7 +685,11 @@ function stopCam(announce = false) {
   const wasActive = reader.cam || !!video.srcObject;
   video.srcObject?.getTracks().forEach(t => t.stop());
   video.srcObject = null; reader.cam = false;
-  $('cam').setAttribute('aria-pressed', 'false'); $('cam').removeAttribute('aria-busy');
+  for (const button of [$('cam'), $('slip-cam')]) {
+    button.setAttribute('aria-pressed', 'false'); button.removeAttribute('aria-busy');
+  }
+  video.hidden = $('slip-capture').hidden = true;
+  $('slip-cam').textContent = 'Start camera';
   if (announce && wasActive) setStatus('Camera stopped.');
 }
 async function toggleCam() {
@@ -668,31 +700,39 @@ async function toggleCam() {
     return;
   }
   stopSim();
+  if (state.mode === 'slip') beginSlipRead();
   const reqId = ++camReqId; camStarting = true;
-  $('cam').setAttribute('aria-busy', 'true');
+  const mode = state.mode, isSlip = mode === 'slip', button = $(isSlip ? 'slip-cam' : 'cam');
+  button.setAttribute('aria-busy', 'true');
   setStatus('Starting camera…');
   let stream = null;
   try {
-    ensureAudio();
+    if (!isSlip) ensureAudio();
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });
-    if (reqId !== camReqId || state.mode !== 'scan') {
+    if (reqId !== camReqId || state.mode !== mode) {
       stream.getTracks().forEach(t => t.stop());
       return;
     }
     video.srcObject = stream; await video.play();
-    if (reqId !== camReqId || state.mode !== 'scan') {
+    if (reqId !== camReqId || state.mode !== mode) {
       stream.getTracks().forEach(t => t.stop());
       if (video.srcObject === stream) video.srcObject = null;
       return;
     }
     camStarting = false; reader.cam = true; reader.armed.fill(0);
-    $('cam').removeAttribute('aria-busy'); $('cam').setAttribute('aria-pressed', 'true');
+    button.removeAttribute('aria-busy'); button.setAttribute('aria-pressed', 'true');
+    if (isSlip) {
+      video.hidden = $('slip-capture').hidden = false;
+      button.textContent = 'Stop camera';
+      setStatus('Centre the rhythm margin in the frame, then select Read this frame.');
+      return;
+    }
     setStatus('Camera active. Align printed top and bottom rails with the dashed red guides and slide the strip left.');
   } catch {
     stream?.getTracks().forEach(t => t.stop());
     if (reqId !== camReqId) return;
     stopCam();
-    setStatus('Camera unavailable or permission denied. Use Simulate Paper Feed to test the optical scanner.', true);
+    setStatus(isSlip ? 'Camera unavailable. Choose a slip photo instead.' : 'Camera unavailable or permission denied. Use Simulate Paper Feed to test the optical scanner.', true);
   }
 }
 const stopSim = () => { reader.sim = false; $('sim').setAttribute('aria-pressed', 'false'); };
@@ -706,10 +746,17 @@ function toggleSim() {
 /* ---------- UI wiring ---------- */
 const setStatus = (msg, warn = false) => { $('status').textContent = msg; $('status').className = warn ? 'status warn' : 'status'; };
 function setMode(m) {
-  state.mode = m; $('m-compose').setAttribute('aria-pressed', String(m === 'compose')); $('m-scan').setAttribute('aria-pressed', String(m === 'scan'));
-  $('compose-pane').hidden = m !== 'compose'; $('scan-pane').hidden = m !== 'scan';
-  if (m === 'scan') { stopPlay(); reader.lastTs = 0; cancelAnimationFrame(reader.raf); reader.raf = requestAnimationFrame(opticalStep); }
-  else { const wasSim = reader.sim; cancelAnimationFrame(reader.raf); stopSim(); stopCam(true); if (wasSim) setStatus('Simulated feed stopped.'); drawTape(); }
+  if (state.mode === m) return;
+  stopPlay(); stopSim(); stopCam(); stopSlipPlayback(); slipRequest++;
+  cancelAnimationFrame(reader.raf);
+  state.mode = m; setStatus('');
+  for (const mode of ['compose', 'scan', 'slip']) {
+    $('m-' + mode).setAttribute('aria-pressed', String(mode === m));
+    $(mode + '-pane').hidden = mode !== m;
+  }
+  document.querySelector('.controls').hidden = $('stripmeta').hidden = m === 'slip';
+  if (m === 'scan') { reader.lastTs = 0; reader.raf = requestAnimationFrame(opticalStep); }
+  if (m === 'compose') drawTape();
 }
 function syncUI() {
   $('scales').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.s === state.scale)));
@@ -729,6 +776,7 @@ for (const p of PRESETS) {
   b.onclick = () => { stopPlay(); loadPreset(p); setStatus(`Loaded ${p.name} (${p.scale}-note).`); }; $('presets').append(b);
 }
 $('scales').querySelectorAll('button').forEach(b => b.onclick = () => { stopPlay(); setScale(+b.dataset.s); setStatus(`Switched comb to ${SCALES[state.scale].label}.`); });
+$('m-slip').onclick = () => setMode('slip');
 $('m-compose').onclick = () => setMode('compose'); $('m-scan').onclick = () => setMode('scan');
 $('play').onclick = () => playing ? stopPlay() : startPlay(); $('wav').onclick = exportWav;
 $('print').onclick = () => { updatePrintSheet(); print(); };
@@ -749,12 +797,13 @@ $('thr').oninput = e => { reader.threshold = +e.target.value; $('thr-v').textCon
 $('spd').oninput = e => { reader.speed = +e.target.value / 100; $('spd-v').textContent = reader.speed.toFixed(1) + '×'; };
 window.addEventListener('keydown', e => {
   if (e.code === 'Space' && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement.tagName)) {
-    e.preventDefault(); if (e.repeat) return; if (state.mode === 'compose') playing ? stopPlay() : startPlay(); else toggleSim();
+    e.preventDefault(); if (e.repeat) return; if (state.mode === 'compose') playing ? stopPlay() : startPlay(); else if (state.mode === 'scan') toggleSim(); else if (!$('slip-play').disabled && !$('slip-result').hidden) playSlip();
   }
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', drawTape);
 window.addEventListener('hashchange', () => { stopPlay(); warnFlash = null; if (!restoreHash()) loadPreset(PRESETS[0]); else { syncUI(); changed(); } });
 if (!restoreHash()) loadPreset(PRESETS[0]); else { syncUI(); changed(); }
 </script>
+<script src="slip-pane.js"></script>
 </body>
 </html>
