@@ -193,8 +193,8 @@ function buildDryRunSegments(opt) {
   ].filter(l => l.paths.length > 0);
   const segs = [];
   let totalCost = 0;
+  let cur = [0, 0]; // the pen carries on from where the previous layer finished
   for (const ly of layers) {
-    let cur = [0, 0];
     for (const stroke of ly.paths) {
       if (!stroke || stroke.length < 2) continue;
       const start = stroke[0];
