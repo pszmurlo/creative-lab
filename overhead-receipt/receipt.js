@@ -3,6 +3,11 @@
 const $ = id => document.getElementById(id);
 const API = 'https://api.wheretheiss.at/v1/satellites/25544';
 const STALE_SECONDS = 120;
+// One ISS orbit is about 93 minutes: 30 past samples 186 s apart, plus the current position.
+const STEP_SECONDS = 186;
+const PAST_SAMPLES = 30;
+const BATCH_SIZE = 10; // The positions endpoint accepts up to 10 timestamps per call.
+const TABLE_EVERY = 5;
 let data;
 let observer = { latitude: 52.23, longitude: 21.01 };
 let controller;
@@ -31,6 +36,47 @@ function validatePosition(position) {
   return position;
 }
 
+function trackTimestamps(end) {
+  return Array.from({ length: PAST_SAMPLES }, (_, index) => end - (PAST_SAMPLES - index) * STEP_SECONDS);
+}
+
+function batches(list, size = BATCH_SIZE) {
+  return Array.from({ length: Math.ceil(list.length / size) }, (_, index) => list.slice(index * size, (index + 1) * size));
+}
+
+const round = value => Math.round(value * 100) / 100;
+
+function trackPath(samples) {
+  let path = '';
+  samples.forEach((point, index) => {
+    const previous = samples[index - 1];
+    if (previous && Math.abs(point.longitude - previous.longitude) > 180) {
+      // Crossing the date line: run to the map edge and resume from the opposite edge.
+      const edge = previous.longitude > 0 ? 180 : -180;
+      const unwrapped = point.longitude + 2 * edge;
+      const share = (edge - previous.longitude) / (unwrapped - previous.longitude);
+      const y = round(90 - (previous.latitude + share * (point.latitude - previous.latitude)));
+      path += `L${edge + 180},${y}M${180 - edge},${y}`;
+    }
+    path += `${previous ? 'L' : 'M'}${round(point.longitude + 180)},${round(90 - point.latitude)}`;
+  });
+  return path;
+}
+
+// A plausible circular-orbit ground track (51.64° inclination) for the offline example.
+function sampleTrack(end) {
+  const rad = Math.PI / 180;
+  const inclination = 51.64 * rad, period = 5574, earthRate = 2 * Math.PI / 86164;
+  return Array.from({ length: PAST_SAMPLES + 1 }, (_, index) => {
+    const t = (index - PAST_SAMPLES) * STEP_SECONDS;
+    const u = 0.75 + 2 * Math.PI * t / period;
+    const latitude = Math.asin(Math.sin(inclination) * Math.sin(u)) / rad;
+    let longitude = (Math.atan2(Math.cos(inclination) * Math.sin(u), Math.cos(u)) - earthRate * t) / rad - 30;
+    longitude = ((longitude + 540) % 360) - 180;
+    return { latitude: round(latitude), longitude: round(longitude), altitude: round(418 + 3 * Math.sin(u)), timestamp: end + t };
+  });
+}
+
 async function request(url, signal) {
   const response = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
   if (!response.ok) throw new Error(`ISS service returned HTTP ${response.status}.`);
@@ -41,9 +87,9 @@ function updateFreshness() {
   if (!data) return;
   const age = Math.max(0, Math.floor(Date.now() / 1000 - data.current.timestamp));
   const stale = age > STALE_SECONDS;
-  $('mode').textContent = data.example ? 'EXAMPLE — NOT LIVE' : stale ? 'STALE — NOT CURRENT' : 'LIVE API SNAPSHOT';
+  $('mode').textContent = data.example ? 'SAMPLE ORBIT — NOT LIVE' : stale ? 'STALE — NOT CURRENT' : 'LIVE API SNAPSHOT';
   $('freshness').textContent = data.example
-    ? 'Illustrative, synthetic coordinates dated 2026-01-01. Not an observed or predicted ISS orbit.'
+    ? ''
     : `${stale ? 'Stale data: ' : 'Snapshot age: '}${age} seconds. Older than ${STALE_SECONDS} seconds is marked stale. Fetch again for an update.`;
 }
 
@@ -53,13 +99,14 @@ function render() {
   $('latitude').textContent = coord(current.latitude, 'N', 'S');
   $('longitude').textContent = coord(current.longitude, 'E', 'W');
   $('altitude').textContent = `${current.altitude.toFixed(1)} km`;
-  $('source').textContent = example
-    ? 'Source: built-in synthetic example. No live data is shown.'
-    : `Source: api.wheretheiss.at (ISS 25544). Fetched ${utc(data.fetched)}.`;
+  $('source').textContent = `${example
+    ? 'Source: built-in sample orbit.'
+    : `Source: api.wheretheiss.at (ISS 25544), fetched ${utc(data.fetched)}.`} Coastline: Natural Earth (public domain).`;
   $('track-status').textContent = trackError
     ? 'Ground track unavailable. Only the latest position is shown; retry Fetch current ISS.'
-    : `${utc(samples[0].timestamp)} → ${utc(current.timestamp)}. ${samples.length} samples, 60 seconds apart; no interpolation of pass times.`;
-  $('samples').replaceChildren(...samples.map(position => {
+    : `${utc(samples[0].timestamp)} → ${utc(current.timestamp)}. ${samples.length} samples, ${STEP_SECONDS / 60} min apart; every ${TABLE_EVERY}th listed.`;
+  const listed = samples.filter((_, index) => (samples.length - 1 - index) % TABLE_EVERY === 0);
+  $('samples').replaceChildren(...listed.map(position => {
     const row = document.createElement('tr');
     for (const value of [
       utc(position.timestamp).slice(11, 19), position.latitude.toFixed(2),
@@ -72,13 +119,7 @@ function render() {
     return row;
   }));
   $('track-caption').textContent = `Ground-track samples · ${utc(current.timestamp).slice(0, 10)} · UTC · km${samples[0].timestamp < current.timestamp - (current.timestamp % 86400) ? ' (starts previous day)' : ''}`;
-  let path = '';
-  samples.forEach((point, index) => {
-    const previous = samples[index - 1];
-    // Break at the date line rather than drawing a false path across the world.
-    path += `${!previous || Math.abs(point.longitude - previous.longitude) > 180 ? 'M' : 'L'}${point.longitude + 180},${90 - point.latitude}`;
-  });
-  $('track').setAttribute('d', path);
+  $('track').setAttribute('d', trackPath(samples));
   $('station').setAttribute('cx', current.longitude + 180);
   $('station').setAttribute('cy', 90 - current.latitude);
   const x = observer.longitude + 180, y = 90 - observer.latitude;
@@ -91,13 +132,9 @@ function example() {
   controller?.abort();
   controller = null;
   $('fetch').disabled = false;
-  const timestamp = 1767268800;
-  const samples = Array.from({ length: 10 }, (_, index) => ({
-    latitude: 12 + index * 3.6, longitude: 157 + index * 4.7 > 180 ? 157 + index * 4.7 - 360 : 157 + index * 4.7,
-    altitude: 420 + index * 0.1, timestamp: timestamp - (9 - index) * 60,
-  }));
-  data = { current: samples[9], samples, example: true };
-  $('status').textContent = 'Example mode. Synthetic data only; click Fetch current ISS for a live snapshot.';
+  const samples = sampleTrack(1767268800);
+  data = { current: samples[samples.length - 1], samples, example: true };
+  $('status').textContent = 'Showing a sample orbit. Fetch current ISS for live data.';
   $('receipt-status').textContent = '';
   render();
 }
@@ -111,7 +148,7 @@ async function load() {
   controller?.abort();
   const active = new AbortController();
   controller = active;
-  const timeout = setTimeout(() => active.abort(), 15000);
+  const timeout = setTimeout(() => active.abort(), 20000);
   $('fetch').disabled = true;
   $('status').textContent = 'Fetching ISS position and recent ground track…';
   $('receipt-status').textContent = 'Update in progress; the previous receipt remains below.';
@@ -121,13 +158,17 @@ async function load() {
     data = { current, samples: [current], fetched: Math.floor(Date.now() / 1000), example: false, trackError: true };
     render();
     $('receipt-status').textContent = 'Position received; fetching ground-track samples…';
-    const timestamps = Array.from({ length: 9 }, (_, index) => current.timestamp - (9 - index) * 60);
-    // The provider asks for approximately one request per second.
-    await new Promise(resolve => setTimeout(resolve, 1100));
-    if (active.signal.aborted) throw new Error('ISS request timed out.');
-    const positions = await request(`${API}/positions?timestamps=${timestamps.join(',')}&units=kilometers`, active.signal);
-    if (controller !== active) return;
-    if (!Array.isArray(positions) || positions.length !== timestamps.length) throw new Error('Incomplete ground-track response.');
+    const timestamps = trackTimestamps(current.timestamp);
+    const positions = [];
+    for (const batch of batches(timestamps)) {
+      // The provider asks for approximately one request per second.
+      await new Promise(resolve => setTimeout(resolve, 1100));
+      if (active.signal.aborted) throw new Error('ISS request timed out.');
+      const part = await request(`${API}/positions?timestamps=${batch.join(',')}&units=kilometers`, active.signal);
+      if (controller !== active) return;
+      if (!Array.isArray(part) || part.length !== batch.length) throw new Error('Incomplete ground-track response.');
+      positions.push(...part);
+    }
     const samples = positions.map(validatePosition).sort((a, b) => a.timestamp - b.timestamp);
     if (samples.some((position, index) => position.timestamp !== timestamps[index])) throw new Error('Unexpected ground-track times.');
     data.samples = [...samples, current];
