@@ -31,9 +31,11 @@
   input[type=search], select { flex: 1; min-width: 0; font: 14px var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 8px 10px; border-radius: 0; }
   .presets button { padding: 6px 8px; font-size: 11px; }
   /* Short enough that the caption with Play fits a laptop screen under the sticky top */
-  .stagewrap { position: sticky; top: 16px; width: min(100%, max(360px, 100svh - 150px)); }
+  .stagewrap { position: sticky; top: 16px; width: min(100%, max(360px, 100svh - 170px)); }
   .stage { position: relative; }
-  canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; border: 3px solid var(--line); background: var(--field); }
+  canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; border: 3px solid var(--line); background: var(--field);
+           cursor: pointer; touch-action: pan-y; }
+  canvas.scrubbing { cursor: grabbing; }
   /* Status lives with the map: a chip over it while loading, a panel with Retry when something fails.
      Once loaded the caption says what you'll hear, so the status line is only announced, not shown. */
   .msg:not([data-state]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -43,12 +45,13 @@
   .msg[data-state=warn] { color: var(--acc-text); }
   .msg[data-state=error] { inset: 50% 15px auto; translate: 0 -50%; padding: 16px; display: grid; gap: 12px; justify-items: start; font-size: 13px; }
   .msg[data-state=error] p { font-weight: 700; }
-  /* Caption: the place and what you'll hear, with Play and Save WAV right under the picture */
+  /* Caption: the place and what you'll hear, with Play, Save WAV, and Save MIDI right under the picture */
   .caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; align-items: center; margin-top: 10px; }
   .caption .what { display: grid; gap: 4px; min-width: 0; }
   .caption b { font: 400 34px/1 var(--display); text-transform: uppercase; }
   .caption span { color: var(--dim); font-size: 12px; }
-  .caption .row { flex-wrap: nowrap; }
+  .caption .row { flex-wrap: wrap; }
+  .hint { color: var(--dim); font-size: 12px; margin: 8px 0 0; }
   .credit { color: var(--dim); font-size: 11px; margin-top: 18px; }
   .credit a { color: inherit; }
   .legend { color: var(--dim); font-size: 12px; margin: 0 0 16px; padding-left: 18px; }
@@ -64,7 +67,7 @@
 
   <div class="stagewrap">
     <div class="stage">
-      <canvas id="c" tabindex="-1" role="img" aria-label="Top-down map of the block"></canvas>
+      <canvas id="c" tabindex="0" role="img" aria-label="Top-down map of the block" aria-describedby="hint"></canvas>
       <div class="msg" id="msg"><p id="status" role="status"></p><button type="button" id="retry" hidden>Retry</button></div>
     </div>
     <div class="caption">
@@ -72,8 +75,10 @@
       <div class="row">
         <button type="button" class="primary" id="play" aria-pressed="false" disabled>Play</button>
         <button type="button" id="wav" disabled>Save WAV</button>
+        <button type="button" id="mid" disabled>Save MIDI</button>
       </div>
     </div>
+    <p class="hint" id="hint">Click a building to pluck it. Drag along the sweep or use ← → to scrub.</p>
   </div>
 
   <div class="controls">
@@ -81,7 +86,7 @@
       <li>Taller building, lower note</li>
       <li>Bigger footprint, louder</li>
       <li>Where it stands, left or right in your ears</li>
-      <li>Roads tick, parks and water hum</li>
+      <li>Roads tick, parks pad warmly, water shimmers</li>
     </ul>
 
     <form id="search">
@@ -111,6 +116,9 @@
         </select>
       </div>
     </fieldset>
+    <div class="row">
+      <a class="btn" id="see3d" href="../diorama/index.html">See in 3D →</a>
+    </div>
     <p class="credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, tiles from <a href="https://openfreemap.org">OpenFreeMap</a>, search by <a href="https://nominatim.org">Nominatim</a>. Same map loader as <a href="../diorama/">Street Diorama</a>.</p>
   </div>
 </main>
@@ -147,23 +155,28 @@ function along(x, y, R, sweep) {
   return [Math.hypot(x, y) / (R * Math.SQRT2), Math.cos(Math.atan2(y, x))];
 }
 
+function buildingNote(b, maxH, R, o) {
+  const step = o.len / GRID, sc = SCALES[o.scale].steps, notesTotal = sc.length * 3;
+  let t0 = 1, t1 = 0, area = 0;
+  for (const [x, y] of b.rings[0]) { const [t] = along(x, y, R, o.sweep); t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
+  const r = b.rings[0]; for (let i = 0, j = r.length - 1; i < r.length; j = i++) area += (r[j][0] - r[i][0]) * (r[j][1] + r[i][1]);
+  area = Math.abs(area / 2);
+  const hn = Math.log(Math.max(3, b.h) / 3) / Math.log(maxH / 3); // 0 low-rise .. 1 tallest
+  const idx = Math.round((1 - hn) * (notesTotal - 1));
+  const midi = 45 + Math.floor(idx / sc.length) * 12 + sc[idx % sc.length]; // from A2 upward
+  const [, pan] = along(b.cx, b.cy, R, o.sweep);
+  const s = Math.round(Math.max(0, t0) * GRID);
+  return { b, area, s, t: s * step, dur: Math.min(2.4, Math.max(.18, (t1 - t0) * o.len)), midi, vel: Math.min(1, .18 + Math.sqrt(area) / 60), pan: Math.max(-1, Math.min(1, pan)) };
+}
+
 function score(d, o) {
   const R = d.R, step = o.len / GRID, sc = SCALES[o.scale].steps;
-  const notesTotal = sc.length * 3; // three octaves, tallest building lowest
   const maxH = Math.max(12, ...d.buildings.map(b => b.h));
   const notes = [];
   for (const b of d.buildings) {
-    let t0 = 1, t1 = 0, area = 0;
-    for (const [x, y] of b.rings[0]) { const [t] = along(x, y, R, o.sweep); t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
-    const r = b.rings[0]; for (let i = 0, j = r.length - 1; i < r.length; j = i++) area += (r[j][0] - r[i][0]) * (r[j][1] + r[i][1]);
-    area = Math.abs(area / 2);
-    if (area < 12) continue; // sheds and slivers
-    const hn = Math.log(Math.max(3, b.h) / 3) / Math.log(maxH / 3); // 0 low-rise .. 1 tallest
-    const idx = Math.round((1 - hn) * (notesTotal - 1));
-    const midi = 45 + Math.floor(idx / sc.length) * 12 + sc[idx % sc.length]; // from A2 upward
-    const [, pan] = along(b.cx, b.cy, R, o.sweep);
-    const s = Math.round(Math.max(0, t0) * GRID);
-    notes.push({ b, s, t: s * step, dur: Math.min(2.4, Math.max(.18, (t1 - t0) * o.len)), midi, vel: Math.min(1, .18 + Math.sqrt(area) / 60), pan: Math.max(-1, Math.min(1, pan)) });
+    const n = buildingNote(b, maxH, R, o);
+    if (n.area < 12) continue; // sheds and slivers
+    notes.push(n);
   }
   // Keep it playable: per step and pitch only the loudest, and at most four notes per step
   const byStep = new Map();
@@ -192,10 +205,13 @@ function score(d, o) {
     }
     return { g: g / n, w: w / n };
   });
-  return { notes: kept.sort((a, b) => a.t - b.t), ticks: [...ticks].sort((a, b) => a - b), pad, step, rootMidi: 45 + sc[0] };
+  const rootMidi = 45 + sc[0];
+  const parkNotes = [rootMidi - 12, rootMidi - 12 + sc[Math.min(2, sc.length - 1)], rootMidi - 5];
+  const waterNotes = [rootMidi, rootMidi + 7, rootMidi + 12];
+  return { notes: kept.sort((a, b) => a.t - b.t), ticks: [...ticks].sort((a, b) => a - b), pad, step, rootMidi, parkNotes, waterNotes, maxH, bpm: Math.round(32 * 60 / o.len) };
 }
 
-/* ---------- Sound: rendered offline once, then looped live or saved as WAV ---------- */
+/* ---------- Sound: rendered offline once, then looped live or saved as WAV / MIDI ---------- */
 const hz = m => 440 * 2 ** ((m - 69) / 12);
 function reverbIR(ctx, secs = 2.6) {
   const len = Math.floor(ctx.sampleRate * secs), buf = ctx.createBuffer(2, len, ctx.sampleRate);
@@ -227,16 +243,39 @@ async function render(sc, o) {
     src.buffer = noise; hp.type = 'highpass'; hp.frequency.value = 6000; g.gain.value = .12;
     src.connect(hp).connect(g).connect(bus); src.start(s * sc.step);
   }
-  // Parks and water: a drone on the root and fifth that swells with how much green or water is under the playhead
-  const padOut = ctx.createGain(); padOut.connect(bus);
-  const lpPad = ctx.createBiquadFilter(); lpPad.type = 'lowpass'; lpPad.frequency.value = 700; lpPad.connect(padOut);
-  padOut.gain.setValueAtTime(0, 0);
-  sc.pad.forEach((v, s) => padOut.gain.linearRampToValueAtTime(.09 * Math.min(1, (v.g + v.w) * 2.2), (s + .5) * sc.step));
-  padOut.gain.linearRampToValueAtTime(0, o.len + .5);
-  for (const [m, det] of [[sc.rootMidi - 12, -6], [sc.rootMidi - 12, 6], [sc.rootMidi - 5, 0]]) {
-    const osc = ctx.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = hz(m); osc.detune.value = det;
-    const g = ctx.createGain(); g.gain.value = .33; osc.connect(g).connect(lpPad); osc.start(0); osc.stop(o.len + 1);
-  }
+  // Parks (v.g): warm low-pass pad chord + soft leaf-rustle breeze
+  const parkOut = ctx.createGain(); parkOut.connect(bus);
+  const lpPark = ctx.createBiquadFilter(); lpPark.type = 'lowpass'; lpPark.frequency.value = 520; lpPark.connect(parkOut);
+  parkOut.gain.setValueAtTime(0, 0);
+  sc.pad.forEach((v, s) => parkOut.gain.linearRampToValueAtTime(.095 * Math.min(1, v.g * 2.4), (s + .5) * sc.step));
+  parkOut.gain.linearRampToValueAtTime(0, o.len + .5);
+  sc.parkNotes.forEach((m, i) => {
+    const osc = ctx.createOscillator(); osc.type = i === 0 ? 'sawtooth' : 'triangle'; osc.frequency.value = hz(m); osc.detune.value = (i - 1) * 6;
+    const g = ctx.createGain(); g.gain.value = .32; osc.connect(g).connect(lpPark); osc.start(0); osc.stop(o.len + 1);
+  });
+  const rustleBuf = ctx.createBuffer(1, Math.ceil(rate * 2), rate); { const d = rustleBuf.getChannelData(0); let s = 19; for (let i = 0; i < d.length; i++) d[i] = (s = (s * 16807) % 2147483647) / 2147483647 * 2 - 1; }
+  const rustle = ctx.createBufferSource(); rustle.buffer = rustleBuf; rustle.loop = true;
+  const bpPark = ctx.createBiquadFilter(); bpPark.type = 'bandpass'; bpPark.frequency.value = 1100; bpPark.Q.value = 1.6;
+  const gRustle = ctx.createGain(); gRustle.gain.value = .09;
+  rustle.connect(bpPark).connect(gRustle).connect(parkOut); rustle.start(0); rustle.stop(o.len + 1);
+
+  // Water (v.w): shimmering watery fifth + gentle tremolo pulse in a brighter register
+  const waterOut = ctx.createGain(); waterOut.connect(bus);
+  const waterTrem = ctx.createGain(); waterTrem.gain.value = .85; waterTrem.connect(waterOut);
+  const lfo = ctx.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 4.2;
+  const lfoDepth = ctx.createGain(); lfoDepth.gain.value = .15;
+  lfo.connect(lfoDepth).connect(waterTrem.gain); lfo.start(0); lfo.stop(o.len + 1);
+  const bpWater = ctx.createBiquadFilter(); bpWater.type = 'bandpass'; bpWater.frequency.value = 1200; bpWater.Q.value = .7; bpWater.connect(waterTrem);
+  waterOut.gain.setValueAtTime(0, 0);
+  sc.pad.forEach((v, s) => waterOut.gain.linearRampToValueAtTime(.085 * Math.min(1, v.w * 2.4), (s + .5) * sc.step));
+  waterOut.gain.linearRampToValueAtTime(0, o.len + .5);
+  sc.waterNotes.forEach((m, i) => {
+    const osc = ctx.createOscillator(); osc.type = 'sine'; osc.frequency.value = hz(m); osc.detune.value = (i - 1) * 4;
+    const p = ctx.createStereoPanner(); p.pan.value = (i - 1) * .35;
+    const g = ctx.createGain(); g.gain.value = i === 2 ? .22 : .34;
+    osc.connect(g).connect(p).connect(bpWater); osc.start(0); osc.stop(o.len + 1);
+  });
+
   // Normalise so quiet blocks and busy ones come out at the same level (peak −1 dBFS)
   const out = await ctx.startRendering();
   let peak = 0; for (let c = 0; c < out.numberOfChannels; c++) for (const v of out.getChannelData(c)) peak = Math.max(peak, Math.abs(v));
@@ -253,10 +292,58 @@ function wavBlob(buf, seconds) {
   for (let i = 0, o = 44; i < n; i++) for (const d of [L, Rr]) { const v = Math.max(-1, Math.min(1, d[i])); out.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true); o += 2; }
   return new Blob([out], { type: 'audio/wav' });
 }
+function midiBlob(sc, o) {
+  const PPQ = 480, bpm = sc.bpm || Math.round(32 * 60 / o.len);
+  const usPerQ = Math.round(60_000_000 / bpm), tps = (bpm / 60) * PPQ;
+  const toTick = sec => Math.max(0, Math.round(sec * tps));
+  const vlq = n => { n = Math.max(0, Math.floor(n)); const b = [n & 0x7f]; while ((n >>>= 7) > 0) b.unshift((n & 0x7f) | 0x80); return b; };
+  const u16 = n => [(n >> 8) & 0xff, n & 0xff];
+  const u32 = n => [(n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff];
+  const title = [...new TextEncoder().encode((o.name || 'City Score').slice(0, 64))];
+  const evs = [
+    { t: 0, p: 0, b: [0xff, 0x03, ...vlq(title.length), ...title] },
+    { t: 0, p: 1, b: [0xff, 0x51, 0x03, (usPerQ >> 16) & 0xff, (usPerQ >> 8) & 0xff, usPerQ & 0xff] },
+    { t: 0, p: 2, b: [0xc0, 12] }, { t: 0, p: 2, b: [0xc1, 89] }, { t: 0, p: 2, b: [0xc2, 98] },
+  ];
+  for (const n of sc.notes) {
+    const m = Math.max(0, Math.min(127, Math.round(n.midi))), vel = Math.max(1, Math.min(127, Math.round(n.vel * 127)));
+    const t0 = toTick(n.t), t1 = Math.max(t0 + 1, toTick(n.t + n.dur));
+    evs.push({ t: t0, p: 4, b: [0x90, m, vel] }, { t: t1, p: 3, b: [0x80, m, 0] });
+  }
+  for (const s of sc.ticks) {
+    const t0 = toTick(s * sc.step), t1 = t0 + Math.max(1, Math.round(PPQ / 8));
+    evs.push({ t: t0, p: 4, b: [0x99, 75, 52] }, { t: t1, p: 3, b: [0x89, 75, 0] });
+  }
+  const addPad = (key, ch, pitches) => {
+    let run = null;
+    for (let s = 0; s <= sc.pad.length; s++) {
+      const v = s < sc.pad.length ? sc.pad[s][key] : 0;
+      if (v > .04) { if (!run) run = { s0: s, peak: v }; else run.peak = Math.max(run.peak, v); }
+      else if (run) {
+        const t0 = toTick(run.s0 * sc.step), t1 = Math.max(t0 + 1, toTick(s * sc.step));
+        const vel = Math.max(18, Math.min(96, Math.round(24 + run.peak * 90)));
+        for (const m of pitches) {
+          const mm = Math.max(0, Math.min(127, Math.round(m)));
+          evs.push({ t: t0, p: 4, b: [0x90 | ch, mm, vel] }, { t: t1, p: 3, b: [0x80 | ch, mm, 0] });
+        }
+        run = null;
+      }
+    }
+  };
+  addPad('g', 1, sc.parkNotes);
+  addPad('w', 2, sc.waterNotes);
+  evs.sort((a, b) => a.t - b.t || a.p - b.p);
+  const trk = []; let prev = 0;
+  for (const e of evs) { trk.push(...vlq(e.t - prev), ...e.b); prev = e.t; }
+  trk.push(0x00, 0xff, 0x2f, 0x00);
+  const hdr = [0x4d, 0x54, 0x68, 0x64, ...u32(6), ...u16(0), ...u16(1), ...u16(PPQ)];
+  return new Blob([new Uint8Array([...hdr, 0x4d, 0x54, 0x72, 0x6b, ...u32(trk.length), ...trk])], { type: 'audio/midi' });
+}
 
-/* ---------- Picture: the block from above, with the playhead ---------- */
+/* ---------- Picture: the block from above, with playhead & interactive plucks ---------- */
 const cv = $('c'), cx = cv.getContext('2d'), S = 900;
-function draw(time = -1) {
+let plucks = [], playheadTime = -1, visRaf = 0;
+function draw(time = playheadTime) {
   const d = state.data, css = getComputedStyle(document.body);
   const fg = css.getPropertyValue('--fg').trim(), field = css.getPropertyValue('--field').trim(), acc = css.getPropertyValue('--acc').trim();
   cx.setTransform(cv.width / S, 0, 0, cv.width / S, 0, 0);
@@ -270,54 +357,202 @@ function draw(time = -1) {
   for (const r of d.roads) { cx.lineWidth = ['primary', 'secondary', 'trunk', 'motorway'].includes(r.cls) ? 5 : 2.5; cx.beginPath(); cx.moveTo(...P(r.a)); cx.lineTo(...P(r.b)); cx.stroke(); }
   const maxH = Math.max(12, ...d.buildings.map(b => b.h));
   for (const b of d.buildings) fill(b.rings, `color-mix(in srgb, ${fg} ${Math.round(25 + 60 * Math.log(Math.max(3, b.h) / 3) / Math.log(maxH / 3))}%, ${field})`);
-  if (!current || time < 0) return;
-  // Notes light up as they ring, then fade
-  for (const n of current.sc.notes) {
-    const age = time - n.t;
-    if (age >= 0 && age < n.dur + .4) { cx.globalAlpha = Math.max(0, 1 - age / (n.dur + .4)); fill(n.b.rings, acc); cx.globalAlpha = 1; }
+  if (current && time >= 0) {
+    // Notes light up as they ring, then fade
+    for (const n of current.sc.notes) {
+      const age = time - n.t;
+      if (age >= 0 && age < n.dur + .4) { cx.globalAlpha = Math.max(0, 1 - age / (n.dur + .4)); fill(n.b.rings, acc); cx.globalAlpha = 1; }
+    }
+    // Playhead
+    const t = Math.max(0, Math.min(1, time / state.len)); cx.strokeStyle = acc; cx.lineWidth = 3;
+    cx.beginPath();
+    if (state.sweep === 'we') { cx.moveTo(t * S, 0); cx.lineTo(t * S, S); }
+    else if (state.sweep === 'sn') { cx.moveTo(0, S - t * S); cx.lineTo(S, S - t * S); }
+    else cx.arc(S / 2, S / 2, t * S / 2 * Math.SQRT2, 0, Math.PI * 2);
+    cx.stroke();
   }
-  // Playhead
-  const t = Math.min(1, time / state.len); cx.strokeStyle = acc; cx.lineWidth = 3;
-  cx.beginPath();
-  if (state.sweep === 'we') { cx.moveTo(t * S, 0); cx.lineTo(t * S, S); }
-  else if (state.sweep === 'sn') { cx.moveTo(0, S - t * S); cx.lineTo(S, S - t * S); }
-  else cx.arc(S / 2, S / 2, t * S / 2 * Math.SQRT2, 0, Math.PI * 2);
-  cx.stroke();
+  // Highlight manually plucked buildings
+  const now = performance.now();
+  plucks = plucks.filter(p => now - p.at < p.dur * 1000);
+  for (const p of plucks) {
+    const a = Math.max(0, 1 - (now - p.at) / (p.dur * 1000));
+    cx.globalAlpha = .3 + .7 * a;
+    fill(p.b.rings, acc);
+    cx.strokeStyle = fg; cx.lineWidth = 2.5;
+    cx.beginPath();
+    for (const r of p.b.rings) { r.forEach((pt, i) => { const [px, py] = P(pt); i ? cx.lineTo(px, py) : cx.moveTo(px, py); }); cx.closePath(); }
+    cx.stroke();
+    cx.globalAlpha = 1;
+  }
+}
+function scheduleVisual() {
+  if (src) return;
+  cancelAnimationFrame(visRaf);
+  const step = () => {
+    draw(playheadTime);
+    if (plucks.length && !src) visRaf = requestAnimationFrame(step);
+  };
+  step();
 }
 
-/* ---------- Playback ---------- */
-let actx = null, src = null, startedAt = 0, raf = 0, current = null, buildId = 0;
+/* ---------- Playback & Interactive Pluck / Scrub ---------- */
+let actx = null, liveBus = null, src = null, startedAt = 0, raf = 0, current = null, buildId = 0;
+function ensureAudio() {
+  if (!actx) {
+    actx = new AudioContext();
+    const comp = actx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.connect(actx.destination);
+    const dry = actx.createGain(); dry.gain.value = .8; dry.connect(comp);
+    const verb = actx.createConvolver(); verb.buffer = reverbIR(actx, 1.8);
+    const wet = actx.createGain(); wet.gain.value = .28; verb.connect(wet).connect(comp);
+    liveBus = actx.createGain(); liveBus.connect(dry); liveBus.connect(verb);
+  }
+  if (actx.state === 'suspended') actx.resume();
+  return actx;
+}
+function pluckNote(n, gainScale = 1) {
+  try {
+    const ac = ensureAudio(), t = ac.currentTime, f = hz(n.midi);
+    const g = ac.createGain(), p = ac.createStereoPanner(), lp = ac.createBiquadFilter();
+    p.pan.value = n.pan * .8; lp.type = 'lowpass'; lp.frequency.value = 900 + 3200 * n.vel;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.26 * n.vel * gainScale, t + .008);
+    g.gain.exponentialRampToValueAtTime(.0005, t + n.dur + .45);
+    const o1 = ac.createOscillator(); o1.type = 'triangle'; o1.frequency.value = f;
+    const o2 = ac.createOscillator(); o2.frequency.value = f * 2.76; const g2 = ac.createGain(); g2.gain.value = .18;
+    o1.connect(lp); o2.connect(g2).connect(lp); lp.connect(g).connect(p).connect(liveBus);
+    for (const osc of [o1, o2]) { osc.start(t); osc.stop(t + n.dur + .5); }
+  } catch {}
+}
 async function rebuild() {
-  stop(); current = null; $('play').disabled = $('wav').disabled = true;
+  stop(); current = null; plucks = []; $('play').disabled = $('wav').disabled = $('mid').disabled = true;
   if (!state.data) return;
   const id = ++buildId; status('Composing…', 'loading');
   const sc = score(state.data, state), buf = await render(sc, state);
   if (id !== buildId) return;
   current = { sc, buf };
-  $('play').disabled = $('wav').disabled = false;
+  $('play').disabled = $('wav').disabled = $('mid').disabled = false;
   $('cmeta').textContent = `${sc.notes.length} notes · ${sc.ticks.length} road ticks · ${state.len} s · ${SCALES[state.scale].label}`;
   status(`${sc.notes.length} buildings ring, ${state.data.buildings.length} pieces mapped.`);
   draw();
 }
-function play() {
+function startFrom(offset = 0) {
   if (!current) return;
-  actx ||= new AudioContext();
-  actx.resume();
-  src = actx.createBufferSource(); src.buffer = current.buf; src.loop = true; src.loopEnd = state.len;
-  src.connect(actx.destination); src.start(); startedAt = actx.currentTime;
+  const ac = ensureAudio();
+  if (src) { try { src.stop(); } catch {} src.disconnect(); src = null; }
+  const off = ((offset % state.len) + state.len) % state.len;
+  src = ac.createBufferSource(); src.buffer = current.buf; src.loop = true; src.loopStart = 0; src.loopEnd = state.len;
+  src.connect(ac.destination); src.start(0, off); startedAt = ac.currentTime - off;
   $('play').setAttribute('aria-pressed', 'true'); // the label stays "Play"; pressed means playing
-  const tick = () => { draw((actx.currentTime - startedAt) % state.len); raf = requestAnimationFrame(tick); };
+  cancelAnimationFrame(raf); cancelAnimationFrame(visRaf);
+  const tick = () => {
+    if (!src) return;
+    if (!ptr?.scrubbing) playheadTime = (ac.currentTime - startedAt) % state.len;
+    draw(playheadTime);
+    raf = requestAnimationFrame(tick);
+  };
   tick();
 }
+function play() { startFrom(playheadTime >= 0 ? playheadTime : 0); }
 function stop() {
   if (src) { try { src.stop(); } catch {} src.disconnect(); src = null; }
-  cancelAnimationFrame(raf); $('play').setAttribute('aria-pressed', 'false'); draw();
+  cancelAnimationFrame(raf); $('play').setAttribute('aria-pressed', 'false');
+  playheadTime = -1; lastScrubStep = -1; draw();
 }
 $('play').onclick = () => src ? stop() : play();
+const fileSlug = () => (state.name || 'place').toLowerCase().replace(/[^a-z0-9]+/g, '-');
 $('wav').onclick = () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(wavBlob(current.buf, state.len + 3));
-  a.download = `city-score-${state.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.wav`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  a.download = `city-score-${fileSlug()}.wav`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 };
+$('mid').onclick = () => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(midiBlob(current.sc, state));
+  a.download = `city-score-${fileSlug()}.mid`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+};
+
+// Interactive map: click/tap any building to highlight & pluck; drag along sweep or ArrowLeft/Right to scrub
+let ptr = null, lastScrubStep = -1;
+function clientToLocal(e) {
+  const r = cv.getBoundingClientRect(), R = state.data.R;
+  return [((e.clientX - r.left) / r.width) * 2 * R - R, R - ((e.clientY - r.top) / r.height) * 2 * R];
+}
+function hitBuilding(x, y) {
+  if (!state.data) return null;
+  let hit = null;
+  for (const b of state.data.buildings) if (pip(b.rings, x, y) && (!hit || b.h > hit.h)) hit = b;
+  return hit;
+}
+function triggerBuilding(b) {
+  if (!state.data) return;
+  const note = current?.sc.notes.find(n => n.b === b)
+    || buildingNote(b, current?.sc.maxH || Math.max(12, ...state.data.buildings.map(x => x.h)), state.data.R, state);
+  pluckNote(note);
+  const now = performance.now();
+  plucks = plucks.filter(p => p.b !== b && now - p.at < p.dur * 1000);
+  plucks.push({ b, at: now, dur: Math.max(.65, note.dur + .35) });
+  const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const pitch = names[note.midi % 12] + (Math.floor(note.midi / 12) - 1);
+  status(`Plucked ${pitch} (${Math.round(b.h)} m building).`);
+  scheduleVisual();
+}
+function scrubTo(tNorm, { seekAudio = false, pluckStep = true } = {}) {
+  if (!current) return;
+  const t = Math.max(0, Math.min(1, tNorm));
+  playheadTime = t * state.len;
+  const stepIdx = Math.min(GRID - 1, Math.floor(t * GRID));
+  if (pluckStep && stepIdx !== lastScrubStep) {
+    lastScrubStep = stepIdx;
+    for (const n of current.sc.notes.filter(n => n.s === stepIdx).slice(0, 3)) pluckNote(n, .65);
+  }
+  if (src && seekAudio) startFrom(playheadTime);
+  else draw(playheadTime);
+}
+cv.addEventListener('pointerdown', e => {
+  if (ptr || !e.isPrimary || !state.data) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  ptr = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: scrollX, sy: scrollY, type: e.pointerType, scrubbing: false };
+  if (e.pointerType === 'mouse') { try { cv.setPointerCapture(e.pointerId); } catch {} }
+});
+cv.addEventListener('pointermove', e => {
+  if (!ptr || e.pointerId !== ptr.id || !state.data) return;
+  const dx = e.clientX - ptr.x, dy = e.clientY - ptr.y, dist = Math.hypot(dx, dy);
+  if (!ptr.scrubbing) {
+    if (Math.abs(scrollY - ptr.sy) >= 4 || Math.abs(scrollX - ptr.sx) >= 4) { ptr = null; return; }
+    if (dist < 8) return;
+    if (ptr.type === 'touch' && state.sweep === 'we' && Math.abs(dy) >= Math.abs(dx)) { ptr = null; return; }
+    ptr.scrubbing = true; cv.classList.add('scrubbing');
+    try { cv.setPointerCapture(e.pointerId); } catch {}
+  }
+  const [lx, ly] = clientToLocal(e), [t] = along(lx, ly, state.data.R, state.sweep);
+  scrubTo(t, { seekAudio: false, pluckStep: !src });
+});
+function endPtr(e, cancelled) {
+  if (!ptr || e.pointerId !== ptr.id) return;
+  const p = ptr; ptr = null; cv.classList.remove('scrubbing');
+  if (cancelled || !state.data) return;
+  const scrolled = Math.abs(scrollY - p.sy) >= 4 || Math.abs(scrollX - p.sx) >= 4;
+  if (p.scrubbing) {
+    if (src) startFrom(playheadTime);
+    lastScrubStep = -1;
+  } else if (!scrolled && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 8) {
+    const [lx, ly] = clientToLocal(e), hit = hitBuilding(lx, ly);
+    if (hit) triggerBuilding(hit);
+  }
+}
+cv.addEventListener('pointerup', e => endPtr(e, false));
+cv.addEventListener('pointercancel', e => endPtr(e, true));
+cv.addEventListener('keydown', e => {
+  if (!current) return;
+  const stepT = (e.shiftKey ? 4 : 1) / GRID;
+  const curT = playheadTime >= 0 ? playheadTime / state.len : 0;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+    e.preventDefault(); scrubTo(playheadTime < 0 ? stepT : curT + stepT, { seekAudio: true, pluckStep: !src });
+  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+    e.preventDefault(); scrubTo(playheadTime < 0 ? 1 - stepT : curT - stepT, { seekAudio: true, pluckStep: !src });
+  } else if (e.key === 'Home') {
+    e.preventDefault(); scrubTo(0, { seekAudio: true, pluckStep: !src });
+  } else if (e.key === 'End') {
+    e.preventDefault(); scrubTo(1, { seekAudio: true, pluckStep: !src });
+  }
+});
 
 /* ---------- Place, controls, URL ---------- */
 // state: 'loading' (chip over the map), 'error' (panel over it, with Retry when there is something to retry),
@@ -335,6 +570,43 @@ $('retry').onclick = () => retryWith?.();
 const why = (e, what) => e?.name === 'TimeoutError' ? `The ${what} took too long to answer.`
   : e instanceof TypeError ? `The ${what} can’t be reached; check your connection.`
   : `The ${what} had a problem; try again in a moment.`;
+const RADII = [120, 200, 320], LENGTHS = [12, 20, 32];
+function parseNum(v) {
+  if (v == null) return NaN;
+  const s = String(v).trim();
+  if (!s) return NaN;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : NaN;
+}
+function safeDecode(s) { try { return decodeURIComponent(s); } catch { return null; } }
+function parseHash(hashStr) {
+  const raw = (hashStr || '').replace(/^#/, '').trim();
+  if (!raw || safeDecode(raw) === null) return null;
+  if (/(?:^|&)lat=/.test(raw)) {
+    const p = new URLSearchParams(raw);
+    const lat = parseNum(p.get('lat')), lon = parseNum(p.get('lon'));
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+    const r = parseNum(p.get('r')), l = parseNum(p.get('l'));
+    return {
+      lat, lon, R: RADII.includes(r) ? r : 200, name: (p.get('n') ?? '').trim() || 'Somewhere',
+      sweep: SWEEPS[p.get('s')] ? p.get('s') : null,
+      scale: SCALES[p.get('k')] ? p.get('k') : null,
+      len: LENGTHS.includes(l) ? l : null,
+    };
+  }
+  const parts = raw.split(',');
+  if (parts.length < 2) return null;
+  const lat = parseNum(parts[0]), lon = parseNum(parts[1]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  const r = parts.length >= 3 ? parseNum(parts[2]) : NaN;
+  const rawName = parts.slice(3).join(',');
+  const decoded = rawName ? safeDecode(rawName) : '';
+  if (decoded === null) return null;
+  return { lat, lon, R: RADII.includes(r) ? r : 200, name: decoded.trim() || 'Somewhere', sweep: null, scale: null, len: null };
+}
+function updateBridge() {
+  $('see3d').href = `../diorama/index.html#${state.lat.toFixed(5)},${state.lon.toFixed(5)},${state.R},${encodeURIComponent(state.name)}`;
+}
 const PRESETS = [['Warsaw Old Town', 52.2497, 21.0122], ['Flatiron, NYC', 40.7411, -73.9897], ['Eixample, Barcelona', 41.3936, 2.1630],
                  ['Rialto, Venice', 45.4380, 12.3359], ['Shibuya, Tokyo', 35.6595, 139.7005], ['Central Park South', 40.7681, -73.9772]];
 for (const [n, la, lo] of PRESETS) { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.onclick = () => go(la, lo, n); $('presets').append(b); }
@@ -349,44 +621,57 @@ function syncControls() {
 }
 function persist() { history.replaceState(null, '', '#' + new URLSearchParams({ lat: state.lat.toFixed(5), lon: state.lon.toFixed(5), r: state.R, n: state.name, s: state.sweep, k: state.scale, l: state.len })); }
 let loadId = 0;
-async function go(lat, lon, name) {
-  Object.assign(state, { lat, lon, name }); persist(); stop();
-  const id = ++loadId; status(`Loading ${name}…`, 'loading'); $('cname').textContent = name;
+async function go(lat, lon, name, R = state.R) {
+  const id = ++loadId; status(`Loading ${name}…`, 'loading');
   try {
-    const data = await loadArea(lat, lon, state.R);
+    const data = await loadArea(lat, lon, R);
     if (id !== loadId) return;
-    state.data = data;
-    cv.setAttribute('aria-label', `Top-down map of ${name}, ${state.R * 2} metres across, ${data.buildings.length} building pieces.`);
+    Object.assign(state, { lat, lon, name, R, data });
+    $('radius').value = R;
+    $('cname').textContent = name;
+    persist();
+    updateBridge();
+    cv.setAttribute('aria-label', `Top-down map of ${name}, ${R * 2} metres across, ${data.buildings.length} building pieces.`);
     await rebuild();
-  } catch (e) { if (id === loadId) status(`Couldn’t load ${name}. ${why(e, 'map server')}`, 'error', () => go(lat, lon, name)); }
+  } catch (e) { if (id === loadId) { $('radius').value = state.R; status(`Couldn’t load ${name}. ${why(e, 'map server')}`, 'error', () => go(lat, lon, name, R)); } }
 }
 async function search(q) {
+  const id = ++loadId;
   status(`Searching for “${q}”…`, 'loading');
   let hit;
   try {
     const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(10000) });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     [hit] = await r.json();
-  } catch (e) { return status(`Couldn’t search for “${q}”. ${why(e, 'place search')}`, 'error', () => search(q)); }
+  } catch (e) { if (id === loadId) status(`Couldn’t search for “${q}”. ${why(e, 'place search')}`, 'error', () => search(q)); return; }
+  if (id !== loadId) return;
   if (!hit) return status(`Nothing found for “${q}”. Try a street with its city.`, 'warn');
   go(+hit.lat, +hit.lon, hit.name || hit.display_name.split(',')[0]);
 }
 $('search').addEventListener('submit', e => {
   e.preventDefault(); const q = $('q').value.trim(); if (q) search(q);
 });
-$('radius').onchange = e => { state.R = +e.target.value; go(state.lat, state.lon, state.name); };
+$('radius').onchange = e => { go(state.lat, state.lon, state.name, +e.target.value); };
 $('scale').onchange = e => { state.scale = e.target.value; persist(); rebuild(); };
 $('length').onchange = e => { state.len = +e.target.value; persist(); rebuild(); };
 
 const dpr = Math.min(2, devicePixelRatio || 1); cv.width = cv.height = Math.round(S * dpr);
-const h = new URLSearchParams(location.hash.slice(1));
-if (h.get('lat') && isFinite(h.get('lat')) && isFinite(h.get('lon'))) {
-  state.R = [120, 200, 320].includes(+h.get('r')) ? +h.get('r') : 200;
-  if (SWEEPS[h.get('s')]) state.sweep = h.get('s');
-  if (SCALES[h.get('k')]) state.scale = h.get('k');
-  if ([12, 20, 32].includes(+h.get('l'))) state.len = +h.get('l');
-  syncControls(); go(+h.get('lat'), +h.get('lon'), h.get('n') || 'Somewhere');
-} else { syncControls(); go(state.lat, state.lon, state.name); }
+function applyHash(fallback) {
+  const p = parseHash(location.hash);
+  if (p) {
+    if (p.sweep) state.sweep = p.sweep;
+    if (p.scale) state.scale = p.scale;
+    if (p.len) state.len = p.len;
+    syncControls();
+    $('radius').value = p.R;
+    go(p.lat, p.lon, p.name, p.R);
+  } else if (fallback) {
+    syncControls(); updateBridge(); go(state.lat, state.lon, state.name, state.R);
+  }
+}
+window.addEventListener('hashchange', () => applyHash(false));
+updateBridge();
+applyHash(true);
 </script>
 </body>
 </html>
