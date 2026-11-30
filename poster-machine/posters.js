@@ -60,17 +60,22 @@ function headline(t) {
 
 // o: { layout: 'auto' | name, ink: 'auto' | name, seed (global reroll), total (posters in the set, for the № line) }
 function choose(item, idx, o) {
-  const r = rng(hash(item.url + item.text) + (item.seed || 0) * 7919 + o.seed * 104729);
-  const t = clean(item.text);
+  const r = rng(hash((item.url || '') + (item.text || '')) + (item.seed || 0) * 7919 + (o.seed || 0) * 104729);
+  const t = clean(item.text || '') || (item.text || '').trim() || '...';
   const g = o.layout || 'auto';
-  let layout = item.layout || (g !== 'auto' ? g : null);
+  let layout = (item.layout && Object.prototype.hasOwnProperty.call(draw, item.layout))
+    ? item.layout
+    : (g !== 'auto' && Object.prototype.hasOwnProperty.call(draw, g) ? g : null);
   if (!layout) {
     if (benchPairs(t).length >= 2 || (headline(t) && r() < .7)) layout = 'numbers';
     else if (t.split(' ').length <= 6) layout = r() < .75 ? 'shout' : 'ticker';
     else layout = pick(r, ['stack', 'grid', 'ticker', 'stack', 'shout']);
   }
   const gi = o.ink || 'auto';
-  const inkName = item.ink || (gi !== 'auto' ? gi : pick(r, Object.keys(INKS)));
+  let inkName = (item.ink && Object.prototype.hasOwnProperty.call(INKS, item.ink))
+    ? item.ink
+    : (gi !== 'auto' && Object.prototype.hasOwnProperty.call(INKS, gi) ? gi : pick(r, Object.keys(INKS)));
+  if (!Object.prototype.hasOwnProperty.call(INKS, inkName)) inkName = 'newsprint';
   return { r, t, layout, inkName, ink: INKS[inkName], idx, total: o.total };
 }
 
@@ -79,14 +84,14 @@ function frame(ctx, item, c) {
   const { ink } = c;
   ctx.fillStyle = ink.bg; ctx.fillRect(0, 0, W, H);
   font(ctx, 18, F.mono); ctx.fillStyle = ink.ink; ctx.textBaseline = 'alphabetic';
-  ctx.fillText('BOOKMARKED', M, M - 20);
+  ctx.fillText(item.custom ? 'PERSONAL' : 'BOOKMARKED', M, M - 20);
   const n = `№ ${String(c.idx + 1).padStart(2, '0')}/${String(c.total).padStart(2, '0')}`;
   ctx.textAlign = 'right'; ctx.fillText(n, W - M, M - 20); ctx.textAlign = 'left';
   ctx.fillRect(M, M - 8, W - 2 * M, 3);
   ctx.fillRect(M, H - M - 2, W - 2 * M, 3);
   font(ctx, 18, F.mono);
-  ctx.fillText(`@${item.handle}`.toUpperCase(), M, H - M + 30);
-  ctx.textAlign = 'right'; ctx.fillText(item.date.split('-').reverse().join('.'), W - M, H - M + 30); ctx.textAlign = 'left';
+  ctx.fillText(`@${item.handle || 'you'}`.toUpperCase(), M, H - M + 30);
+  ctx.textAlign = 'right'; ctx.fillText((item.date || '').split('-').reverse().join('.'), W - M, H - M + 30); ctx.textAlign = 'left';
 }
 const TOP = M + 24, BOTTOM = H - M - 24, INNER = W - 2 * M;
 
@@ -99,10 +104,10 @@ const draw = {
     for (const w of words) { if (lines.length && (lines[lines.length - 1].length + w.length < 7)) lines[lines.length - 1] += ' ' + w; else lines.push(w); }
     const bodyH = 220, availH = BOTTOM - TOP - bodyH;
     const gap = 14;
-    let sizes = lines.map(l => { font(ctx, 100, F.display); return 100 * INNER / ctx.measureText(l).width; });
+    let sizes = lines.map(l => { font(ctx, 100, F.display); return 100 * INNER / Math.max(1, ctx.measureText(l).width); });
     sizes = sizes.map(s => Math.min(s, 560));
     let heights = lines.map((l, i) => { font(ctx, sizes[i], F.display); return ascent(ctx, l); });
-    let total = heights.reduce((a, b) => a + b, 0) + gap * (lines.length - 1);
+    let total = Math.max(1, heights.reduce((a, b) => a + b, 0) + gap * (lines.length - 1));
     const k = Math.min(1, availH / total);
     sizes = sizes.map(s => s * k); heights = heights.map(h => h * k); total = total * k;
     const hi = Math.floor(r() * lines.length);
@@ -121,7 +126,7 @@ const draw = {
     const b = fitBlock(ctx, c.t, F.mono, colW, bodyH - 30, 26, 1.35);
     let by = BOTTOM - b.lines.length * b.size * 1.35 + b.size;
     b.lines.forEach(l => { ctx.fillText(l, colX, by); by += b.size * 1.35; });
-    font(ctx, 18, F.mono); ctx.fillText('→ ' + item.name.toUpperCase(), M, BOTTOM);
+    font(ctx, 18, F.mono); ctx.fillText('→ ' + (item.name || 'You').toUpperCase(), M, BOTTOM);
   },
 
   stack(ctx, item, c) {
@@ -132,7 +137,7 @@ const draw = {
     for (let s = 220; s >= 26; s -= 4) {
       font(ctx, s, F.heavy);
       const lines = wrap(ctx, text, INNER);
-      const sizes = lines.map(l => Math.min(s * 1.7, s * INNER / ctx.measureText(l).width));
+      const sizes = lines.map(l => Math.min(s * 1.7, s * INNER / Math.max(1, ctx.measureText(l).width)));
       const total = sizes.reduce((a, x) => a + x * .74 * lh + 10, 0);
       if (total <= availH) { best = { lines, sizes }; break; }
     }
@@ -213,7 +218,8 @@ const draw = {
     b.lines.forEach(l => { ctx.fillText(l, M + 4, y); y += b.size * 1.05; });
     // vertical byline on the right edge
     ctx.save(); ctx.translate(W - M + 34, TOP); ctx.rotate(Math.PI / 2);
-    font(ctx, 18, F.mono); ctx.fillText(`${item.name.toUpperCase()} — X.COM/${item.handle.toUpperCase()}`, 0, 0); ctx.restore();
+    const byline = item.url ? `${(item.name || 'You').toUpperCase()} — X.COM/${(item.handle || 'you').toUpperCase()}` : `${(item.name || 'You').toUpperCase()} — PERSONAL EDITION`;
+    font(ctx, 18, F.mono); ctx.fillText(byline, 0, 0); ctx.restore();
   },
 
   ticker(ctx, item, c) {
@@ -227,7 +233,7 @@ const draw = {
       ctx.fillStyle = i % 2 ? ink.ink : ink.acc; ctx.fillRect(0, y, W * 2, band);
       ctx.fillStyle = i % 2 ? ink.bg : ink.on;
       font(ctx, band * .78, F.display);
-      const pw = ctx.measureText(phrase).width; const off = (i * 137) % pw;
+      const pw = Math.max(40, ctx.measureText(phrase).width); const off = (i * 137) % pw;
       for (let x = -off; x < W * 2; x += pw) ctx.fillText(phrase, x, y + band * .86);
     }
     ctx.restore();
@@ -241,7 +247,7 @@ const draw = {
     ctx.lineWidth = 6; ctx.strokeStyle = ink.ink; ctx.strokeRect(cx, cy, cardW, cardH);
     ctx.fillStyle = ink.ink; let y = cy + 50 + b.size;
     font(ctx, b.size, F.heavy); b.lines.forEach(l => { ctx.fillText(l, cx + 40, y); y += b.size * 1.12; });
-    font(ctx, 20, F.mono); ctx.fillText('— ' + item.name.toUpperCase(), cx + 40, cy + cardH - 36);
+    font(ctx, 20, F.mono); ctx.fillText('— ' + (item.name || 'You').toUpperCase(), cx + 40, cy + cardH - 36);
   },
 };
 
@@ -254,4 +260,95 @@ function renderPoster(canvas, item, idx, scale, o) {
   frame(ctx, item, c);
   draw[c.layout](ctx, item, c);
   return c;
+}
+
+// ---------- Personal Editions & palette helpers (shared by Poster Machine and Bookmark Zine) ----------
+const LAB_BOOKMARKS_KEY = 'lab-bookmarks';
+const HTML_ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+function escHtml(s) { return String(s ?? '').replace(/[&<>"']/g, ch => HTML_ESC[ch]); }
+function parseHexColor(s) {
+  if (typeof s !== 'string') return null;
+  const m = /^#?([0-9a-f]{6})$/i.exec(s.trim());
+  return m ? '#' + m[1].toLowerCase() : null;
+}
+function hexLuminance(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const lin = c => { c /= 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; };
+  return .2126 * lin(n >> 16) + .7152 * lin((n >> 8) & 255) + .0722 * lin(n & 255);
+}
+function contrastOn(hex) {
+  const L = hexLuminance(hex);
+  const cDark = (Math.max(L, hexLuminance('#111111')) + .05) / (Math.min(L, hexLuminance('#111111')) + .05);
+  const cLight = (Math.max(L, hexLuminance('#f2f0eb')) + .05) / (Math.min(L, hexLuminance('#f2f0eb')) + .05);
+  return cDark >= cLight ? '#111111' : '#f2f0eb';
+}
+function todayIsoLocal() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function makeBookmarkId() {
+  return 'u-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+}
+function normalizeLabBookmark(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.text !== 'string') return null;
+  const text = raw.text.trim().slice(0, 400);
+  if (!text) return null;
+  const id = typeof raw.id === 'string' && /^[\w-]{1,64}$/.test(raw.id.trim()) ? raw.id.trim() : makeBookmarkId();
+  const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 40) : 'You';
+  const handle = typeof raw.handle === 'string' && raw.handle.trim()
+    ? raw.handle.trim().replace(/^@+/, '').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 24) || 'you'
+    : 'you';
+  const date = typeof raw.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.date) ? raw.date : todayIsoLocal();
+  const url = typeof raw.url === 'string' && /^https?:\/\//i.test(raw.url.trim()) ? raw.url.trim() : '';
+  return { id, name, handle, date, url, text, custom: true };
+}
+function loadLabBookmarks() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LAB_BOOKMARKS_KEY) || '[]');
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const item of parsed) {
+      const norm = normalizeLabBookmark(item);
+      if (norm && !seen.has(norm.id)) { seen.add(norm.id); out.push(norm); }
+    }
+    return out;
+  } catch { return []; }
+}
+function saveLabBookmarks(list) {
+  try {
+    const cleanList = list.map(normalizeLabBookmark).filter(Boolean);
+    localStorage.setItem(LAB_BOOKMARKS_KEY, JSON.stringify(cleanList));
+    return true;
+  } catch { return false; }
+}
+function parseBulkNotes(raw, { name = 'You', handle = 'you', date = todayIsoLocal() } = {}) {
+  const src = String(raw || '').trim();
+  if (!src) return [];
+  const hasBlank = /\r?\n\s*\r?\n/.test(src);
+  const chunks = hasBlank ? src.split(/\r?\n\s*\r?\n+/) : src.split(/\r?\n+/);
+  const cleanName = String(name || 'You').trim().slice(0, 40) || 'You';
+  const cleanHandle = String(handle || cleanName.toLowerCase().replace(/\s+/g, '') || 'you')
+    .replace(/^@+/, '').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 24) || 'you';
+  return chunks
+    .map(c => c.replace(/\s+/g, ' ').trim().slice(0, 400))
+    .filter(Boolean)
+    .map(text => normalizeLabBookmark({ id: makeBookmarkId(), name: cleanName, handle: cleanHandle, date, url: '', text }));
+}
+function readDailyPageNotes() {
+  try {
+    const db = JSON.parse(localStorage.getItem('daily-page') || 'null');
+    if (!db || typeof db !== 'object' || !db.days || typeof db.days !== 'object') return [];
+    const keys = Object.keys(db.days).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort().reverse();
+    const out = [];
+    for (const k of keys) {
+      const notes = typeof db.days[k]?.notes === 'string' ? db.days[k].notes.trim() : '';
+      if (!notes) continue;
+      const paras = notes.split(/\r?\n\s*\r?\n+/).map(p => p.replace(/\s+/g, ' ').trim().slice(0, 400)).filter(Boolean);
+      for (const text of paras) {
+        out.push(normalizeLabBookmark({ id: makeBookmarkId(), name: 'Daily Page', handle: 'daily', date: k, url: '', text }));
+      }
+    }
+    return out;
+  } catch { return []; }
 }
