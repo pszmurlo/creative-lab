@@ -11,7 +11,7 @@
 <style>
   /* Layout: header, then a 30-slot grid (one per day); filled slots play their loader, empty ones wait */
   :root { --ink: #111; --tile: #f4f2ed; }
-  @media (prefers-color-scheme: dark) { :root { --ink: #f2f0eb; --tile: #1e1e1c; } }
+  @media screen and (prefers-color-scheme: dark) { :root { --ink: #f2f0eb; --tile: #1e1e1c; } }
   .wrap { max-width: 1180px; margin: 0 auto; padding: 32px max(16px, 4vw) 80px; }
   header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px 32px;
            border-bottom: 3px solid var(--line); padding-bottom: 16px; margin: 16px 0 24px; }
