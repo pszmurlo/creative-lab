@@ -202,9 +202,12 @@
     return items.filter(function (li) { return !li.hidden; }).map(function (li) { return li.querySelector('a'); });
   }
 
-  // build tag chips from the tags already on the page
-  var tagSet = {};
-  items.forEach(function (li) { tagsOf(li).forEach(function (t) { tagSet[t] = true; }); });
+  // build tag chips from the tags already on the page: only tags shared by 2+ pieces, most used first
+  var tagCount = {};
+  items.forEach(function (li) { tagsOf(li).forEach(function (t) { tagCount[t] = (tagCount[t] || 0) + 1; }); });
+  var chipTags = Object.keys(tagCount)
+    .filter(function (t) { return tagCount[t] >= 2; })
+    .sort(function (a, b) { return tagCount[b] - tagCount[a] || (a < b ? -1 : a > b ? 1 : 0); });
   function chip(label, value, pressed) {
     var b = document.createElement('button');
     b.type = 'button'; b.textContent = label; b.dataset.tag = value;
@@ -213,7 +216,7 @@
     return b;
   }
   tagBox.appendChild(chip('all', '', true));
-  Object.keys(tagSet).sort().forEach(function (t) { tagBox.appendChild(chip(t, t, false)); });
+  chipTags.forEach(function (t) { tagBox.appendChild(chip(t, t, false)); });
   function syncChips() {
     Array.prototype.forEach.call(tagBox.querySelectorAll('button'), function (b) {
       b.setAttribute('aria-pressed', b.dataset.tag === activeTag ? 'true' : 'false');
