@@ -143,7 +143,7 @@
 const $ = id => document.getElementById(id);
 const { store, pad2, hhmm, dayKey, sky, getPlace, promptFor } = Brief;
 const savedCfg = store.get('morning-slip', {});
-const cfg = Object.assign({ paper: 58 }, { paper: savedCfg.paper }, {
+const cfg = Object.assign({ paper: savedCfg.paper == 80 ? 80 : 58 }, {
   sections: Object.assign({ weather: true, tasks: true, habits: true, shared: true, prompt: true }, savedCfg.sections),
 });
 // Merge into what is stored, so the city (kept by Brief) and anything another tab wrote survive
