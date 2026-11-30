@@ -172,8 +172,21 @@ const fontsReady = document.fonts?.load
   : Promise.resolve();
 
 function draw(data) {
-  const W = cfg.paper == 80 ? 576 : 384, M = Math.round(W * .05), k = W / 384;
-  const c = document.createElement('canvas'); c.width = W; c.height = 6000;
+  // Lay the slip out once on a 1px canvas to measure it, then again on a canvas exactly that tall,
+  // so a long task list never runs off the bottom (resizing the canvas clears it)
+  const c = document.createElement('canvas'); c.width = cfg.paper == 80 ? 576 : 384; c.height = 1;
+  c.height = layout(data, c);
+  layout(data, c);
+
+  // Convert to pure black and white
+  const x = c.getContext('2d'), img = x.getImageData(0, 0, c.width, c.height), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const v = (d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114) < 150 ? 0 : 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+  x.putImageData(img, 0, 0);
+  return c;
+}
+// Draws the slip onto c and returns the height it needs
+function layout(data, c) {
+  const W = c.width, M = Math.round(W * .05), k = W / 384;
   const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, c.height); x.fillStyle = '#000'; x.strokeStyle = '#000';
   let y = M;
   const font = (sz, fam = 'Space Mono', wt = 400) => x.font = `${wt} ${Math.round(sz * k)}px ${FONTS[fam] || fam}`;
@@ -308,14 +321,7 @@ function draw(data) {
 
   rule(false); text(`creative lab · ${hhmm(now.getHours() * 60 + now.getMinutes())}`, 12, { align: 'center' });
   y += M;
-
-  // Crop and convert to pure black and white
-  const out = document.createElement('canvas'); out.width = W; out.height = Math.min(c.height, Math.ceil(y));
-  const o = out.getContext('2d'); o.drawImage(c, 0, 0);
-  const img = o.getImageData(0, 0, W, out.height), d = img.data;
-  for (let i = 0; i < d.length; i += 4) { const v = (d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114) < 150 ? 0 : 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
-  o.putImageData(img, 0, 0);
-  return out;
+  return Math.ceil(y);
 }
 function drawIcon(x, kind, ox, oy, s, k) {
   x.save(); x.translate(ox, oy); x.lineWidth = 4 * k; x.lineCap = 'round'; x.lineJoin = 'round';
