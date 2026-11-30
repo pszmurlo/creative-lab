@@ -180,7 +180,7 @@ function draw(target = ctx, scaleTo = cv.width / W) {
   d.green.forEach(r => flat(r, S.green));
   d.water.forEach(r => flat(r, S.water));
   for (const r of d.roads) {
-    const w = ROAD_W[r.cls] ?? 5;
+    const w = Object.hasOwn(ROAD_W, r.cls) ? ROAD_W[r.cls] : 5;
     const [ax, ay] = Pg(r.a, 0), [bx, by] = Pg(r.b, 0);
     c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by);
     c.strokeStyle = r.cls === 'rail' || r.cls === 'transit' ? S.line : S.road;
@@ -269,13 +269,14 @@ function parseNum(v) {
   return Number.isFinite(n) ? n : NaN;
 }
 function safeDecode(s) { try { return decodeURIComponent(s); } catch { return null; } }
+const MAX_LAT = 85.05; // web-map tiles stop here; nearer the poles the tile range blows up
 function parseHash(hashStr) {
   const raw = (hashStr || '').replace(/^#/, '').trim();
   if (!raw || safeDecode(raw) === null) return null;
   if (/(?:^|&)lat=/.test(raw)) {
     const p = new URLSearchParams(raw);
     const lat = parseNum(p.get('lat')), lon = parseNum(p.get('lon'));
-    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > MAX_LAT || Math.abs(lon) > 180) return null;
     const r = parseNum(p.get('r'));
     const R = RADII.includes(r) ? r : 200;
     const name = (p.get('n') ?? '').trim() || 'Somewhere';
@@ -284,7 +285,7 @@ function parseHash(hashStr) {
   const parts = raw.split(',');
   if (parts.length < 2) return null;
   const lat = parseNum(parts[0]), lon = parseNum(parts[1]);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > MAX_LAT || Math.abs(lon) > 180) return null;
   const r = parts.length >= 3 ? parseNum(parts[2]) : NaN;
   const R = RADII.includes(r) ? r : 200;
   const rawName = parts.slice(3).join(',');
