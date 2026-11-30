@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Perfect Parking</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  /* Layout: title and controls on the left, the plot (an SVG sheet of paper) on the right.
+     Narrow screens put the result first: title, then the sheet, then the controls (.stage-first, proposed for lab.css).
+     Printing shows only the sheet, at true size. */
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 32px max(16px, 3vw) 64px; }
+  .stage-first { --side: 330px; display: grid; gap: 0 32px; align-items: start;
+                 grid-template-columns: minmax(0, var(--side)) minmax(0, 1fr); grid-template-rows: auto 1fr;
+                 grid-template-areas: "intro stage" "controls stage"; }
+  .stage-first > .intro { grid-area: intro; }
+  .stage-first > .controls { grid-area: controls; }
+  .stage-first > .stagewrap { grid-area: stage; }
+  @media (max-width: 860px) {
+    .stage-first { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "intro" "stage" "controls"; }
+    .stage-first > .stagewrap { position: static; margin-bottom: 28px; }
+  }
+  /* Header shared with Parking Calendar: back link and the sibling page, then the title */
+  .crumbs { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; }
+  h1 { font: 400 clamp(52px, 7vw, 92px)/.85 var(--display); text-transform: uppercase; margin: 14px 0 12px; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); margin: 0 0 22px; }
+  fieldset { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: 6px; }
+  legend, label { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 0; }
+  label { display: grid; gap: 6px; margin-bottom: 12px; }
+  label output { font-weight: 400; color: var(--dim); }
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+  input[type=range] { width: 100%; accent-color: var(--acc); }
+  .stats { color: var(--dim); font-size: 12px; margin-top: 12px; }
+  .stats b { color: var(--fg); }
+  .fossils { border-top: 2px solid var(--line); padding-top: 14px; margin-top: 18px; }
+  .fossil-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .fossil-actions button { font-size: 11px; padding-inline: 8px; }
+  .fossil-status { min-height: 1.5em; margin: 8px 0 0; color: var(--dim); font-size: 12px; }
+  .fossil-status[data-state="error"] { color: var(--acc-text); }
+  .paper { background: #fbfaf6; box-shadow: 0 1px 0 var(--line), 0 18px 40px -20px rgb(0 0 0 / .45); border: 1px solid rgb(0 0 0 / .2); }
+  .paper svg { display: block; width: 100%; height: auto; }
+  .hint { color: var(--dim); font-size: 12px; margin-top: 10px; }
+  .note { color: var(--dim); font-size: 12px; }
+
+  @media print {
+    body { background: #fff; }
+    .wrap { padding: 0; max-width: none; display: block; }
+    .intro, .controls, .hint { display: none !important; }
+    .paper { border: 0; box-shadow: none; background: #fff; }
+    .paper svg { width: var(--pw); height: var(--ph); }
+  }
+</style>
+<style id="pagesize">@page { size: 297mm 420mm; margin: 0; }</style>
+</head>
+<body>
+<main class="wrap stage-first">
+  <header class="intro">
+    <nav class="crumbs" aria-label="Related pages"><a class="back" href="../">← Creative Lab</a><a class="back" href="../parking-calendar/">Calendar →</a></nav>
+    <h1>Perfect<br>parking<span>.</span></h1>
+    <p class="lede">Plotter drawings of parallel parking. Each car reverses in on full right lock, then full left lock, the two-arc move from the maths of perfect parking. Grey ghosts show the body, red lines trace its corners.</p>
+  </header>
+
+  <div class="stagewrap">
+    <div class="paper" id="sheet"></div>
+    <p class="hint" id="hint"></p>
+  </div>
+
+  <div class="controls">
+    <fieldset><legend>Layout</legend><div class="seg" id="layout"></div></fieldset>
+    <fieldset><legend>Paper</legend><div class="seg" id="paper"></div></fieldset>
+    <label for="ghosts"><span>Ghosts <output id="ghostsv" for="ghosts"></output></span><input type="range" id="ghosts" min="4" max="40" value="14"></label>
+    <label for="count"><span>Cars <output id="countv" for="count"></output></span><input type="range" id="count" min="1" max="24" value="12"></label>
+    <fieldset><legend>Pens</legend><div class="seg" id="pens"></div></fieldset>
+    <div class="seg">
+      <button type="button" id="reroll">Reroll<span class="kbd-hint"> (R)</span></button>
+      <button type="button" class="primary" id="svg">Download SVG</button>
+    </div>
+    <section class="fossils" aria-labelledby="fossil-title">
+      <h2 id="fossil-title" class="stats">Browser Fossil <b>v1</b></h2>
+      <div class="fossil-actions">
+        <button type="button" id="fossil-copy">Copy fossil URL</button>
+        <button type="button" id="fossil-download">Download JSON</button>
+        <button type="button" id="fossil-import">Import JSON</button>
+      </div>
+      <input id="fossil-file" type="file" accept=".json,application/json" hidden>
+      <p class="fossil-status" id="fossil-status" role="status" aria-live="polite"></p>
+      <p class="note">A small local artifact containing only the controls, metadata, and format versions needed to rebuild this drawing. No image or data is uploaded.</p>
+    </section>
+    <p class="stats" id="stats"></p>
+    <p class="note">The SVG is sized in millimetres with one layer per pen, ready for Inkscape, AxiDraw or vpype. Printing gives the sheet at true size. For twelve dated sheets, see the <a href="../parking-calendar/">Parking Calendar</a>. Inspired by Simon Blackburn's "The geometry of perfect parking"; the gaps shown here come from this simulation, not his formula.</p>
+  </div>
+</main>
+
+<script src="../fossils.js"></script>
+<script src="plot.js"></script>
+<script>
+
+/* ---------- UI ---------- */
+const $ = id => document.getElementById(id);
+const state = { layout: 'grid', paper: 'A3', pens: 2, ghosts: 14, count: 12, seed: 1 };
+const seg = (el, key, opts) => {
+  for (const [v, label] of opts) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.dataset.v = v;
+    b.onclick = () => { state[key] = typeof state[key] === 'number' ? +v : v; render(); };
+    $(el).append(b);
+  }
+};
+seg('layout', 'layout', [['grid', 'Study grid'], ['street', 'Street'], ['rosette', 'Rosette']]);
+seg('paper', 'paper', [['A4', 'A4'], ['A3', 'A3'], ['Square', '30 cm']]);
+seg('pens', 'pens', [[1, 'One pen'], [2, 'Two pens']]);
+
+let last = '';
+function render(updateUrl = true) {
+  for (const k of ['layout', 'paper', 'pens']) $(k).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v == state[k])));
+  $('ghosts').value = state.ghosts; $('count').value = state.count;
+  $('ghostsv').textContent = state.ghosts; $('countv').textContent = state.count;
+  const [PW, PH] = PAPERS[state.paper]; // print at true size
+  $('pagesize').textContent = `@page { size: ${PW}mm ${PH}mm; margin: 0; }`;
+  document.documentElement.style.setProperty('--pw', PW + 'mm'); document.documentElement.style.setProperty('--ph', PH + 'mm');
+  const r = build(state); last = svg(r, state);
+  $('sheet').innerHTML = last;
+  const mm = [...r.pen1, ...r.pen2].reduce((s, l) => s + len(l), 0);
+  const gaps = r.events.map(e => e.m.gap);
+  $('stats').innerHTML = `<b>${r.pen1.length + r.pen2.length}</b> strokes · <b>${(mm / 1000).toFixed(1)} m</b> of ink · gaps <b>${Math.min(...gaps).toFixed(2)}–${Math.max(...gaps).toFixed(2)} m</b>`;
+  $('hint').innerHTML = `Seed ${state.seed} · ${state.paper}<span class="kbd-hint"> · press R to reroll</span>`; // numbers only, safe as HTML
+  if (updateUrl) history.replaceState(null, '', '#' + new URLSearchParams(Object.entries(state)).toString());
+}
+$('ghosts').oninput = e => { state.ghosts = +e.target.value; render(); };
+$('count').oninput = e => { state.count = +e.target.value; render(); };
+$('reroll').onclick = () => { state.seed = Math.floor(Math.random() * 1e6); render(); };
+document.addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.altKey) return; if ((e.key === 'r' || e.key === 'R') && !e.target.closest('input')) $('reroll').click(); });
+$('svg').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([last], { type: 'image/svg+xml' }));
+  a.download = `parking-${state.layout}-${state.seed}.svg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+
+/* ---------- Browser Fossils ---------- */
+const Fossils = window.BrowserFossils;
+function fossilStatus(message, error = false) {
+  const el = $('fossil-status'); el.textContent = message;
+  if (error) el.dataset.state = 'error'; else delete el.dataset.state;
+}
+const fossil = () => Fossils.createFossil('perfect-parking', state, {
+  title: `Perfect Parking · ${state.layout} · ${state.paper} · seed ${state.seed}`,
+});
+async function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    try { await navigator.clipboard.writeText(text); return; } catch {}
+  }
+  const field = document.createElement('textarea');
+  field.value = text; field.setAttribute('readonly', ''); field.style.position = 'fixed'; field.style.opacity = '0';
+  document.body.append(field); field.select();
+  let ok = false;
+  try { ok = Boolean(document.execCommand?.('copy')); }
+  finally { field.remove(); }
+  if (!ok) throw new Fossils.FossilError('copy-unavailable', 'Copy is unavailable in this browser; download the JSON fossil instead.');
+}
+$('fossil-copy').onclick = async () => {
+  try {
+    const url = new URL(location.href);
+    url.hash = `fossil=${await Fossils.encodeFragment(fossil())}`;
+    await copyText(url.href);
+    fossilStatus('Fossil URL copied.');
+  } catch (error) { fossilStatus(`Couldn’t copy this fossil. ${error.message}`, true); }
+};
+$('fossil-download').onclick = () => {
+  try {
+    const text = Fossils.serializeFossil(fossil());
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = `perfect-parking-${state.layout}-${state.seed}.fossil.json`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    fossilStatus('Fossil JSON downloaded.');
+  } catch (error) { fossilStatus(`Couldn’t download this fossil. ${error.message}`, true); }
+};
+$('fossil-import').onclick = () => $('fossil-file').click();
+function installFossil(value, source, keepUrl = false) {
+  if (value.app.id !== 'perfect-parking') throw new Fossils.FossilError('wrong-app', `This is a ${value.app.id} fossil, not a Perfect Parking fossil.`);
+  Object.assign(state, value.state);
+  render(!keepUrl);
+  fossilStatus(`${source} fossil loaded · seed ${state.seed}.`);
+}
+$('fossil-file').onchange = async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    if (file.size > Fossils.LIMITS.fileBytes) throw new Fossils.FossilError('file-too-large', `The fossil file is ${file.size} bytes; the maximum is ${Fossils.LIMITS.fileBytes}.`);
+    installFossil(Fossils.parseFossilBytes(await file.arrayBuffer()), 'JSON');
+  } catch (error) { fossilStatus(`Couldn’t import this fossil. ${error.message}`, true); }
+  finally { event.target.value = ''; }
+};
+
+async function initialize() {
+  try {
+    const fragment = Fossils.fragmentFromHash(location.hash);
+    if (fragment !== null) installFossil(await Fossils.decodeFragment(fragment), 'URL', true);
+    else { Object.assign(state, Fossils.normalizeLegacyState('perfect-parking', new URLSearchParams(location.hash.slice(1)))); render(); }
+  } catch (error) {
+    Object.assign(state, Fossils.normalizeLegacyState('perfect-parking', new URLSearchParams()));
+    render();
+    fossilStatus(`Couldn’t open this fossil. ${error.message}`, true);
+  }
+}
+initialize();
+</script>
+</body>
+</html>
