@@ -427,9 +427,6 @@ $('svg').onclick = () => {
 };
 window.addEventListener('hashchange', () => { readHash(); render({ updateUrl: false }); });
 
-// Expose clean export hook for verification without touching DOM focus
-window.exportOptimizedSvg = buildExportSvg;
-
 readHash();
 render();
 </script>

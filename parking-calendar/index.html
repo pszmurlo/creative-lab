@@ -346,9 +346,6 @@ $('all').onclick = async () => {
 };
 window.addEventListener('hashchange', () => { readHash(); render({ updateUrl: false }); });
 
-// Expose clean export hook for verification
-window.exportCalendarSvg = m => buildMonthSvg(m, true);
-
 initCards();
 readHash();
 render();

@@ -406,11 +406,3 @@ function svg(r, o, extra = '', opts = {}) {
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${r.PW}mm" height="${r.PH}mm" viewBox="0 0 ${r.PW} ${r.PH}" role="img" aria-label="Plot of ${r.events.length} parallel parking manoeuvres">`
     + layer('pen1', '1 cars', '#111', pen1, .25) + layer('pen2', '2 traces', ink2, pen2, .3) + text + extra + '</svg>';
 }
-
-if (typeof window !== 'undefined') {
-  window.PLOT = {
-    mulberry32, randomCar, outline, place, manoeuvre, drawEvent, bounds, tx,
-    PAPERS, fitInto, build, len, d, svg,
-    vectorText, measureVectorText, labelPaths, penUpDistance, optimizePaths, optimizePlot,
-  };
-}
