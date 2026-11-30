@@ -841,7 +841,7 @@
 
     $('totalcount').textContent = `· ${total} ${unit}`;
     $('summary-note').textContent = room
-      ? `${total} parts across ${inv.length} unique part types (${m.w} × ${m.d} studs). Build on a ${m.base || '32 × 32'} baseplate (not in the list).`
+      ? `${total} parts across ${inv.length} unique part types (${m.w} × ${m.d} studs).`
       : `${total} total bricks across ${inv.length} unique part types (${state.size} × ${state.size} studs, ${PALETTES[state.palette].label}). Build on a ${SIZE_CFG[state.size].base} baseplate.`;
     renderPartsList($('allparts'), m.bricks);
 
@@ -1178,6 +1178,7 @@
   }
   async function openBooklet() {
     await buildBooklet();
+    if (rooms()) return;
     state.bookletOpen = true;
     $('viewer').hidden = true;
     $('booklet').hidden = false;
@@ -1211,7 +1212,7 @@
     state.room = i; $('model').value = String(i);
     state.model = m; state.steps = buildSteps(m);
     state.step = 1; state.all = true;
-    $('mnote').textContent = m.note;
+    $('mnote').textContent = `${m.note} Build it on a ${m.base || '32 × 32'} baseplate (not in the list).`;
     $('room-booklet').href = `../brick-room/booklet.html#m=${i}`;
     updateHashAndLinks();
     updateUI();
