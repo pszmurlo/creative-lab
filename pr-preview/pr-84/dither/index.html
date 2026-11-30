@@ -240,9 +240,16 @@ async function camera(facing = state.facing) {
     await video.play();
     if (req !== camReqId || state.photo) { stopCam(); return; }
     state.live = true;
-    state.mirror = facing === 'user';
+    // facingMode is only a request: trust what the browser says it opened, when it says (desktop webcams often don't)
+    const actual = s.getVideoTracks()[0]?.getSettings?.().facingMode;
+    if (actual === 'user' || actual === 'environment') state.facing = actual;
+    state.mirror = state.facing === 'user';
     $('mirror').setAttribute('aria-pressed', String(state.mirror));
-    $('src').textContent = `camera live (${facing === 'environment' ? 'rear' : 'front'}) · drop or paste any photo`;
+    $('src').textContent = `camera live (${state.facing === 'environment' ? 'rear' : 'front'}) · drop or paste any photo`;
+    // Device labels and the full list are only reliable once permission is granted: hide Flip with a single camera
+    navigator.mediaDevices.enumerateDevices?.().then(ds => {
+      if (req === camReqId) $('flip').hidden = ds.filter(d => d.kind === 'videoinput').length < 2;
+    }).catch(() => {});
   } catch {
     if (req !== camReqId || state.photo) return;
     $('src').textContent = 'no camera: showing test scene · drop or paste a photo';
@@ -350,7 +357,7 @@ $('mirror').onclick = () => toggle('mirror', 'mirror');
 $('invert').onclick = () => toggle('invert', 'invert');
 $('snap').onclick = takePhoto; $('strip').onclick = takeStrip;
 $('flip').onclick = () => { if (state.photo) clearPhoto(); camera(state.facing === 'user' ? 'environment' : 'user'); };
-$('usecam').onclick = () => { clearPhoto(); $('flip').focus(); camera(state.facing); };
+$('usecam').onclick = () => { clearPhoto(); ($('flip').hidden ? $('snap') : $('flip')).focus(); camera(state.facing); };
 $('file').onchange = e => { if (e.target.files.length) loadPhoto(e.target.files); e.target.value = ''; };
 const stage = $('stage');
 ['dragenter', 'dragover'].forEach(t => stage.addEventListener(t, e => { e.preventDefault(); stage.classList.add('over'); }));

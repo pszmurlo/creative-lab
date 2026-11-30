@@ -53,6 +53,7 @@
   figcaption b { display: block; font: 400 26px/1.05 var(--display); text-transform: uppercase; }
   figcaption span { color: var(--dim); font-size: 12px; }
   figcaption a { color: inherit; }
+  figcaption .resume { font: inherit; color: inherit; background: none; border: 0; padding: 4px 0; text-decoration: underline; cursor: pointer; }
   .score { font: 400 64px/1 var(--display); color: var(--acc-text); }
   .score small { font: 12px var(--mono); color: var(--dim); display: block; letter-spacing: .1em; text-transform: uppercase; }
   h2 { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; margin: 28px 0 10px; }
@@ -70,7 +71,7 @@
     :root { --bg: #fff; --fg: #111; --dim: #444; --line: #111; --field: #fff; --acc-text: #111; color-scheme: light; }
     html, body { background: #fff !important; color: #111 !important; color-scheme: light !important; }
     .wrap { max-width: none; padding: 0; }
-    .back, header, .photos, .bar, h2, .runners, .credit, .grid-overlay, .frame video { display: none !important; }
+    .back, header, .photos, .bar, h2, .runners, .credit, .grid-overlay, .frame video, .live-note { display: none !important; }
     .postcard-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #111; padding-bottom: 4mm; margin-bottom: 6mm; }
     .postcard-head b { font: 400 24pt/1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
     .postcard-head span { font: 700 9pt var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #444; }
@@ -230,7 +231,9 @@ function mount(frame, media, ov, ...extra) {
 /* ---------- State and rendering ---------- */
 const photos = []; // { url, name, fp, el }
 let current = null; // { kind: 'photo' | 'painting' | 'cam', item, fp, matches, pick }
-let lastRightKey = '';
+let lastRightKey = '', lastListKey = '', lastScore = '';
+let camHold = false; // live webcam: the user picked a runner-up, so ranking pauses until they resume
+let runnersPressed = false; // a press is in progress on the runners: a live rebuild now would swallow the click
 
 function paintingCaption(p, flip) {
   const f = document.createDocumentFragment();
@@ -260,22 +263,37 @@ function renderRight(forceRunners = true) {
       img.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'cubic-bezier(.23, 1, .32, 1)' });
     });
   }
-  const kind = scoreKind();
-  $('score').innerHTML = `${pct(m.d)}%<small>${kind}</small>`;
-  $('postscore').textContent = `${pct(m.d)}% ${kind}`;
+  const kind = scoreKind(), score = `${pct(m.d)}%<small>${kind}</small>`;
+  // Write only on change: #score is a live region and the webcam re-renders ~3 times a second
+  if (score !== lastScore) { lastScore = score; $('score').innerHTML = score; $('postscore').textContent = `${pct(m.d)}% ${kind}`; }
   const moodIds = [...(current.kind === 'painting' ? [current.item] : []), ...matches.map(x => x.p)].slice(0, 5).map(p => p.id);
   $('mood').href = `../moodboard/#ids=${moodIds.join(',')}`;
-  // Runners-up (preserve keyboard focus when selecting a runner-up, and skip rebuilding during live webcam focus)
+  // Runners-up: rebuilt only when the list itself changes (or on an explicit pick/re-rank, keeping keyboard focus);
+  // a live webcam tick that leaves the list alone just updates the numbers in place, so clicks are never lost.
+  // While focus is in the list or a press is under way there, live ticks don't rebuild it at all.
   const runnersEl = $('runners'), hadFocus = runnersEl.contains(document.activeElement);
   const focusIdx = hadFocus ? [...runnersEl.querySelectorAll('button')].indexOf(document.activeElement) : -1;
-  if (forceRunners || !hadFocus) {
+  const listKey = matches.map(r => `${r.p.id}:${r.flip}`).join();
+  if (!forceRunners && listKey === lastListKey) {
+    runnersEl.querySelectorAll('button').forEach((b, i) => {
+      const r = matches[i], txt = `${pct(r.d)}%`, em = b.querySelector('em');
+      b.setAttribute('aria-pressed', String(i === pick));
+      if (em.textContent !== txt) { em.textContent = txt; b.setAttribute('aria-label', `${r.p.t} by ${r.p.a}, ${txt} match`); }
+    });
+  } else if (forceRunners || (!hadFocus && !runnersPressed)) {
+    lastListKey = listKey;
+    const shown = matches;
     runnersEl.replaceChildren(...matches.map((r, i) => {
       const li = document.createElement('li'), b = document.createElement('button');
       b.type = 'button'; b.className = 'pick framed'; b.setAttribute('aria-pressed', String(i === pick));
       const img = paintingImg(r.p, r.flip); img.alt = ''; img.loading = 'lazy';
       const cap = document.createElement('span'); cap.className = 'caption'; cap.innerHTML = `<em>${pct(r.d)}%</em> `; cap.append(r.p.t.length > 48 ? r.p.t.slice(0, 46) + '…' : r.p.t);
       b.setAttribute('aria-label', `${r.p.t} by ${r.p.a}, ${pct(r.d)}% match`);
-      b.onclick = () => { current.pick = i; renderRight(true); };
+      b.onclick = () => {
+        // Pick from the list as shown, and hold it if the webcam is live
+        if (current.kind === 'cam' && !camHold) { camHold = true; camCaption(); say('Holding this match. Choose Resume live matching to go back to live.'); }
+        current.matches = shown; current.pick = i; renderRight(true);
+      };
       b.append(img, cap); li.append(b); return li;
     }));
     if (focusIdx >= 0) runnersEl.querySelectorAll('button')[focusIdx]?.focus();
@@ -308,8 +326,18 @@ function snapshotCam() {
   const x = c.getContext('2d'); x.translate(c.width, 0); x.scale(-1, 1); x.drawImage(camVideo, 0, 0);
   return c.toDataURL('image/jpeg', 0.92);
 }
+function camCaption() {
+  const note = document.createElement('span'); note.className = 'live-note';
+  if (camHold) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'resume'; b.textContent = 'Resume live matching';
+    b.onclick = () => { camHold = false; camCaption(); $('cam').focus(); say('Live matching resumed.'); };
+    note.append('Holding your pick · ', b);
+  } else note.textContent = 'Matching at 3 fps · click Stop webcam to freeze';
+  $('leftcap').replaceChildren(Object.assign(document.createElement('b'), { textContent: 'Live webcam' }), note);
+}
 function stopCam({ freeze = false } = {}) {
-  camReqId++;
+  camReqId++; camHold = false;
+  $('score').setAttribute('aria-live', 'polite');
   clearTimeout(camTimer); camTimer = 0;
   const snapUrl = freeze && current?.kind === 'cam' ? snapshotCam() : null;
   if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
@@ -342,20 +370,18 @@ async function startCam() {
     camOv = document.createElement('canvas'); camOv.width = camOv.height = 16; camOv.className = 'grid-overlay';
     camSnap = new Image(); camSnap.className = 'print-snap'; camSnap.alt = 'Webcam frame';
     mount($('leftframe'), v, camOv, camSnap);
-    $('leftcap').replaceChildren(
-      Object.assign(document.createElement('b'), { textContent: 'Live webcam' }),
-      Object.assign(document.createElement('span'), { textContent: 'Matching at 3 fps · click Stop webcam to freeze' })
-    );
+    camCaption();
+    $('score').setAttribute('aria-live', 'off'); // the score changes several times a second while live
     say('Live webcam matching started.');
     const tick = () => {
       if (req !== camReqId || !camVideo) return;
       if (camVideo.videoWidth) {
         const fp = fingerprint(camVideo, camVideo.videoWidth, camVideo.videoHeight, true);
         paintOverlay(camOv, fp.Lr, false);
-        const prevTop = current?.matches?.[0]?.p?.id;
-        const matches = rank(fp, null);
-        current = { kind: 'cam', item: camVideo, fp, matches, pick: 0 };
-        renderRight(matches[0].p.id !== prevTop);
+        if (!camHold) {
+          current = { kind: 'cam', item: camVideo, fp, matches: rank(fp, null), pick: 0 };
+          renderRight(false);
+        }
       }
       camTimer = setTimeout(tick, 330);
     };
@@ -415,8 +441,11 @@ const rerank = () => {
   if (!current) return;
   current.matches = rank(current.fp, current.kind === 'painting' ? current.item : null);
   current.pick = 0;
+  if (camHold) { camHold = false; camCaption(); } // a new ranking replaces the held pick: go back to live
   renderRight(true);
 };
+$('runners').addEventListener('pointerdown', () => { runnersPressed = true; });
+['pointerup', 'pointercancel', 'blur'].forEach(t => addEventListener(t, () => { runnersPressed = false; }));
 $('mirror').onclick = e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(on)); rerank(); };
 $('weight').oninput = rerank;
 $('comp').onclick = e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(on)); $('pair').classList.toggle('show-comp', on); };
