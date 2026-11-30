@@ -12,8 +12,8 @@ input, select { box-sizing: border-box; width: 100%; min-width: 0; border: 2px s
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 #status { min-height: 3em; border-block: 1px solid var(--line); padding-block: 12px; }
 #status[data-error=true] { color: var(--acc-text); }
-.caution { border-left: 4px solid var(--acc); padding-left: 12px; }
 details { border-top: 1px solid var(--line); padding-block: 14px; }
+#status + details { border-top: 0; }
 summary { cursor: pointer; font-weight: bold; font-size: 12px; }
 ol { padding-left: 20px; }
 li { margin-block: 8px; }
@@ -33,6 +33,11 @@ li { margin-block: 8px; }
 .page .mark { font: 70px/1 var(--display); color: var(--acc-text); margin: 12px 0; }
 .page a { text-underline-offset: 3px; }
 .page .credits { font-size: 10px; }
+.page .badge { align-self: flex-start; background: var(--primary); color: #fff; padding: 3px 6px; font-weight: bold; }
+.page .write-in { border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.page .field-area { flex: 1 1 auto; min-height: 120px; margin: 8px 0 12px; }
+.page .sketch { border: 1px dashed var(--line); }
+.page .lines { background: repeating-linear-gradient(transparent 0 23px, var(--line) 23px 24px); }
 .print-fallback { display: none; }
 @media (max-width: 850px) { .wrap { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 480px) { #guide { grid-template-columns: minmax(0, 1fr); } }

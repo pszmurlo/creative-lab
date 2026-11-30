@@ -75,6 +75,50 @@
   .foot label.btn { font: 700 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; border: 2px solid var(--line); padding: 8px 12px; cursor: pointer; }
   .foot label.btn:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; } /* keyboard focus only, not after a click */
   @media (pointer: coarse) { .task .acts button { min-inline-size: 44px; } }
+
+  /* Search dialog */
+  dialog.search-dlg { width: min(600px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); background: var(--bg); color: var(--fg); border: 2px solid var(--line); padding: 18px; box-sizing: border-box; overscroll-behavior: contain; }
+  dialog.search-dlg::backdrop { background: rgb(0 0 0 / .6); }
+  .search-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .search-head h3 { margin: 0; font: 400 28px/1 var(--display); text-transform: uppercase; }
+  .search-head button { padding: 4px 10px; font-size: 16px; border-width: 1px; }
+  #search-q { width: 100%; box-sizing: border-box; font: 15px var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 10px 12px; border-radius: 0; }
+  .search-meta { font-size: 12px; color: var(--dim); margin: 8px 0; min-height: 1.4em; }
+  ul.search-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 55dvh; overflow-y: auto; overscroll-behavior: contain; }
+  ul.search-results button { width: 100%; text-align: left; text-transform: none; letter-spacing: 0; font-weight: 400; padding: 10px 12px; border-width: 1px; background: var(--field); display: grid; gap: 4px; }
+  ul.search-results button strong { font: 700 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg); }
+  ul.search-results button .snip { font-size: 13px; color: var(--dim); overflow-wrap: anywhere; line-height: 1.45; }
+  ul.search-results mark { background: color-mix(in srgb, var(--acc) 26%, transparent); color: inherit; padding: 0 2px; font-weight: 700; }
+  @media (hover: hover) and (pointer: fine) {
+    ul.search-results button:hover { background: var(--fg); color: var(--bg); }
+    ul.search-results button:hover strong, ul.search-results button:hover .snip { color: var(--bg); }
+    ul.search-results button:hover mark { background: var(--acc); color: #fff; }
+  }
+
+  /* Print-only notes mirror avoids textarea clipping on paper / PDF */
+  .print-notes { display: none; }
+
+  @page { size: auto; margin: 14mm 16mm; }
+  @media print {
+    :root { --bg: #fff; --fg: #000; --dim: #444; --line: #000; --field: #fff; --acc: #000; --acc-text: #000; color-scheme: light; }
+    html, body { background: #fff !important; color: #000 !important; font-size: 10.5pt; line-height: 1.45; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .wrap { max-width: none; padding: 0; margin: 0; }
+    .back, .nav, .strip, .banner, form.add, .task .acts, .task::after, .foot, .note, dialog, #todo-h span, textarea#notes { display: none !important; }
+    header { margin: 0 0 12pt; padding-bottom: 8pt; border-bottom: 2px solid #000; }
+    h1 { font-size: 34pt; line-height: .92; color: #000; }
+    h1 span { color: #000; }
+    .date { font-size: 9pt; margin-top: 4pt; color: #333; }
+    h2 { margin: 14pt 0 6pt; font-size: 8.5pt; color: #000; }
+    .print-notes { display: block; white-space: pre-wrap; overflow-wrap: anywhere; border: 1.5px solid #000; padding: 10pt 12pt; min-height: 72pt; font: 10.5pt/1.55 var(--mono); color: #000; background: #fff; }
+    .print-notes.is-empty { color: #666; font-style: italic; }
+    ul.tasks { border-top: 1.5px solid #000; }
+    .task { border-bottom: 1px solid #bbb; break-inside: avoid; contain: none; }
+    .task .track { display: block; overflow: visible; }
+    .task .track::after { display: none; }
+    .task .content { background: #fff; padding: 5pt 0; gap: 8pt; }
+    .task input[type=checkbox] { width: 11pt; height: 11pt; accent-color: #000; }
+    .task.done label { color: #555; }
+  }
 </style>
 </head>
 <body>
@@ -84,6 +128,7 @@
     <div class="top">
       <div><h1 id="day"></h1><div class="date" id="date"></div></div>
       <div class="nav">
+        <button type="button" id="search-btn" aria-label="Search pages">Search</button>
         <button type="button" id="prev" aria-label="Previous day">←</button>
         <button type="button" id="today">Today</button>
         <button type="button" id="next" aria-label="Next day">→</button>
@@ -96,6 +141,7 @@
 
   <h2><label for="notes">Page</label><span id="words"></span></h2>
   <textarea id="notes" placeholder="Open it and type."></textarea>
+  <div class="print-notes" id="print-notes" aria-hidden="true"></div>
 
   <h2 id="todo-h">To do <span>swipe left or use the → button to move a task to tomorrow</span></h2>
   <ul class="tasks" id="tasks" role="list" aria-labelledby="todo-h"></ul>
@@ -104,6 +150,7 @@
 
   <div class="foot">
     <span class="stats" id="stats"></span>
+    <button type="button" id="print">Print</button>
     <button type="button" id="md">Export Markdown</button>
     <button type="button" id="json">Export JSON</button>
     <label class="btn">Import<input type="file" id="import" accept="application/json" class="sr"></label>
@@ -111,12 +158,25 @@
   <p class="note" style="color:var(--dim);font-size:12px">Everything stays in this browser. Export now and then: clearing site data deletes it.</p>
 </main>
 
+<dialog id="search-dlg" class="search-dlg" closedby="any" aria-labelledby="search-title">
+  <div class="search-head">
+    <h3 id="search-title">Search pages</h3>
+    <button type="button" id="search-close" aria-label="Close search">×</button>
+  </div>
+  <input type="search" id="search-q" placeholder="Search notes and tasks…" autocomplete="off" aria-label="Search notes and tasks">
+  <p class="search-meta" id="search-meta" role="status" aria-live="polite"></p>
+  <ul class="search-results" id="search-results"></ul>
+</dialog>
+
 <script>
 const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pad = n => String(n).padStart(2, '0');
 const key = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const parse = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
 const shift = (k, n) => { const d = parse(k); d.setDate(d.getDate() + n); return key(d); };
+const isDay = k => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k) && key(parse(k)) === k;
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const lang = navigator.language || 'en-GB';
 
 /* ---------- Storage ---------- */
@@ -133,25 +193,34 @@ const say = t => { $('status').textContent = ''; requestAnimationFrame(() => $('
 
 /* ---------- Page ---------- */
 let current = key(new Date());
+function syncPrintNotes(text) {
+  const el = $('print-notes'), trimmed = (text || '').trim();
+  el.textContent = trimmed || 'No notes.';
+  el.classList.toggle('is-empty', !trimmed);
+}
 function render() {
   const d = parse(current), today = key(new Date());
-  $('day').innerHTML = `${new Intl.DateTimeFormat(lang, { weekday: 'long' }).format(d)}<span>.</span>`;
+  $('day').innerHTML = `${esc(new Intl.DateTimeFormat(lang, { weekday: 'long' }).format(d))}<span>.</span>`;
   $('date').textContent = (current === today ? 'Today · ' : current === shift(today, 1) ? 'Tomorrow · ' : current === shift(today, -1) ? 'Yesterday · ' : '')
     + new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long', year: 'numeric' }).format(d);
   document.title = `${$('date').textContent} · Daily Page`;
   const page = db.days[current] || { notes: '', tasks: [] };
   if (document.activeElement !== $('notes')) $('notes').value = page.notes;
+  syncPrintNotes(page.notes);
   words();
   // Two-week strip ending today (or the page you're on, if later)
   const end = current > today ? current : today, strip = $('strip'), keepX = strip.scrollLeft, hadCells = strip.childElementCount > 0;
+  const focusedStripDate = strip.contains(document.activeElement) ? document.activeElement.dataset.date : null;
   strip.replaceChildren(...Array.from({ length: 14 }, (_, i) => {
     const k = shift(end, i - 13), b = document.createElement('button'), dd = parse(k);
-    b.type = 'button'; b.className = (hasContent(k) ? 'has' : '') + (k === today ? ' today' : '');
-    b.innerHTML = `<span>${new Intl.DateTimeFormat(lang, { weekday: 'narrow' }).format(dd)}</span><span>${dd.getDate()}</span><i></i>`;
+    b.type = 'button'; b.dataset.date = k;
+    b.className = (hasContent(k) ? 'has' : '') + (k === today ? ' today' : '');
+    b.innerHTML = `<span>${esc(new Intl.DateTimeFormat(lang, { weekday: 'narrow' }).format(dd))}</span><span>${dd.getDate()}</span><i></i>`;
     b.setAttribute('aria-label', `${new Intl.DateTimeFormat(lang, { weekday: 'long', day: 'numeric', month: 'long' }).format(dd)}${k === today ? ', today' : ''}${hasContent(k) ? ', written' : ''}`);
     if (k === current) b.setAttribute('aria-current', 'date');
     b.onclick = () => go(k); return b;
   }));
+  if (focusedStripDate) strip.querySelector(`[data-date="${focusedStripDate}"]`)?.focus({ preventScroll: true });
   // Phone scroller: keep where it was (render runs while typing), but bring the current day into view.
   // scrollLeft only, never scrollIntoView, which would also scroll the page
   if (strip.scrollWidth > strip.clientWidth) {
@@ -164,7 +233,7 @@ function render() {
   banner();
   stats();
 }
-function go(k) { current = k; history.replaceState(null, '', k === key(new Date()) ? location.pathname : `#${k}`); render(); }
+function go(k) { if (!isDay(k)) return; current = k; history.replaceState(null, '', k === key(new Date()) ? location.pathname : `#${k}`); render(); }
 function words() { const n = ($('notes').value.match(/\S+/g) || []).length; $('words').textContent = n ? `${n} word${n === 1 ? '' : 's'}` : ''; }
 function stats() {
   const ks = Object.keys(db.days).filter(hasContent);
@@ -174,10 +243,11 @@ function stats() {
 }
 
 /* ---------- Notes ---------- */
-let saveT;
+let saveT, unsavedNote = null; // the day whose note is typed but not yet saved
 $('notes').addEventListener('input', () => {
-  dayOf(current).notes = $('notes').value; words();
-  clearTimeout(saveT); saveT = setTimeout(() => { save(); render(); }, 400);
+  dayOf(current).notes = $('notes').value; syncPrintNotes($('notes').value); words();
+  unsavedNote = current;
+  clearTimeout(saveT); saveT = setTimeout(() => { save(); unsavedNote = null; render(); }, 400);
 });
 
 /* ---------- Tasks ---------- */
@@ -188,38 +258,51 @@ function moveToTomorrow(id) {
   dayOf(to).tasks.push({ ...t, from: t.from || current });
   save(); say(`“${t.text}” moved to tomorrow.`);
 }
-let observers = [];
+let observers = new Map();
+function disconnectAllObservers() { observers.forEach(o => o.disconnect()); observers.clear(); }
 function renderTasks() {
-  // Rows are rebuilt on every render: drop the old swipe observers first, or a removed row reads as "swiped away"
-  observers.forEach(o => o.disconnect()); observers = [];
   const page = db.days[current] || { tasks: [] }, list = $('tasks');
+  const activeId = list.contains(document.activeElement) ? document.activeElement.id : null;
+  // Rows are rebuilt on render: drop the old swipe observers first, or a removed row reads as "swiped away"
+  disconnectAllObservers();
   if (!page.tasks.length) { list.innerHTML = '<li class="empty">Nothing yet.</li>'; return; }
   list.replaceChildren(...page.tasks.map(t => {
     const li = document.createElement('li'); li.className = 'task' + (t.done ? ' done' : ''); li.dataset.id = t.id;
-    const fromTxt = /^\d{4}-\d{2}-\d{2}$/.test(t.from) ? `<small>from ${new Intl.DateTimeFormat(lang, { weekday: 'short', day: 'numeric', month: 'short' }).format(parse(t.from))}</small>` : '';
+    const fromTxt = isDay(t.from) ? `<small>from ${esc(new Intl.DateTimeFormat(lang, { weekday: 'short', day: 'numeric', month: 'short' }).format(parse(t.from)))}</small>` : '';
     li.innerHTML = `<div class="track"><div class="content"><input type="checkbox"><label></label><span class="acts"><button type="button" class="mv">→<span class="sr"> Move to tomorrow: </span></button><button type="button" class="rm">×<span class="sr"> Delete: </span></button></span></div></div>`;
     // Ids and text can come from an imported file: set them as properties, never through innerHTML
     const cb = li.querySelector('input'), lab = li.querySelector('label');
     cb.id = lab.htmlFor = `t-${t.id}`; cb.checked = !!t.done;
     lab.textContent = t.text; if (fromTxt) lab.insertAdjacentHTML('beforeend', fromTxt);
     li.querySelectorAll('.acts .sr').forEach(s => s.append(t.text));
-    li.querySelector('input').onchange = e => { t.done = e.target.checked; li.classList.toggle('done', t.done); save(); render(); };
+    cb.onchange = e => {
+      // Update row in place so toggling via keyboard never drops checkbox focus
+      t.done = e.target.checked;
+      li.classList.toggle('done', t.done);
+      observers.get(t.id)?.disconnect();
+      observers.delete(t.id);
+      if (!t.done) swipeable(li, t.id, () => moveToTomorrow(t.id));
+      save();
+      banner();
+      stats();
+    };
     li.querySelector('.mv').onclick = () => dismiss(li, () => moveToTomorrow(t.id));
     li.querySelector('.rm').onclick = () => { if (confirm(`Delete “${t.text}”?`)) dismiss(li, () => { page.tasks = page.tasks.filter(x => x.id !== t.id); db.days[current] = page; save(); say(`“${t.text}” deleted.`); }); };
-    if (!t.done) swipeable(li, () => moveToTomorrow(t.id)); // finished tasks stay put
+    if (!t.done) swipeable(li, t.id, () => moveToTomorrow(t.id)); // finished tasks stay put
     return li;
   }));
+  if (activeId) document.getElementById(activeId)?.focus({ preventScroll: true });
 }
 // Swipe: the track scrolls natively; an IntersectionObserver on the content commits once it's mostly off-screen
-function swipeable(li, onCommit) {
+function swipeable(li, id, onCommit) {
   const track = li.querySelector('.track'), content = li.querySelector('.content');
   const io = new IntersectionObserver(es => {
     const e = es.at(-1), r = e.intersectionRatio;
     if (!li.isConnected || !e.rootBounds?.width) return; // only real swipes on rows that are still on the page
-    if (r < .2) { io.disconnect(); dismiss(li, onCommit); return; }
+    if (r < .2) { io.disconnect(); observers.delete(id); dismiss(li, onCommit); return; }
     li.classList.toggle('activating', r < .8);
   }, { root: track, threshold: [.2, .8] });
-  observers.push(io);
+  observers.set(id, io);
   requestAnimationFrame(() => li.isConnected && io.observe(content));
 }
 async function dismiss(li, after) {
@@ -234,6 +317,102 @@ $('add').addEventListener('submit', e => {
   e.preventDefault(); const text = $('newtask').value.trim(); if (!text) return;
   dayOf(current).tasks.push({ id: uid(), text, done: false }); save(); $('newtask').value = ''; render(); say(`Added “${text}”.`);
 });
+
+/* ---------- Full-text search across all saved days ---------- */
+function highlight(raw, terms) {
+  const text = String(raw);
+  if (!terms.length) return esc(text);
+  const ranges = [];
+  const lower = text.toLowerCase();
+  for (const term of terms) {
+    let idx = 0;
+    while ((idx = lower.indexOf(term, idx)) !== -1) {
+      ranges.push([idx, idx + term.length]);
+      idx += term.length;
+    }
+  }
+  if (!ranges.length) return esc(text);
+  ranges.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  const merged = [];
+  for (const r of ranges) {
+    if (!merged.length || r[0] > merged.at(-1)[1]) merged.push([r[0], r[1]]);
+    else if (r[1] > merged.at(-1)[1]) merged.at(-1)[1] = r[1];
+  }
+  let out = '', pos = 0;
+  for (const [a, b] of merged) {
+    if (a > pos) out += esc(text.slice(pos, a));
+    out += `<mark>${esc(text.slice(a, b))}</mark>`;
+    pos = b;
+  }
+  if (pos < text.length) out += esc(text.slice(pos));
+  return out;
+}
+function snippet(raw, terms) {
+  const flat = String(raw).replace(/\s+/g, ' ').trim();
+  if (!flat) return '';
+  if (!terms.length || flat.length <= 130) return flat.slice(0, 130) + (flat.length > 130 ? '…' : '');
+  const lower = flat.toLowerCase();
+  let first = -1;
+  for (const term of terms) {
+    const i = lower.indexOf(term);
+    if (i !== -1 && (first === -1 || i < first)) first = i;
+  }
+  const start = Math.max(0, first - 36), end = Math.min(flat.length, start + 130);
+  return (start > 0 ? '…' : '') + flat.slice(start, end) + (end < flat.length ? '…' : '');
+}
+function runSearch() {
+  const rawQ = $('search-q').value.trim();
+  const terms = rawQ ? rawQ.toLowerCase().split(/\s+/).filter(Boolean) : [];
+  const keys = Object.keys(db.days).filter(k => isDay(k) && hasContent(k)).sort().reverse();
+  const results = [];
+  let more = false;
+  for (const k of keys) {
+    const d = db.days[k];
+    const notes = typeof d.notes === 'string' ? d.notes : '';
+    const tasks = Array.isArray(d.tasks) ? d.tasks : [];
+    const blob = (notes + '\n' + tasks.map(t => t.text || '').join('\n')).toLowerCase();
+    if (terms.length && !terms.every(t => blob.includes(t))) continue;
+    if (results.length === 40) { more = true; break; } // a 41st match: say the list is cut
+    const lines = [];
+    const notesMatch = !terms.length || terms.some(t => notes.toLowerCase().includes(t));
+    if (notes.trim() && notesMatch) lines.push(highlight(snippet(notes, terms), terms));
+    const matchedTasks = terms.length
+      ? tasks.filter(t => terms.some(term => (t.text || '').toLowerCase().includes(term)))
+      : tasks.slice(0, 2);
+    for (const t of matchedTasks.slice(0, 3)) {
+      lines.push(`${t.done ? '[x] ' : '[ ] '}${highlight(t.text || '', terms)}`);
+    }
+    results.push({ k, lines: lines.slice(0, 3) });
+  }
+  $('search-meta').textContent = !keys.length
+    ? 'No saved pages yet.'
+    : !terms.length
+      ? `${keys.length} saved page${keys.length === 1 ? '' : 's'} — type to filter.`
+      : results.length
+        ? `${results.length} matching day${results.length === 1 ? '' : 's'}${more ? ' (showing latest 40)' : ''}.`
+        : `No matches for “${rawQ}”.`;
+  const list = $('search-results');
+  list.replaceChildren(...results.map(({ k, lines }) => {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    const label = new Intl.DateTimeFormat(lang, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(parse(k));
+    btn.innerHTML = `<strong>${esc(label)} · ${esc(k)}</strong>${lines.map(l => `<span class="snip">${l}</span>`).join('')}`;
+    btn.onclick = () => { $('search-dlg').close(); go(k); };
+    li.append(btn);
+    return li;
+  }));
+}
+function openSearch() {
+  const dlg = $('search-dlg');
+  if (!dlg.open) dlg.showModal();
+  runSearch();
+  $('search-q').focus();
+  $('search-q').select();
+}
+$('search-btn').onclick = openSearch;
+$('search-close').onclick = () => $('search-dlg').close();
+$('search-q').addEventListener('input', runSearch);
 
 /* ---------- Carry-over: unfinished tasks from your last page, offered on today ---------- */
 function pending() {
@@ -259,8 +438,12 @@ function banner() {
 $('prev').onclick = () => go(shift(current, -1));
 $('next').onclick = () => go(shift(current, 1));
 $('today').onclick = () => go(key(new Date()));
+$('print').onclick = () => print();
 document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); return; }
+  if ($('search-dlg').open) return;
   if (e.target.closest('input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === '/') { e.preventDefault(); openSearch(); }
   if (e.key === 'ArrowLeft') go(shift(current, -1));
   if (e.key === 'ArrowRight') go(shift(current, 1));
   if (e.key === 't' || e.key === 'T') go(key(new Date()));
@@ -273,8 +456,6 @@ $('md').onclick = () => {
   download(`daily-page-${key(new Date())}.md`, `# Daily Page\n\n${md}\n`, 'text/markdown');
 };
 // An imported file is untrusted: keep only real day keys and well-formed notes and tasks, and read it all before touching the journal
-const isDay = k => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k) && key(parse(k)) === k;
-const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 function readExport(d) {
   if (!isObj(d) || !isObj(d.days)) throw new Error('not a Daily Page export');
   const days = {}; let skipped = 0;
@@ -301,9 +482,22 @@ $('import').onchange = async e => {
   e.target.value = '';
 };
 // Another tab wrote: reload the data (but never under the cursor)
-addEventListener('storage', e => { if (e.key !== 'daily-page') return; try { db = JSON.parse(e.newValue) || db; db.days ||= {}; db.handled ||= {}; } catch {} render(); });
+// A note still waiting for its save keeps this tab's text, so a task toggled in Desk meanwhile can't undo the typing
+addEventListener('storage', e => {
+  if (e.key !== 'daily-page') return;
+  try {
+    const next = JSON.parse(e.newValue);
+    if (next && typeof next === 'object') {
+      next.days ||= {}; next.handled ||= {};
+      if (unsavedNote) (next.days[unsavedNote] ||= { notes: '', tasks: [] }).notes = db.days[unsavedNote]?.notes ?? '';
+      db = next;
+    }
+  } catch {}
+  render(); if ($('search-dlg').open) runSearch();
+});
+addEventListener('hashchange', () => { const h = location.hash.slice(1); current = isDay(h) ? h : key(new Date()); render(); });
 
-const h = location.hash.slice(1); if (/^\d{4}-\d{2}-\d{2}$/.test(h)) current = h;
+const h = location.hash.slice(1); if (isDay(h)) current = h;
 render();
 // A new day starts while the page is open
 let lastToday = key(new Date());

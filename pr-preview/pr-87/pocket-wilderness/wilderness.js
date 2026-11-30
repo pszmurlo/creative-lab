@@ -35,38 +35,52 @@
     $('print-button').disabled = true;
   }
 
-  function page(number, title, badge) {
+  function page(number, title, eyebrow, eyebrowClass = '') {
     const el = node('article', undefined, 'page');
-    el.append(node('span', badge, 'eyebrow'), node('h3', title));
+    el.append(node('span', eyebrow, `eyebrow ${eyebrowClass}`.trim()), node('h3', title));
     const footer = node('footer', `Pocket Wilderness / ${String(number).padStart(2, '0')}`);
     el.append(footer);
     return { el, add: child => el.insertBefore(child, footer) };
   }
 
+  // The fold needs all eight panels, so species slots GBIF could not fill become field-journal pages.
+  const fieldPages = [
+    ['Your own find', null, ['Name', 'Where', 'When'], 'sketch'],
+    ['Sketch it', 'Leaf, feather, wing or bark: draw what you see.', [], 'sketch'],
+    ['Field notes', 'Weather, sounds, tracks, who else was looking.', [], 'lines']
+  ];
+
+  function fieldPage(number, index) {
+    const [title, prompt, fields, area] = fieldPages[index % fieldPages.length];
+    const sheet = page(number, title, 'Your page');
+    if (prompt) sheet.add(node('p', prompt));
+    for (const field of fields) sheet.add(node('p', `${field}:`, 'write-in'));
+    sheet.add(node('div', undefined, `field-area ${area}`));
+    return sheet.el;
+  }
+
   function render(records, place, sample) {
     const guide = $('guide');
     guide.replaceChildren();
-    const badge = sample ? 'Fictional sample / not GBIF data' : 'GBIF / historical observations';
-    const cover = page(1, 'Pocket Wilderness', badge);
+    const cover = sample
+      ? page(1, 'Pocket Wilderness', 'Fictional sample · invented records', 'badge')
+      : page(1, 'Pocket Wilderness', 'GBIF observation records');
     cover.add(node('div', '✳', 'mark'));
     cover.add(node('p', place));
-    cover.add(node('p', `${records.length} species · a partial record, not a census.`));
-    cover.add(node('p', sample ? 'Invented records for trying the layout. Not evidence of any species at any location.' : `Retrieved ${new Date().toISOString().slice(0, 10)}. Coordinates describe the search centre, not exact sightings.`));
-    cover.add(node('p', 'Old, incomplete, or incorrect records do not establish current presence.'));
+    cover.add(node('p', `${records.length} species`));
+    if (!sample) cover.add(node('p', `Retrieved ${new Date().toISOString().slice(0, 10)}. Coordinates mark the search centre, not each sighting.`));
     cover.add(node('p', 'Reading edition: long entries did not fit the folded sheet. Print these pages separately; do not cut or fold.', 'print-fallback'));
     guide.append(cover.el);
 
     for (let i = 0; i < 6; i++) {
       const record = records[i];
-      const sheet = page(i + 2, record ? record.species : 'Room to notice', badge);
       if (record) {
+        const sheet = page(i + 2, record.species, `Species ${i + 1} of ${records.length}`);
         sheet.add(node('p', `Observed: ${record.eventDate || 'date not supplied'}`));
         sheet.add(node('p', `Recorder: ${record.recordedBy || 'not supplied'}`, 'credits'));
         if (record.rightsHolder) sheet.add(node('p', `Rights holder: ${record.rightsHolder}`, 'credits'));
         sheet.add(node('p', `Dataset: ${record.datasetName || 'title not supplied'}`, 'credits'));
-        if (sample) {
-          sheet.add(node('p', 'Fictional observation · no external source.', 'credits'));
-        } else {
+        if (!sample) {
           const source = node('p', undefined, 'credits');
           source.append(link(`gbif.org/occurrence/${record.key}`, `https://www.gbif.org/occurrence/${record.key}`));
           sheet.add(source);
@@ -80,20 +94,19 @@
           credit.append('Data: ', link(license[0], license[1]), ' · via GBIF.org. Abridged.');
           sheet.add(credit);
         }
-        sheet.add(node('p', 'Look, don’t disturb. A past record is only a starting point.'));
+        guide.append(sheet.el);
       } else {
-        sheet.add(node('p', 'No further species selected. This is not evidence of absence.'));
-        sheet.add(node('p', 'Your notes: __________________\n\n____________________________\n\n____________________________'));
+        guide.append(fieldPage(i + 2, i - records.length));
       }
-      guide.append(sheet.el);
     }
-    const back = page(8, 'Read with care', badge);
-    back.add(node('p', 'Old, incomplete, misidentified, or misplaced records do not establish current presence. Not an identification or foraging safety guide.'));
-    back.add(node('p', sample ? 'All sample records are invented. No GBIF data is reproduced.' : 'At most six species from 100 human-observation records. Not a complete survey.'));
-    back.add(node('p', 'No photographs reproduced. Respect habitats; keep to public paths.'));
-    const credits = node('p', undefined, 'credits');
-    credits.append('Data: ', link('GBIF.org & publishers', 'https://www.gbif.org/'), '. Full sources: gbif.org/occurrence/[record ID]. Research: obtain a GBIF download DOI.');
-    back.add(credits);
+    const back = page(8, 'Read with care', 'Before you go');
+    back.add(node('p', 'Records can be old, misplaced or misidentified, so treat each one as a lead, not proof the species is here now. This is not an identification or foraging guide. Keep to public paths and leave wildlife undisturbed.'));
+    if (!sample) {
+      back.add(node('p', 'Up to six species from 100 CC0 / CC BY observations: a sample, not a survey.'));
+      const credits = node('p', undefined, 'credits');
+      credits.append('Data: ', link('GBIF.org & publishers', 'https://www.gbif.org/'), '. Full sources: gbif.org/occurrence/[record ID]. Research: obtain a GBIF download DOI.');
+      back.add(credits);
+    }
     back.add(node('p', 'Creative Lab / Pocket Wilderness', 'credits'));
     guide.append(back.el);
     guide.hidden = false;
@@ -112,7 +125,7 @@
       species, eventDate: `2020-06-${String(i + 10).padStart(2, '0')}`,
       recordedBy: 'An imaginary naturalist', datasetName: 'Fictional garden notebook'
     })), 'An imaginary neighbourhood · no real location', true);
-    status('Fictional sample ready. Dates and records are invented; no network request was made for this sample.');
+    status('Fictional sample ready. Nothing was sent.');
   });
 
   $('search').addEventListener('submit', async event => {
@@ -141,6 +154,9 @@
         hasCoordinate: 'true', hasGeospatialIssue: 'false',
         basisOfRecord: 'HUMAN_OBSERVATION', occurrenceStatus: 'PRESENT', limit: '100'
       });
+      // Ask GBIF for reusable licences only; CC BY-NC records would otherwise crowd out the 100.
+      params.append('license', 'CC0_1_0');
+      params.append('license', 'CC_BY_4_0');
       const response = await fetch(`https://api.gbif.org/v1/occurrence/search?${params}`, {
         signal: controller.signal, credentials: 'omit', referrerPolicy: 'no-referrer'
       });
@@ -160,15 +176,15 @@
       }
       if (!selected.length) {
         $('mode').textContent = 'No eligible records';
-        status('No eligible species in the returned records. Try another radius or public location. Only CC0 / CC BY species-level records are used; no results does not mean no wildlife.');
+        status('No species-level CC0 / CC BY records here. Try a larger radius or another public place.');
         return;
       }
       render(selected, `${latitude}, ${longitude} · within ${radius} km`, false);
-      status(`Guide ready: ${selected.length} distinct species selected from ${data.results.length} returned records (up to 100 checked). Not a complete or current inventory.`);
+      status(`Guide ready: ${selected.length} species from ${data.results.length} records.`);
     } catch (error) {
       if (sequence !== requestNumber) return;
       $('mode').textContent = 'Search unavailable';
-      status(error.name === 'AbortError' ? 'GBIF took too long to respond. Please retry, or use the fictional sample.' : 'Could not load GBIF observations. Check your connection and retry, or use the fictional sample. No live guide was created.', true);
+      status(error.name === 'AbortError' ? 'GBIF took too long to respond. Please retry, or use the fictional sample.' : 'Could not load GBIF observations. Check your connection and retry, or use the fictional sample.', true);
     } finally {
       clearTimeout(timeout);
       if (sequence === requestNumber) {
