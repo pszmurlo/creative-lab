@@ -1,0 +1,12 @@
+{
+  "number": 36,
+  "dir": "lab-museum",
+  "name": "Lab Museum",
+  "desc": "Every lab piece in one catalog: filter by tag, open an exhibit, or print the whole collection with its materials and settings.",
+  "tag": "catalog · print",
+  "thumb": "thumbs/lab-museum.webp",
+  "recipe": {
+    "paper": "A4",
+    "settings": "Print at 100%"
+  }
+}
