@@ -247,7 +247,7 @@
     /animation(?:-(?:duration|delay))?\s*:[^;{}]+/g,
     decl => decl.replace(/(-?(?:\d+\.?\d*|\.\d+))s\b/g, (_, n) => `${+(parseFloat(n) / speed).toFixed(3)}s`)
   );
-  const source = l => `${l.html}\n\n<style>\n:root { --ink: ${preview.ink}; --acc: ${preview.acc}; }\n${scaleCss(l.css, preview.speed)}\n</style>`;
+  const source = l => `${l.html}\n\n<style>\n:where(:root) { --ink: ${preview.ink}; --acc: ${preview.acc}; }\n${scaleCss(l.css, preview.speed)}\n</style>`;
   function standaloneHtml(l) {
     const bg = preview.dark ? DARK_BG : LIGHT_BG;
     const fontLink = /"Anton"|"Space Mono"/.test(l.css)
@@ -332,7 +332,7 @@ ${l.html}
   bindCopy('copy', () => source(loaders[cur]), 'Copy snippet', 'Copied');
   bindCopy('copy-html', () => standaloneHtml(loaders[cur]), 'Copy standalone HTML', 'Copied HTML');
   dlg.addEventListener('keydown', e => {
-    if (e.target.closest('input, select, textarea')) return;
+    if (e.target.closest('input:not([type=color]), select, textarea')) return;
     if (e.key === 'ArrowRight') show(cur + 1);
     if (e.key === 'ArrowLeft') show(cur - 1);
   });
