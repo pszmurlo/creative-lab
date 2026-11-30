@@ -1,0 +1,9 @@
+{
+  "number": 21,
+  "dir": "punch-card",
+  "name": "Punch-Card Box",
+  "desc": "Compose for a hand-crank music box and print punchable paper strips—or slide a real punched strip under your webcam to hear it play.",
+  "tag": "audio · paper",
+  "thumb": "thumbs/punch-card.webp",
+  "recipe": {}
+}

@@ -1,0 +1,9 @@
+{
+  "number": 33,
+  "dir": "bookmark-cassette",
+  "name": "Bookmark Cassette",
+  "desc": "Turn recent X bookmarks into a music-box punch strip with a note-by-note source legend, or hand the tune to Punch-Card Box.",
+  "tag": "audio · paper",
+  "thumb": "thumbs/bookmark-cassette.webp",
+  "recipe": {}
+}
