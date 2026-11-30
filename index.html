@@ -207,8 +207,9 @@
     return el.textContent.split('·').map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean);
   }
   function labelOf(li) {
+    // tags too: only shared tags get a chip, so search is the way to reach the rest
     var n = li.querySelector('.name'); var d = li.querySelector('.desc');
-    return ((n ? n.textContent : '') + ' ' + (d ? d.textContent : '')).toLowerCase();
+    return ((n ? n.textContent : '') + ' ' + (d ? d.textContent : '') + ' ' + tagsOf(li).join(' ')).toLowerCase();
   }
   function visibleLinks() {
     return items.filter(function (li) { return !li.hidden; }).map(function (li) { return li.querySelector('a'); });
