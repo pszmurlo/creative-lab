@@ -1,0 +1,70 @@
+:root { color-scheme:light; --ink:#27332b; --paper:#f5f4ec; --rule:#b5bbac; --focus:#56632c; --mono:ui-monospace,Menlo,monospace; }
+* { box-sizing:border-box }
+body { background:var(--paper); color:var(--ink); font:16px/1.5 system-ui,sans-serif }
+.exhibit { max-width:1280px; padding:0 clamp(18px,4.5vw,72px) 48px; margin:auto }
+nav,.panel-title,.panel-foot { display:flex; align-items:center; justify-content:space-between; gap:12px }
+nav,.panel-title span,.panel-foot,figcaption,output,.step label { font:500 11px/1.5 var(--mono); letter-spacing:.065em; text-transform:uppercase }
+nav { padding:20px 0 14px; border-bottom:1px solid var(--rule) }
+nav a { text-decoration:none; color:inherit; padding:4px 0 }
+nav a:hover { text-decoration:underline }
+header { display:flex; justify-content:space-between; align-items:end; gap:24px; padding:32px 0 24px }
+h1,h2,p,figure { margin:0 }
+h1 { font:500 clamp(60px,7.6vw,112px)/.98 Georgia,serif; letter-spacing:-.075em }
+h1 i { font-weight:400; color:#52634c }
+header p,.workshop p { font-size:15px; line-height:1.55; max-width:35ch }
+header p { margin-bottom:5px }
+.bench { display:grid; grid-template-columns:1.12fr 1fr; gap:8px }
+.well { border:1px solid var(--rule); overflow:hidden; display:flex; flex-direction:column; position:relative }
+.object { background-color:#e9ecdf; background-image:radial-gradient(#b4bdac .7px, transparent .9px); background-size:12px 12px }
+.screen { background:radial-gradient(ellipse at 50% 50%,#455045,#29352f 85%); border-color:#29352f; color:#e9efdf }
+.panel-title,.panel-foot { padding:14px 20px; z-index:1 }
+.panel-foot { margin-top:auto; padding-block:8px 13px }
+h2 { font:500 26px/1.1 Georgia,serif; letter-spacing:-.045em }
+.panel-title h2 { font-size:24px }
+#sculpture,#projection { display:block; width:100%; height:clamp(235px,24vw,335px) }
+.control { border-bottom:1px solid var(--rule); display:flex; gap:20px; align-items:center; padding:16px 0 }
+.control h2 { margin-right:auto }
+button { border:1px solid #788472; border-radius:4px; background:transparent; color:var(--ink); text-transform:none; letter-spacing:0; font:600 13px/1.3 system-ui,sans-serif; min-height:38px }
+button:hover,button[aria-pressed=true] { background:var(--ink); color:var(--paper); border-color:var(--ink) }
+.presets,.step { display:flex; gap:6px }
+input[type=range] { min-width:0; accent-color:#536644; cursor:pointer }
+#angle { width:clamp(100px,25vw,350px) }
+output { min-width:4ch; text-align:right }
+.workshop { display:grid; grid-template-columns:1.15fr .8fr 1fr; gap:5%; align-items:center; padding-top:30px }
+.workshop p { margin:10px 0 16px; color:#4f594e }
+.step { align-items:center; gap:16px }
+.step button { width:40px; font-size:20px; padding:2px }
+#layer { display:block; width:min(100%,220px); margin:10px 0 }
+figure { text-align:center }
+#plan svg { display:block; width:min(100%,175px); margin:auto }
+figcaption { margin-top:5px; font-size:10px }
+.paper { border-left:1px solid var(--rule); padding-left:12% }
+#print { background:var(--ink); color:var(--paper); padding-inline:16px }
+#print span { margin-left:15px }
+#print:hover { background:#42543d }
+#print-pack { display:none }
+@media (max-width:760px) {
+ header { display:block; padding:24px 0 18px } header p { max-width:52ch; margin:12px 0 0 }
+ .panel-title,.panel-foot { padding-inline:12px } .panel-title span { font-size:10px }
+ .control { gap:12px; flex-wrap:wrap } .workshop { gap:18px; grid-template-columns:1.2fr 1fr }
+ .paper { grid-column:1/-1; border-left:none; border-top:1px solid var(--rule); padding:20px 0 0 }
+}
+@media (max-width:570px) {
+ .bench { gap:4px; grid-template-columns:1fr 1fr } .panel-title { display:block; padding:10px 9px 0 }
+ .panel-title h2 { font-size:21px } .panel-title span,.panel-foot { font-size:9px }
+ #sculpture,#projection { height:clamp(138px,42vw,220px) } .panel-foot { padding:4px 8px 8px; flex-wrap:wrap; gap:1px 8px }
+ .control h2 { flex:1 } #angle { width:calc(100% - 52px); flex:auto } .workshop { align-items:start }
+}
+@page { size:auto; margin:12mm }
+@media print {
+ :root,body { background:white; color:black }
+ .exhibit { display:none } #print-pack { display:block; font:10pt/1.4 system-ui,sans-serif }
+ .sheet { break-after:page } .sheet:last-child { break-after:auto }
+ .sheet h1 { font:26pt/1.1 Georgia,serif; letter-spacing:-.05em; margin:0 0 3mm }
+ .sheet h2 { font:15pt/1.2 Georgia,serif; margin:3mm 0 }
+ .sheet p { margin:1mm 0 3mm }
+ .plans { display:grid; grid-template-columns:repeat(3,1fr); gap:5mm 4mm; margin-top:4mm }
+ .plans figure { break-inside:avoid } .plans svg { width:100%; max-height:51mm }
+ .plans figcaption { font-size:8pt; margin:0 }
+ .mat { display:block; width:170mm; height:170mm; margin:4mm auto 0 }
+}
