@@ -32,18 +32,55 @@
     .tag { grid-column: 3; }
   }
 
+  /* Lab tools: instant search + tag filter + keyboard nav */
+  .lab-tools { margin: 0 0 24px; display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; }
+  .qbox { position: relative; display: flex; flex: 1 1 220px; min-width: 0; }
+  .lab-tools input[type=search] { flex: 1; min-width: 0; font: 14px var(--mono); color: var(--fg);
+         background: var(--field); border: 2px solid var(--line); padding: 10px 12px; min-block-size: 44px; box-sizing: border-box; }
+  .lab-tools input[type=search]::placeholder { color: var(--dim); }
+  /* "/" key cap inside the box; lab.css hides .kbd-hint on touch, so no display here. Gone once the box is focused or filled. */
+  .qbox .kbd-hint { position: absolute; right: 12px; top: 50%; translate: 0 -50%; pointer-events: none;
+         font: 11px/1 var(--mono); color: var(--dim); border: 1px solid currentColor; padding: 3px 6px; }
+  .qbox input:is(:focus, :not(:placeholder-shown)) ~ .kbd-hint { visibility: hidden; }
+  .tagfilter { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; }
+  .tagfilter button { font-size: 10px; padding: 5px 8px; letter-spacing: .08em; }
+  .tagfilter button[aria-pressed=true] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  .count { font-size: 12px; color: var(--dim); margin: 0; flex-basis: 100%; }
+  .empty { color: var(--dim); margin: 0; padding: 18px 0; border-bottom: 1px solid var(--line); }
+
 </style>
 </head>
 <body>
 <main class="wrap">
   <h1>Creative<br>Lab<span>.</span></h1>
   <p class="lede">Small and bigger experiments for the fun of making things. Ideas start from posts I bookmark on X.</p>
+<!-- hidden until the script below wires it up: without JS the page is just the gallery -->
+<div class="lab-tools" role="search" hidden>
+  <label class="sr" for="q">Search experiments</label>
+  <span class="qbox">
+    <input id="q" type="search" placeholder="Search…" autocomplete="off" aria-keyshortcuts="/">
+    <kbd class="kbd-hint" aria-hidden="true">/</kbd>
+  </span>
+  <button id="surprise" type="button">Surprise me</button>
+  <div id="tagfilter" class="tagfilter" role="group" aria-label="Filter by tag"></div>
+  <p id="count" class="count" aria-live="polite"></p>
+</div>
   <ol>
     <li><a href="overhead-receipt/index.html">
       <span class="no">27</span>
       <img class="thumb" src="thumbs/overhead-receipt.webp" width="256" height="160" alt="" loading="lazy" decoding="async">
       <span><span class="name">Overhead Receipt</span><span class="desc">The ISS position and recent ground track as a printable receipt. Your point on Earth, proximity—not visibility.</span></span>
       <span class="tag">space · print</span></a></li>
+    <li><a href="pocket-wilderness/index.html">
+      <span class="no">26</span>
+      <img class="thumb" src="thumbs/pocket-wilderness.webp" width="256" height="160" alt="" loading="lazy" decoding="async">
+      <span><span class="name">Pocket Wilderness</span><span class="desc">Nearby biodiversity records as a credited, eight-page field-guide zine. One sheet, six species, room for doubt.</span></span>
+      <span class="tag">nature · zine</span></a></li>
+    <li><a href="double-shadow/index.html">
+      <span class="no">25</span>
+      <img class="thumb" src="thumbs/double-shadow.webp" width="256" height="160" alt="" loading="lazy" decoding="async">
+      <span><span class="name">Double Shadow</span><span class="desc">One brick sculpture casts a cat and a teapot. Turn the light, explore the layers and print the plans.</span></span>
+      <span class="tag">bricks · optics</span></a></li>
     <li><a href="life-almanac/index.html">
       <span class="no">24</span>
       <img class="thumb" src="thumbs/life-almanac.webp" width="256" height="160" alt="" loading="lazy" decoding="async">
@@ -112,7 +149,7 @@
     <li><a href="city-score/index.html">
       <span class="no">11</span>
       <img class="thumb" src="thumbs/city-score.webp" width="256" height="160" alt="" loading="lazy" decoding="async">
-      <span><span class="name">City Score</span><span class="desc">A city block played as music: buildings ring as a playhead sweeps the map. Loops live, saves WAV.</span></span>
+      <span><span class="name">City Score</span><span class="desc">A city block played as music: buildings ring as a playhead sweeps the map. Loops live, saves WAV or MIDI.</span></span>
       <span class="tag">maps · audio</span></a></li>
     <li><a href="moodboard/index.html">
       <span class="no">10</span>
@@ -165,6 +202,94 @@
       <span><span class="name">ASCII Mirror</span><span class="desc">Webcam to live ASCII art with glow, six glyph sets and five color modes. Records 5-second clips as GIF, video or a terminal animation.</span></span>
       <span class="tag">webcam · canvas</span></a></li>
   </ol>
+  <p id="empty" class="empty" hidden>No experiments match.</p>
 </main>
+<script>
+(function () {
+  var ol = document.querySelector('ol');
+  if (!ol) return;
+  var items = Array.prototype.slice.call(ol.querySelectorAll('li'));
+  var q = document.getElementById('q');
+  var tagBox = document.getElementById('tagfilter');
+  var count = document.getElementById('count');
+  var surprise = document.getElementById('surprise');
+  var empty = document.getElementById('empty');
+  var activeTag = '';
+
+  function tagsOf(li) {
+    var el = li.querySelector('.tag');
+    if (!el) return [];
+    return el.textContent.split('·').map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean);
+  }
+  function labelOf(li) {
+    // tags too: only shared tags get a chip, so search is the way to reach the rest
+    var n = li.querySelector('.name'); var d = li.querySelector('.desc');
+    return ((n ? n.textContent : '') + ' ' + (d ? d.textContent : '') + ' ' + tagsOf(li).join(' ')).toLowerCase();
+  }
+  function visibleLinks() {
+    return items.filter(function (li) { return !li.hidden; }).map(function (li) { return li.querySelector('a'); });
+  }
+
+  // build tag chips from the tags already on the page: only tags shared by 2+ pieces, most used first
+  var tagCount = {};
+  items.forEach(function (li) { tagsOf(li).forEach(function (t) { tagCount[t] = (tagCount[t] || 0) + 1; }); });
+  var chipTags = Object.keys(tagCount)
+    .filter(function (t) { return tagCount[t] >= 2; })
+    .sort(function (a, b) { return tagCount[b] - tagCount[a] || (a < b ? -1 : a > b ? 1 : 0); });
+  function chip(label, value, pressed) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.textContent = label; b.dataset.tag = value;
+    b.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+    b.addEventListener('click', function () { activeTag = value; syncChips(); apply(); });
+    return b;
+  }
+  tagBox.appendChild(chip('all', '', true));
+  chipTags.forEach(function (t) { tagBox.appendChild(chip(t, t, false)); });
+  function syncChips() {
+    Array.prototype.forEach.call(tagBox.querySelectorAll('button'), function (b) {
+      b.setAttribute('aria-pressed', b.dataset.tag === activeTag ? 'true' : 'false');
+    });
+  }
+
+  function apply() {
+    var query = (q.value || '').trim().toLowerCase();
+    var shown = 0;
+    items.forEach(function (li) {
+      var ok = (!query || labelOf(li).indexOf(query) !== -1) && (!activeTag || tagsOf(li).indexOf(activeTag) !== -1);
+      li.hidden = !ok; if (ok) shown++;
+    });
+    count.textContent = shown + ' of ' + items.length + ((query || activeTag) ? ' match' : ' experiments');
+    empty.hidden = shown > 0; // not a live region: the count above already announces "0 of 24 match"
+  }
+
+  q.addEventListener('input', apply);
+  q.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { q.value = ''; apply(); }
+    // stopPropagation: otherwise the document handler below sees the first link focused and moves on to the second
+    if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); var v = visibleLinks(); if (v.length) v[0].focus(); }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    var t = (e.target && e.target.tagName || '').toLowerCase();
+    var typing = t === 'input' || t === 'textarea' || (e.target && e.target.isContentEditable);
+    if (e.key === '/' && !typing) { e.preventDefault(); q.focus(); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      var v = visibleLinks(); if (!v.length) return;
+      var i = v.indexOf(document.activeElement);
+      if (i === -1) return; // only move when a list link is focused
+      e.preventDefault();
+      v[(e.key === 'ArrowDown') ? Math.min(i + 1, v.length - 1) : Math.max(i - 1, 0)].focus();
+    }
+  });
+
+  surprise.addEventListener('click', function () {
+    var v = visibleLinks(); if (!v.length) return;
+    window.location.assign(v[Math.floor(Math.random() * v.length)].href);
+  });
+
+  apply();
+  q.closest('.lab-tools').hidden = false;
+})();
+</script>
 </body>
 </html>
