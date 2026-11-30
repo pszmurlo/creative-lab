@@ -53,6 +53,7 @@
     cover.add(node('p', `${records.length} species · a partial record, not a census.`));
     cover.add(node('p', sample ? 'Invented records for trying the layout. Not evidence of any species at any location.' : `Retrieved ${new Date().toISOString().slice(0, 10)}. Coordinates describe the search centre, not exact sightings.`));
     cover.add(node('p', 'Old, incomplete, or incorrect records do not establish current presence.'));
+    cover.add(node('p', 'Reading edition: long entries did not fit the folded sheet. Print these pages separately; do not cut or fold.', 'print-fallback'));
     guide.append(cover.el);
 
     for (let i = 0; i < 6; i++) {
@@ -177,4 +178,21 @@
     }
   });
   $('print-button').addEventListener('click', () => window.print());
+  function preparePrint() {
+    const guide = $('guide');
+    guide.classList.remove('reading-print');
+    if (guide.hidden) return;
+    const stylesheet = $('print-style');
+    // Measure the physical panels before the browser chooses its page count.
+    stylesheet.media = 'all';
+    try {
+      if ([...guide.children].some(sheet => sheet.scrollHeight > sheet.clientHeight + 1)) {
+        guide.classList.add('reading-print');
+      }
+    } finally {
+      stylesheet.media = 'print';
+    }
+  }
+  window.addEventListener('beforeprint', preparePrint);
+  window.addEventListener('afterprint', () => $('guide').classList.remove('reading-print'));
 })();
