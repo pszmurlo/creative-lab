@@ -331,18 +331,29 @@ function drawIcon(x, kind, ox, oy, s, k) {
 
 /* ---------- Page ---------- */
 let canvas = null, renderSeq = 0;
+// One forecast per place and day. Repaints for another tab's writes reuse it (or wait on the fetch already
+// running) instead of asking Open-Meteo again, so an offline repaint can't swap a good forecast for an error
+let wx = null; // { key, weather, err, pending }
+const weatherErrText = e => `Weather unavailable (${e.name === 'TimeoutError' ? 'timed out' : e instanceof TypeError || !navigator.onLine ? 'offline' : 'no forecast'})`;
+function forecast(place, { retry = true } = {}) {
+  const key = `${place.lat},${place.lon},${dayKey(new Date())}`;
+  // A failed forecast is kept for repaints but retried when you change something on this page
+  if (wx && wx.key === key && (wx.weather || wx.pending || !retry)) return wx;
+  const entry = { key, weather: null, err: '', pending: null };
+  // Plain words on the paper, never a raw "Failed to fetch"; kept under ~40 characters to fit one line at 58 mm
+  entry.pending = weather(place).then(w => { entry.weather = w; }, e => { entry.err = weatherErrText(e); }).finally(() => { entry.pending = null; });
+  return wx = entry;
+}
 // Draw at once with what is local (tasks, habits, shared hour, prompt), then again when the weather arrives or fails
-async function render() {
+async function render({ refetch = true } = {}) {
   const seq = ++renderSeq;
   const data = { tasks: todayTasks(), habits: habits(), shared: sharedHours(), weather: null, weatherErr: '' };
-  const wantWeather = cfg.sections.weather && cfg.place;
-  if (wantWeather) data.weatherErr = 'Weather loading…';
+  const f = cfg.sections.weather && cfg.place ? forecast(cfg.place, { retry: refetch }) : null;
+  if (f) { data.weather = f.weather; data.weatherErr = f.pending ? 'Weather loading…' : f.err; }
   await paint(data);
-  if (!wantWeather || seq !== renderSeq) return;
-  try { data.weather = await weather(cfg.place); data.weatherErr = ''; }
-  // Plain words on the paper, never a raw "Failed to fetch"; kept under ~40 characters to fit one line at 58 mm
-  catch (e) { data.weatherErr = `Weather unavailable (${e.name === 'TimeoutError' ? 'timed out' : e instanceof TypeError || !navigator.onLine ? 'offline' : 'no forecast'})`; }
-  if (seq === renderSeq) await paint(data);
+  if (!f?.pending || seq !== renderSeq) return;
+  await f.pending;
+  if (seq === renderSeq) { data.weather = f.weather; data.weatherErr = f.err; await paint(data); }
 }
 async function paint(data) {
   await fontsReady;
@@ -410,7 +421,7 @@ $('paper').value = cfg.paper; $('paper').onchange = e => { cfg.paper = +e.target
 document.querySelectorAll('[data-s]').forEach(cb => { cb.checked = cfg.sections[cb.dataset.s] !== false; cb.onchange = () => { cfg.sections[cb.dataset.s] = cb.checked; save(); render(); }; });
 $('print').onclick = () => print();
 $('png').onclick = () => canvas?.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `morning-slip-${dayKey(new Date())}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
-addEventListener('storage', e => { if (['daily-page', 'tap-log', 'tap-tags', 'shared-hour'].includes(e.key)) render(); });
+addEventListener('storage', e => { if (['daily-page', 'tap-log', 'tap-tags', 'shared-hour'].includes(e.key)) render({ refetch: false }); });
 
 (async () => {
   // First visit: guess the city from the browser's time zone (Europe/Warsaw -> Warsaw); nothing is sent until then
