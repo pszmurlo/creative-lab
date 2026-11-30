@@ -1,0 +1,838 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Dither Booth</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  /* Layout: live 1-bit preview with the shutter on the left; styles, settings and your shots on the right; printing shows only the chosen shot */
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 28px max(16px, 3vw) 64px; display: grid; gap: 32px; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: start; }
+  @media (max-width: 860px) { .wrap { grid-template-columns: minmax(0, 1fr); } }
+  h1 { font: 400 clamp(52px, 8vw, 104px)/.85 var(--display); text-transform: uppercase; margin: 14px 0 12px; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); margin: 0 0 18px; }
+  .stage { position: relative; background: #000; border: 3px solid var(--line); }
+  .stage { display: grid; place-items: center; }
+  /* Cap the preview so the shutter stays above the fold on a 1280×800 laptop */
+  .stage canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+  @media (min-width: 861px) { .stage canvas { width: auto; max-width: 100%; max-height: max(260px, calc(100svh - 430px)); } }
+  .count { position: absolute; inset: 0; display: grid; place-items: center; font: 400 min(40vw, 260px)/1 var(--display); color: var(--acc); pointer-events: none; text-shadow: 0 0 0 #000; }
+  .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  .flash.on { animation: flash .35s ease-out; }
+  @keyframes flash { from { opacity: .9; } to { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .flash.on { animation: none; } }
+  .srcline { color: var(--dim); font-size: 12px; margin-top: 8px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .shutter { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+  .temporal { margin-top: 18px; border-top: 2px solid var(--line); padding-top: 2px; }
+  .temporal h2 { display: flex; justify-content: space-between; gap: 12px; margin-top: 16px; }
+  .temporal h2 span { color: var(--dim); font-weight: 400; }
+  .record-copy { color: var(--dim); font-size: 12px; margin: 0; max-width: 62ch; }
+  .record-controls { margin-top: 10px; }
+  .record-status { min-height: 2.8em; margin: 10px 0 0; font-size: 12px; }
+  .record-progress { display: block; width: 100%; height: 10px; margin-top: 8px; accent-color: var(--acc-text); }
+  button { font: 700 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg); background: none; border: 2px solid var(--line); padding: 8px 12px; cursor: pointer; }
+  @media (hover: hover) and (pointer: fine) { button:hover { background: var(--fg); color: var(--bg); } }
+  button.primary { font-size: 15px; padding: 14px 22px; }
+  fieldset { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: 6px; }
+  legend, label { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 0; }
+  label { display: grid; gap: 4px; margin-bottom: 10px; }
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+  .seg button { padding: 6px 9px; font-size: 11px; }
+  input[type=range] { width: 100%; accent-color: var(--acc); }
+  label:has(input:disabled) { color: var(--dim); }
+  select { font: 14px var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 6px 8px; border-radius: 0; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+  h2 { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; margin: 18px 0 8px; }
+  /* The row scrolls, which clips anything drawn outside it: 5px of room keeps the focus ring whole */
+  .shots { display: flex; gap: 10px; overflow-x: auto; padding: 5px 5px 6px; }
+  /* A .pick: the selected shot gets lab.css's ink border, 2px clear of the photo so it reads on dark shots and on dark paper */
+  .shots button { flex: none; padding: 2px; border: 2px solid transparent; background: none; }
+  .shots img { display: block; height: 150px; width: auto; image-rendering: pixelated; }
+  .clip-thumb { position: relative; display: block; }
+  .clip-thumb::after { content: "Video"; position: absolute; left: 5px; bottom: 5px; padding: 2px 5px; background: var(--fg); color: var(--bg); font: 700 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+  .clip-preview { margin: 12px 0 0; border: 2px solid var(--line); background: #000; }
+  .clip-preview video { display: block; width: 100%; max-height: 420px; }
+  .clip-preview p { margin: 0; padding: 7px 9px; background: var(--field); color: var(--dim); font-size: 11px; }
+  .note { color: var(--dim); font-size: 12px; }
+  #printout { display: none; }
+  @media print {
+    body { background: #fff; }
+    .wrap { display: none; }
+    #printout { display: block; width: var(--print-w); image-rendering: pixelated; }
+  }
+</style>
+<style id="pagesize"></style>
+</head>
+<body>
+<main class="wrap">
+  <div>
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>Dither<br>booth<span>.</span></h1>
+    <p class="lede">A photo booth in pure black and white. Capture a still, make a strip, or record a short 1-bit moment.</p>
+    <div class="stage">
+      <canvas id="view" role="img" aria-label="Live 1-bit camera preview"></canvas>
+      <div class="count" id="count" aria-live="assertive"></div>
+      <div class="flash" id="flash"></div>
+    </div>
+    <div class="srcline"><span id="src">starting camera…</span><span id="dims"></span></div>
+    <div class="shutter">
+      <button type="button" class="primary" id="snap">Take photo <span class="kbd-hint">(Space)</span></button>
+      <button type="button" id="strip">Photo strip ×4 <span class="kbd-hint">(P)</span></button>
+    </div>
+    <section class="temporal" id="temporal" aria-labelledby="temporal-title" data-state="idle">
+      <h2 id="temporal-title">Temporal capture <span>3 seconds · local only</span></h2>
+      <p class="record-copy">A fixed-pattern, smoothed 1-bit clip. Frame and file limits keep recording practical on mobile.</p>
+      <div class="shutter record-controls">
+        <button type="button" class="primary" id="record" aria-keyshortcuts="R" disabled>Record clip <span class="kbd-hint">(R)</span></button>
+        <button type="button" id="record-stop" aria-keyshortcuts="R" disabled>Stop &amp; keep</button>
+        <button type="button" id="record-cancel" aria-keyshortcuts="Escape" disabled>Cancel <span class="kbd-hint">(Esc)</span></button>
+      </div>
+      <p class="record-status" id="record-status" role="status" aria-live="polite">Checking recording support…</p>
+      <progress class="record-progress" id="record-progress" max="3000" value="0" aria-label="Temporal recording progress" hidden></progress>
+    </section>
+  </div>
+
+  <div>
+    <fieldset><legend>Dither</legend><div class="seg" id="algo"></div></fieldset>
+    <div class="row">
+      <label>Paper <select id="width"><option value="384">58 mm (384 dots)</option><option value="576">80 mm (576 dots)</option></select></label>
+      <label>Shape <select id="shape"><option value="4:3">4:3</option><option value="1:1">Square</option><option value="3:4">Portrait</option></select></label>
+    </div>
+    <label>Brightness <input type="range" id="bright" min="-60" max="60" value="0"></label>
+    <label>Contrast <input type="range" id="contrast" min="50" max="250" value="120"></label>
+    <label>Dot size (halftone, Bayer) <input type="range" id="dot" min="3" max="14" value="6"></label>
+    <div class="seg" style="margin-bottom:12px">
+      <button type="button" id="mirror" aria-pressed="true">Mirror</button>
+      <button type="button" id="invert" aria-pressed="false">Invert</button>
+    </div>
+
+    <h2>Your captures</h2>
+    <div class="shots" id="shots"><p class="note">Nothing yet. Captures stay in this tab only.</p></div>
+    <div class="clip-preview" id="clip-preview" hidden>
+      <video id="clip-video" controls muted playsinline preload="metadata" aria-label="Selected silent temporal recording preview"></video>
+      <p id="clip-details"></p>
+    </div>
+    <div class="shutter">
+      <button type="button" id="print" disabled>Print</button>
+      <button type="button" id="save" disabled>Save PNG</button>
+    </div>
+    <p class="note">Print sends a selected still at true width to a receipt printer; clips download as video. Saved PNGs are already 1-bit at 203 dpi.</p>
+    <p class="note" id="capture-status" role="status" aria-live="polite"></p>
+  </div>
+</main>
+<canvas id="printout" role="img" aria-label="Selected still for printing" hidden></canvas>
+
+<script>
+const $ = id => document.getElementById(id);
+const view = $('view'), vctx = view.getContext('2d');
+const src = document.createElement('canvas'), sctx = src.getContext('2d', { willReadFrequently: true });
+const video = document.createElement('video'); video.playsInline = true; video.muted = true;
+const TEMPORAL = Object.freeze({
+  durationMs: 3000,
+  countdownSteps: 3,
+  countdownStepMs: 700,
+  maxBytes: 4 * 1024 * 1024,
+  maxClips: 2,
+  maxCaptures: 8,
+  chunkMs: 400,
+  bitsPerSecond: 900000,
+  lumaCurrent: .58,
+  hysteresis: 10
+});
+const state = {
+  algo: 'atkinson', mirror: true, invert: false, live: false, busy: false,
+  camera: 'starting', shots: [], pick: -1, capability: null
+};
+const temporal = { phase: 'idle', token: 0, session: null, profile: recordingProfile() };
+let cameraStream = null;
+let cameraRequest = 0;
+
+function recordingProfile() {
+  const memory = Number(navigator.deviceMemory) || 0;
+  const cores = Number(navigator.hardwareConcurrency) || 0;
+  const constrained = (memory > 0 && memory <= 4) || (cores > 0 && cores <= 4);
+  return constrained
+    ? { fps: 6, frames: 18, longEdge: 384, label: 'low-resource' }
+    : { fps: 8, frames: 24, longEdge: 512, label: 'standard' };
+}
+function detectRecorder() {
+  if (!window.MediaRecorder || typeof HTMLCanvasElement.prototype.captureStream !== 'function') return null;
+  const types = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4;codecs=avc1.42E01E', 'video/mp4'];
+  let mime = '';
+  if (typeof MediaRecorder.isTypeSupported === 'function') {
+    try { mime = types.find(type => MediaRecorder.isTypeSupported(type)) || ''; } catch {}
+  }
+  return { mime };
+}
+function formatLabel(mime) { return /mp4/i.test(mime) ? 'MP4' : 'WebM'; }
+function formatBytes(bytes) { return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`; }
+function readEbmlElement(bytes, offset, limit) {
+  if (offset >= limit || !bytes[offset]) return null;
+  let marker = 0x80, idLength = 1;
+  while (idLength <= 8 && !(bytes[offset] & marker)) { marker >>= 1; idLength++; }
+  if (idLength > 8 || offset + idLength >= limit) return null;
+  let id = 0;
+  for (let i = 0; i < idLength; i++) id = id * 256 + bytes[offset + i];
+  const sizeOffset = offset + idLength;
+  marker = 0x80;
+  let sizeLength = 1;
+  while (sizeLength <= 8 && !(bytes[sizeOffset] & marker)) { marker >>= 1; sizeLength++; }
+  if (sizeLength > 8 || sizeOffset + sizeLength > limit) return null;
+  let size = 0, unknown = true;
+  for (let i = 0; i < sizeLength; i++) {
+    const value = i ? bytes[sizeOffset + i] : bytes[sizeOffset] & (marker - 1);
+    if (value !== (i ? 255 : marker - 1)) unknown = false;
+    size = size * 256 + value;
+  }
+  const dataOffset = sizeOffset + sizeLength, end = unknown ? limit : dataOffset + size;
+  if ((!unknown && !Number.isSafeInteger(size)) || end > limit || end < dataOffset) return null;
+  return { id, idLength, size, sizeLength, sizeOffset, dataOffset, end, unknown };
+}
+function findEbmlChild(bytes, id, start, end) {
+  for (let offset = start; offset < end;) {
+    const child = readEbmlElement(bytes, offset, end);
+    if (!child) return null;
+    if (child.id === id) return child;
+    if (child.end <= offset || child.unknown) return null;
+    offset = child.end;
+  }
+  return null;
+}
+function encodeEbmlSize(size, width) {
+  const max = 2 ** (7 * width) - 1;
+  if (size < 0 || size >= max || !Number.isSafeInteger(size)) return null;
+  const out = new Uint8Array(width);
+  for (let i = width - 1, value = size; i >= 0; i--) { out[i] = value % 256; value = Math.floor(value / 256); }
+  out[0] |= 1 << (8 - width);
+  return out;
+}
+async function withWebmDuration(blob, durationMs) {
+  if (!/webm/i.test(blob.type) || !Number.isFinite(durationMs) || durationMs <= 0) return blob;
+  try {
+    // Chromium streams WebM without Segment/Info/Duration; add only that field and keep the rest byte-for-byte.
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const segment = findEbmlChild(bytes, 0x18538067, 0, bytes.length);
+    if (!segment) return blob;
+    const info = findEbmlChild(bytes, 0x1549a966, segment.dataOffset, segment.end);
+    if (!info) return blob;
+    const scaleElement = findEbmlChild(bytes, 0x2ad7b1, info.dataOffset, info.end);
+    let scale = 1000000;
+    if (scaleElement) {
+      scale = 0;
+      for (let i = scaleElement.dataOffset; i < scaleElement.end; i++) scale = scale * 256 + bytes[i];
+    }
+    if (!scale || !Number.isFinite(scale)) return blob;
+    const ticks = durationMs * 1000000 / scale;
+    const duration = findEbmlChild(bytes, 0x4489, info.dataOffset, info.end);
+    if (duration?.size === 8 || duration?.size === 4) {
+      const out = bytes.slice(), view = new DataView(out.buffer, duration.dataOffset, duration.size);
+      if (duration.size === 8) view.setFloat64(0, ticks, false); else view.setFloat32(0, ticks, false);
+      return new Blob([out], { type: blob.type });
+    }
+    if (duration) return blob;
+    const durationElement = new Uint8Array(11);
+    durationElement.set([0x44, 0x89, 0x88]);
+    new DataView(durationElement.buffer).setFloat64(3, ticks, false);
+    const newInfoSize = encodeEbmlSize(info.size + durationElement.length, info.sizeLength);
+    if (!newInfoSize) return blob;
+    const out = new Uint8Array(bytes.length + durationElement.length);
+    out.set(bytes.subarray(0, info.sizeOffset));
+    out.set(newInfoSize, info.sizeOffset);
+    out.set(bytes.subarray(info.dataOffset, info.end), info.dataOffset);
+    out.set(durationElement, info.end);
+    out.set(bytes.subarray(info.end), info.end + durationElement.length);
+    if (!segment.unknown) {
+      const segmentSize = encodeEbmlSize(segment.size + durationElement.length, segment.sizeLength);
+      if (!segmentSize) return blob;
+      out.set(segmentSize, segment.sizeOffset);
+    }
+    return new Blob([out], { type: blob.type });
+  } catch {
+    return blob;
+  }
+}
+
+/* ---------- Dithering: grey (0..255 Float32) in, bits (1 = ink) out ---------- */
+const ALGOS = {
+  atkinson: { label: 'Atkinson', fn: (g, w, h) => diffuse(g, w, h, [[1, 0, 1], [2, 0, 1], [-1, 1, 1], [0, 1, 1], [1, 1, 1], [0, 2, 1]], 8) },
+  floyd: { label: 'Floyd–Steinberg', fn: (g, w, h) => diffuse(g, w, h, [[1, 0, 7], [-1, 1, 3], [0, 1, 5], [1, 1, 1]], 16) },
+  bayer: { label: 'Bayer', fn: bayer },
+  halftone: { label: 'Halftone', fn: halftone },
+  threshold: { label: 'Threshold', fn: (g, w, h) => Uint8Array.from(g, v => v < 128 ? 1 : 0) },
+};
+// Error diffusion. Atkinson spreads only 6/8 of the error, which keeps highlights clean (the classic Mac look).
+function diffuse(g, w, h, kernel, div) {
+  const out = new Uint8Array(w * h), e = Float32Array.from(g);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, old = e[i], nw = old < 128 ? 0 : 255, err = (old - nw) / div;
+    out[i] = nw === 0 ? 1 : 0;
+    for (const [dx, dy, k] of kernel) { const xx = x + dx, yy = y + dy; if (xx >= 0 && xx < w && yy < h) e[yy * w + xx] += err * k; }
+  }
+  return out;
+}
+const B8 = (() => { const m = [[0]]; let n = 1; let a = m; while (n < 8) { const b = []; for (let y = 0; y < n * 2; y++) { b.push([]); for (let x = 0; x < n * 2; x++) b[y].push(4 * a[y % n][x % n] + [[0, 2], [3, 1]][y >= n ? 1 : 0][x >= n ? 1 : 0]); } a = b; n *= 2; } return a; })();
+function bayer(g, w, h) {
+  const s = Math.max(1, Math.round(+$('dot').value / 4)); // bigger dots = coarser matrix cells
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const t = (B8[Math.floor(y / s) % 8][Math.floor(x / s) % 8] + .5) / 64 * 255;
+    out[y * w + x] = g[y * w + x] < t ? 1 : 0;
+  }
+  return out;
+}
+// Newspaper dots on a 45° grid: each cell's dot grows with how dark the cell is
+function halftone(g, w, h) {
+  const s = +$('dot').value, out = new Uint8Array(w * h), c = Math.SQRT1_2;
+  const at = (x, y) => g[Math.min(h - 1, Math.max(0, Math.round(y))) * w + Math.min(w - 1, Math.max(0, Math.round(x)))];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const u = (x * c + y * c) / s, v = (-x * c + y * c) / s, cu = Math.floor(u) + .5, cv = Math.floor(v) + .5;
+    const cx = (cu * c - cv * c) * s, cy = (cu * c + cv * c) * s; // cell centre back in image space
+    const dark = 1 - at(cx, cy) / 255, r = Math.sqrt(dark / Math.PI); // radius in cell units: dot area = darkness
+    out[y * w + x] = Math.hypot(u - cu, v - cv) < r ? 1 : 0;
+  }
+  return out;
+}
+
+/* ---------- Source: camera, or a test scene ---------- */
+function size() { const W = +$('width').value, [a, b] = $('shape').value.split(':').map(Number); return [W, Math.round(W * b / a)]; }
+function resizeCanvas(canvas, W, H) { if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; } }
+function recordingSize() {
+  const [W, H] = size(), scale = Math.min(1, temporal.profile.longEdge / Math.max(W, H));
+  return [Math.max(2, Math.round(W * scale)), Math.max(2, Math.round(H * scale))];
+}
+function testScene(t, W, H) {
+  const g = sctx.createLinearGradient(0, 0, W, 0); g.addColorStop(0, '#000'); g.addColorStop(1, '#fff');
+  sctx.fillStyle = g; sctx.fillRect(0, 0, W, H);
+  const r = sctx.createRadialGradient(W * .5, H * .45, 4, W * .5, H * .45, H * .42);
+  r.addColorStop(0, '#f4f4f4'); r.addColorStop(.7, '#777'); r.addColorStop(1, 'rgba(0,0,0,0)');
+  sctx.fillStyle = r; sctx.beginPath(); sctx.arc(W * .5 + Math.sin(t / 900) * W * .08, H * .45, H * .36, 0, Math.PI * 2); sctx.fill();
+  sctx.fillStyle = '#222'; sctx.font = `400 ${Math.round(H * .14)}px Anton`; sctx.textAlign = 'center'; sctx.fillText('SAY CHEESE', W / 2, H * .93);
+}
+function grab(t, dimensions = size()) {
+  const [W, H] = dimensions; resizeCanvas(src, W, H);
+  if (state.live && video.videoWidth) {
+    const vw = video.videoWidth, vh = video.videoHeight, target = W / H; let sw = vw, sh = vh, sx = 0, sy = 0;
+    if (vw / vh > target) { sw = vh * target; sx = (vw - sw) / 2; } else { sh = vw / target; sy = (vh - sh) / 2; }
+    sctx.save(); if (state.mirror) { sctx.translate(W, 0); sctx.scale(-1, 1); } sctx.drawImage(video, sx, sy, sw, sh, 0, 0, W, H); sctx.restore();
+  } else testScene(t, W, H);
+  // Grey with brightness and contrast
+  const d = sctx.getImageData(0, 0, W, H).data, g = new Float32Array(W * H), b = +$('bright').value, k = +$('contrast').value / 100;
+  for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = Math.max(0, Math.min(255, ((0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) - 128) * k + 128 + b));
+  return { g, W, H };
+}
+function stabilize(g, previous) {
+  if (!previous.grey || previous.grey.length !== g.length) {
+    previous.grey = new Float32Array(g);
+  } else {
+    for (let i = 0; i < g.length; i++) {
+      g[i] = g[i] * TEMPORAL.lumaCurrent + previous.grey[i] * (1 - TEMPORAL.lumaCurrent);
+      previous.grey[i] = g[i];
+    }
+  }
+  if (previous.bits) {
+    for (let i = 0; i < g.length; i++) {
+      const nudge = previous.bits[i] ? -TEMPORAL.hysteresis : TEMPORAL.hysteresis;
+      g[i] = Math.max(0, Math.min(255, g[i] + nudge));
+    }
+  }
+}
+function dither(t, dimensions = size(), previous = null) {
+  const { g, W, H } = grab(t, dimensions);
+  if (previous) stabilize(g, previous);
+  let bits = ALGOS[state.algo].fn(g, W, H);
+  if (state.invert) bits = bits.map(v => 1 - v);
+  if (previous) previous.bits = Uint8Array.from(bits);
+  return { bits, W, H, g };
+}
+function paint(ctx, { bits, W, H }) {
+  const img = ctx.createImageData(W, H), d = img.data;
+  for (let i = 0, j = 0; j < bits.length; i += 4, j++) { const v = bits[j] ? 0 : 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+  ctx.putImageData(img, 0, 0);
+}
+
+/* ---------- Live loop ---------- */
+let raf = 0;
+function paintView(frame) {
+  resizeCanvas(view, frame.W, frame.H);
+  $('dims').textContent = `${frame.W} × ${frame.H} dots`;
+  paint(vctx, frame);
+}
+function loop(t) {
+  if (!state.busy && !document.hidden) paintView(dither(t));
+  raf = requestAnimationFrame(loop);
+}
+function cameraFailureMessage(error) {
+  if (error?.name === 'NotAllowedError' || error?.name === 'PermissionDeniedError') return 'camera permission denied — showing the test scene';
+  if (error?.name === 'NotFoundError' || error?.name === 'DevicesNotFoundError') return 'no camera found — showing the test scene';
+  if (error?.name === 'NotReadableError' || error?.name === 'TrackStartError') return 'camera is busy — showing the test scene';
+  return 'camera unavailable — showing the test scene';
+}
+async function camera() {
+  const request = ++cameraRequest;
+  state.camera = 'starting'; state.live = false;
+  updateRecordReady();
+  if (!navigator.mediaDevices?.getUserMedia) {
+    state.camera = 'fallback';
+    $('src').textContent = 'camera API unavailable — showing the test scene';
+    updateRecordReady();
+    return;
+  }
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 960 }, facingMode: 'user' }, audio: false });
+    if (request !== cameraRequest) { s.getTracks().forEach(track => track.stop()); return; }
+    cameraStream = s; video.srcObject = s; await video.play();
+    if (request !== cameraRequest) return;
+    state.camera = 'live'; state.live = true; $('src').textContent = 'camera live';
+  } catch (error) {
+    if (request !== cameraRequest) return;
+    state.camera = 'fallback'; state.live = false;
+    $('src').textContent = cameraFailureMessage(error);
+  }
+  updateRecordReady();
+}
+function stopCamera() {
+  cameraRequest++;
+  cameraStream?.getTracks().forEach(track => track.stop());
+  cameraStream = null; video.srcObject = null; state.live = false; state.camera = 'stopped';
+}
+
+/* ---------- Temporal recording: fixed duration, bounded stream, no retained RGBA frames ---------- */
+function setRecordStatus(message) { $('record-status').textContent = message; }
+function temporalActive() { return temporal.phase !== 'idle'; }
+function setTemporalPhase(phase) {
+  temporal.phase = phase;
+  $('temporal').dataset.state = phase;
+  $('temporal').setAttribute('aria-busy', String(phase !== 'idle' && phase !== 'stopping'));
+  updateControls();
+}
+function updateRecordReady() {
+  if (temporalActive()) return;
+  if (!state.capability) {
+    setRecordStatus('Temporal recording unavailable: this browser needs canvas captureStream and MediaRecorder.');
+    updateControls();
+    return;
+  }
+  if (state.camera === 'starting') {
+    setRecordStatus('Waiting for the camera choice. Recording can use the camera or the test scene.');
+    updateControls();
+    return;
+  }
+  const [W, H] = recordingSize();
+  const source = state.camera === 'live' ? 'camera' : 'test scene';
+  const format = state.capability.mime ? formatLabel(state.capability.mime) : 'browser video';
+  setRecordStatus(`Ready with ${source}: 3.0 s, ${temporal.profile.fps} fps, ${temporal.profile.frames} frames max, ${W} × ${H}, ${format}.`);
+  updateControls();
+}
+function waitForCountdown(session, ms) {
+  return new Promise(resolve => {
+    session.countdownResolve = resolve;
+    session.countdownTimer = setTimeout(() => {
+      session.countdownTimer = 0; session.countdownResolve = null; resolve(true);
+    }, ms);
+  });
+}
+function cancelCountdown(session) {
+  clearTimeout(session.countdownTimer);
+  session.countdownTimer = 0;
+  if (session.countdownResolve) {
+    const resolve = session.countdownResolve; session.countdownResolve = null; resolve(false);
+  }
+}
+function clearTemporalTimers(session) {
+  clearTimeout(session.countdownTimer);
+  clearTimeout(session.frameTimer);
+  clearTimeout(session.durationTimer);
+  session.countdownTimer = session.frameTimer = session.durationTimer = 0;
+}
+function finishTemporal(session, message) {
+  if (temporal.session !== session) return;
+  clearTemporalTimers(session);
+  cancelCountdown(session);
+  try { if (session.recorder?.state === 'recording') session.recorder.stop(); } catch {}
+  session.stream?.getTracks().forEach(track => track.stop());
+  if (session.recorder) {
+    session.recorder.ondataavailable = session.recorder.onerror = session.recorder.onstop = null;
+  }
+  session.history = session.canvas = session.context = null;
+  temporal.session = null; temporal.token++;
+  state.busy = false;
+  $('count').textContent = '';
+  $('record-progress').hidden = true;
+  $('record-progress').value = 0;
+  setTemporalPhase('idle');
+  if (message) setRecordStatus(message);
+}
+function failTemporal(session, error) {
+  console.error('Temporal recording failed:', error);
+  finishTemporal(session, 'Recording could not start in this browser. Your existing captures were not changed.');
+}
+function paintRecordingFrame(session) {
+  if (session.frameCount >= temporal.profile.frames || session.ending) return;
+  const frame = dither(performance.now(), session.dimensions, session.history);
+  paint(session.context, frame);
+  paintView(frame);
+  session.frameCount++;
+  const elapsed = session.startedAt ? Math.min(TEMPORAL.durationMs, performance.now() - session.startedAt) : 0;
+  $('record-progress').value = elapsed;
+  setRecordStatus(`Recording ${Math.min(elapsed / 1000, 3).toFixed(1)} / 3.0 s — ${session.frameCount} of ${temporal.profile.frames} frames.`);
+}
+function scheduleRecordingFrame(session) {
+  if (temporal.session !== session || session.ending || session.frameCount >= temporal.profile.frames) return;
+  const elapsed = performance.now() - session.startedAt;
+  const nextAt = session.frameCount * 1000 / temporal.profile.fps;
+  session.frameTimer = setTimeout(() => {
+    if (temporal.session !== session || session.ending) return;
+    if (performance.now() - session.startedAt >= TEMPORAL.durationMs) { stopTemporal('duration'); return; }
+    paintRecordingFrame(session);
+    scheduleRecordingFrame(session);
+  }, Math.max(0, nextAt - elapsed));
+}
+function stopTemporal(reason) {
+  const session = temporal.session;
+  if (!session || session.ending) return;
+  session.ending = true; session.reason = reason;
+  clearTemporalTimers(session);
+  setTemporalPhase('stopping');
+  setRecordStatus(reason === 'cancel' ? 'Cancelling clip…' : 'Finishing clip…');
+  if (session.recorder?.state === 'recording') {
+    try { session.recorder.stop(); }
+    catch { completeTemporal(session, 'Finishing failed; nothing was saved.'); }
+  } else {
+    completeTemporal(session);
+  }
+}
+async function completeTemporal(session, forcedMessage = '') {
+  if (temporal.session !== session || session.finalizing) return;
+  session.finalizing = true;
+  clearTemporalTimers(session);
+  session.stream?.getTracks().forEach(track => track.stop());
+  if (session.cancelled || session.reason === 'cancel') {
+    session.chunks = [];
+    finishTemporal(session, 'Clip cancelled. Nothing was saved.');
+    return;
+  }
+  if (forcedMessage || session.failure) {
+    session.chunks = [];
+    finishTemporal(session, forcedMessage || session.failure);
+    return;
+  }
+  const mime = session.recorder?.mimeType || session.mime || state.capability?.mime || 'video/webm';
+  const duration = Math.min(TEMPORAL.durationMs, Math.max(1, performance.now() - session.startedAt));
+  const rawBlob = new Blob(session.chunks, { type: mime });
+  const blob = await withWebmDuration(rawBlob, duration);
+  if (temporal.session !== session) return;
+  if (!session.frameCount || !blob.size) {
+    finishTemporal(session, 'The recorder produced no video. Nothing was saved.');
+    return;
+  }
+  if (blob.size > TEMPORAL.maxBytes) {
+    session.chunks = [];
+    finishTemporal(session, `Clip exceeded the ${formatBytes(TEMPORAL.maxBytes)} safety cap. Nothing was saved.`);
+    return;
+  }
+  const canvas = document.createElement('canvas');
+  resizeCanvas(canvas, session.canvas.width, session.canvas.height);
+  canvas.getContext('2d').drawImage(session.canvas, 0, 0);
+  addShot(canvas, 'recording', {
+    blob, mime, format: formatLabel(mime), extension: /mp4/i.test(mime) ? 'mp4' : 'webm',
+    frames: session.frameCount, duration, dimensions: session.dimensions, profile: temporal.profile.label
+  });
+  session.chunks = [];
+  finishTemporal(session, `Clip ready — ${session.frameCount} frames, ${(duration / 1000).toFixed(1)} s, ${formatLabel(mime)}, ${formatBytes(blob.size)}.`);
+}
+function beginTemporal(session) {
+  const canvas = document.createElement('canvas'), dimensions = recordingSize();
+  resizeCanvas(canvas, ...dimensions);
+  session.canvas = canvas;
+  session.context = canvas.getContext('2d');
+  session.dimensions = dimensions;
+  session.history = {};
+  session.chunks = [];
+  session.frameCount = 0;
+  session.bytes = 0;
+  paintRecordingFrame(session);
+  session.stream = canvas.captureStream(temporal.profile.fps);
+  if (!session.stream.getVideoTracks().length) throw new Error('The canvas stream has no video track.');
+  const options = { videoBitsPerSecond: TEMPORAL.bitsPerSecond };
+  if (state.capability.mime) options.mimeType = state.capability.mime;
+  session.recorder = new MediaRecorder(session.stream, options);
+  session.mime = session.recorder.mimeType || state.capability.mime;
+  session.recorder.ondataavailable = event => {
+    if (!event.data?.size || temporal.session !== session || session.cancelled || session.failure) return;
+    session.bytes += event.data.size;
+    if (session.bytes > TEMPORAL.maxBytes) {
+      session.failure = `Clip exceeded the ${formatBytes(TEMPORAL.maxBytes)} safety cap. Nothing was saved.`;
+      session.chunks = [];
+      stopTemporal('byte-limit');
+      return;
+    }
+    session.chunks.push(event.data);
+  };
+  session.recorder.onerror = event => {
+    session.failure = `The browser recorder failed${event.error?.name ? ` (${event.error.name})` : ''}. Nothing was saved.`;
+    stopTemporal('error');
+  };
+  session.recorder.onstop = () => { void completeTemporal(session); };
+  session.recorder.start(TEMPORAL.chunkMs);
+  session.startedAt = performance.now();
+  $('record-progress').max = TEMPORAL.durationMs;
+  $('record-progress').value = 0;
+  $('record-progress').hidden = false;
+  setTemporalPhase('recording');
+  setRecordStatus(`Recording 0.0 / 3.0 s — ${session.frameCount} of ${temporal.profile.frames} frames.`);
+  scheduleRecordingFrame(session);
+  session.durationTimer = setTimeout(() => stopTemporal('duration'), TEMPORAL.durationMs);
+}
+async function startTemporal() {
+  if (state.busy || temporalActive()) return;
+  if (!state.capability) { updateRecordReady(); return; }
+  if (state.camera === 'starting') {
+    setRecordStatus('Choose whether to allow the camera first; then recording will use the camera or the test scene.');
+    return;
+  }
+  const session = { token: ++temporal.token, cancelled: false, ending: false };
+  temporal.session = session; state.busy = true; setTemporalPhase('countdown');
+  $('record-progress').hidden = true;
+  try {
+    for (let step = TEMPORAL.countdownSteps; step > 0; step--) {
+      $('count').textContent = step;
+      setRecordStatus(`Get ready — recording starts in ${step}.`);
+      if (!await waitForCountdown(session, TEMPORAL.countdownStepMs)) return;
+      if (temporal.session !== session) return;
+    }
+    $('count').textContent = '';
+    beginTemporal(session);
+  } catch (error) {
+    failTemporal(session, error);
+  }
+}
+function cancelTemporal() {
+  const session = temporal.session;
+  if (!session || session.ending) return;
+  session.cancelled = true;
+  if (temporal.phase === 'countdown') {
+    cancelCountdown(session);
+    finishTemporal(session, 'Clip cancelled. Nothing was saved.');
+  } else {
+    stopTemporal('cancel');
+  }
+}
+
+/* ---------- Shots ---------- */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function countdown(n) { for (let i = n; i > 0; i--) { $('count').textContent = i; await sleep(700); } $('count').textContent = ''; }
+function flash() { $('flash').classList.remove('on'); void $('flash').offsetWidth; $('flash').classList.add('on'); }
+function frameToCanvas(f) { const c = document.createElement('canvas'); c.width = f.W; c.height = f.H; paint(c.getContext('2d'), f); return c; }
+async function takePhoto() {
+  if (state.busy) return; state.busy = true; setBusy(true);
+  await countdown(3); const f = dither(performance.now()); flash(); paintView(f);
+  addShot(frameToCanvas(f), 'photo');
+  $('capture-status').textContent = 'Photo ready.';
+  await sleep(500); state.busy = false; setBusy(false); updateRecordReady();
+}
+// A classic booth strip: four frames, a header and the date, all 1-bit
+async function takeStrip() {
+  if (state.busy) return; state.busy = true; setBusy(true);
+  const frames = [];
+  for (let k = 0; k < 4; k++) { await countdown(k ? 2 : 3); const f = dither(performance.now()); flash(); paintView(f); frames.push(frameToCanvas(f)); await sleep(500); }
+  const W = frames[0].width, gap = Math.round(W * .04), head = Math.round(W * .2), foot = Math.round(W * .12);
+  const c = document.createElement('canvas'); c.width = W; c.height = head + frames.reduce((s, f) => s + f.height + gap, 0) + foot;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, c.height); x.fillStyle = '#000';
+  x.font = `400 ${Math.round(head * .62)}px Anton`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('PHOTO BOOTH', W / 2, head / 2);
+  let y = head; for (const f of frames) { x.drawImage(f, 0, y); y += f.height + gap; }
+  x.font = `700 ${Math.round(foot * .32)}px "Space Mono"`;
+  x.fillText(new Intl.DateTimeFormat(navigator.language || 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date()).toUpperCase(), W / 2, y + foot * .4);
+  // keep it strictly 1-bit after the text antialiasing
+  const img = x.getImageData(0, 0, W, c.height), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const v = d[i] < 128 ? 0 : 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+  x.putImageData(img, 0, 0);
+  addShot(c, 'strip');
+  $('capture-status').textContent = 'Photo strip ready.';
+  state.busy = false; setBusy(false); updateRecordReady();
+}
+function setBusy() { updateControls(); }
+function releaseShot(shot) {
+  if (shot.playbackUrl) {
+    if ($('clip-video').getAttribute('src') === shot.playbackUrl) {
+      $('clip-video').pause();
+      $('clip-video').removeAttribute('src');
+      $('clip-video').load();
+    }
+    URL.revokeObjectURL(shot.playbackUrl);
+  }
+}
+function trimShots() {
+  const kept = []; let clips = 0;
+  for (const shot of state.shots) {
+    if (kept.length >= TEMPORAL.maxCaptures || (shot.kind === 'recording' && clips >= TEMPORAL.maxClips)) {
+      releaseShot(shot); continue;
+    }
+    if (shot.kind === 'recording') clips++;
+    kept.push(shot);
+  }
+  state.shots = kept;
+}
+function addShot(canvas, kind, details = {}) {
+  const shot = { canvas, kind, url: canvas.toDataURL('image/png'), at: new Date(), ...details };
+  if (shot.blob) shot.playbackUrl = URL.createObjectURL(shot.blob);
+  state.shots.unshift(shot); trimShots(); state.pick = 0;
+  renderShots();
+  // On a phone the shots row is below the controls; bring the new shot into view so the flash isn't the only feedback
+  if (matchMedia('(max-width: 860px)').matches) $('shots').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+function renderShots() {
+  if (!state.shots.length) {
+    const empty = document.createElement('p'); empty.className = 'note'; empty.textContent = 'Nothing yet. Captures stay in this tab only.';
+    $('shots').replaceChildren(empty); pickShot(-1); return;
+  }
+  $('shots').replaceChildren(...state.shots.map((s, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'pick'; b.dataset.i = i;
+    const label = s.kind === 'recording'
+      ? `Video clip ${state.shots.filter((shot, index) => shot.kind === 'recording' && index <= i).length}, ${s.frames} frames, ${s.format}`
+      : `${s.kind === 'strip' ? 'Photo strip' : 'Photo'} ${state.shots.length - i}`;
+    b.setAttribute('aria-label', `${label}, ${s.at.toLocaleTimeString()}`);
+    const im = new Image(); im.src = s.url; im.alt = ''; b.append(im); b.onclick = () => pickShot(i);
+    if (s.kind === 'recording') { const thumb = document.createElement('span'); thumb.className = 'clip-thumb'; thumb.append(im); b.replaceChildren(thumb); }
+    return b;
+  }));
+  pickShot(state.pick);
+}
+function pickShot(i) {
+  state.pick = i;
+  $('shots').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.i === i)));
+  const s = state.shots[state.pick];
+  $('save').disabled = !s;
+  $('print').disabled = !s || s.kind === 'recording';
+  if (!s) {
+    $('save').textContent = 'Save PNG';
+    $('clip-preview').hidden = true;
+    $('clip-video').pause();
+    $('printout').hidden = true;
+    return;
+  }
+  if (s.kind === 'recording') {
+    $('save').textContent = `Save ${s.format}`;
+    $('clip-preview').hidden = false;
+    $('clip-video').pause();
+    if ($('clip-video').getAttribute('src') !== s.playbackUrl) {
+      $('clip-video').src = s.playbackUrl;
+      $('clip-video').load();
+    }
+    $('clip-details').textContent = `${s.dimensions[0]} × ${s.dimensions[1]} · ${s.frames} frames · ${(s.duration / 1000).toFixed(1)} s · silent ${s.format} · ${formatBytes(s.blob.size)} · ${s.profile}`;
+    $('printout').getContext('2d').clearRect(0, 0, $('printout').width, $('printout').height);
+    $('printout').hidden = true;
+    $('pagesize').textContent = '';
+    return;
+  }
+  $('save').textContent = 'Save PNG';
+  $('clip-preview').hidden = true;
+  $('clip-video').pause();
+  const mm = s.canvas.width >= 576 ? 72 : 48; // printable width of 80 / 58 mm paper
+  resizeCanvas($('printout'), s.canvas.width, s.canvas.height);
+  $('printout').getContext('2d').drawImage(s.canvas, 0, 0);
+  $('printout').hidden = false; document.documentElement.style.setProperty('--print-w', mm + 'mm');
+  $('pagesize').textContent = `@page { size: ${s.canvas.width >= 576 ? 80 : 58}mm ${Math.ceil(s.canvas.height / s.canvas.width * mm) + 8}mm; margin: 4mm ${(s.canvas.width >= 576 ? 8 : 10) / 2}mm; }`;
+}
+
+/* ---------- Controls ---------- */
+for (const [k, a] of Object.entries(ALGOS)) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = a.label; b.dataset.v = k;
+  b.onclick = () => { state.algo = k; syncAlgo(); }; $('algo').append(b);
+}
+const syncAlgo = () => {
+  $('algo').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.algo)));
+  updateControls();
+};
+const toggle = (id, key) => { state[key] = !state[key]; $(id).setAttribute('aria-pressed', String(state[key])); };
+$('mirror').onclick = () => toggle('mirror', 'mirror');
+$('invert').onclick = () => toggle('invert', 'invert');
+$('snap').onclick = takePhoto; $('strip').onclick = takeStrip;
+$('print').onclick = () => print();
+$('record').onclick = startTemporal;
+$('record-stop').onclick = () => stopTemporal('stop');
+$('record-cancel').onclick = cancelTemporal;
+function updateControls() {
+  const active = temporalActive();
+  $('snap').disabled = $('strip').disabled = state.busy;
+  $('record').disabled = state.busy || !state.capability || state.camera === 'starting';
+  $('record-stop').disabled = temporal.phase !== 'recording';
+  $('record-cancel').disabled = !['countdown', 'recording'].includes(temporal.phase);
+  for (const id of ['width', 'shape', 'bright', 'contrast', 'mirror', 'invert']) $(id).disabled = active;
+  $('algo').querySelectorAll('button').forEach(button => { button.disabled = active; });
+  $('dot').disabled = active || !['halftone', 'bayer'].includes(state.algo); // dot size only shapes halftone and Bayer
+}
+function timestamp(shot) { return shot.at.toISOString().slice(0, 19).replace(/\D/g, ''); }
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob), anchor = document.createElement('a');
+  anchor.href = url; anchor.download = filename; anchor.hidden = true;
+  document.body.append(anchor); anchor.click(); anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+function saveSelected() {
+  const shot = state.shots[state.pick];
+  if (!shot) return;
+  if (shot.kind === 'recording') {
+    downloadBlob(shot.blob, `dither-clip-${timestamp(shot)}.${shot.extension}`);
+    $('capture-status').textContent = `${shot.format} download started.`;
+    return;
+  }
+  shot.canvas.toBlob(blob => {
+    if (!blob) { $('capture-status').textContent = 'PNG export was not available in this browser.'; return; }
+    downloadBlob(blob, `dither-${shot.kind}-${timestamp(shot)}.png`);
+    $('capture-status').textContent = 'PNG download started.';
+  }, 'image/png');
+}
+$('save').onclick = saveSelected;
+document.addEventListener('keydown', e => {
+  const target = e.target instanceof Element ? e.target : document.body;
+  if (target.closest('input, select, textarea, [contenteditable=true]') || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  if (e.key === 'Escape' && temporalActive()) { e.preventDefault(); cancelTemporal(); return; }
+  // Space on a focused button or link presses it; the shutter shortcut is only for the page itself
+  if (e.key === ' ' && !target.closest('button, a, summary')) { e.preventDefault(); takePhoto(); }
+  if (e.key.toLowerCase() === 'p') takeStrip();
+  if (e.key.toLowerCase() === 'r') {
+    e.preventDefault();
+    if (temporal.phase === 'recording') stopTemporal('stop');
+    else if (!temporalActive()) startTemporal();
+  }
+});
+for (const id of ['width', 'shape']) $(id).addEventListener('change', updateRecordReady);
+$('clip-video').addEventListener('error', () => {
+  $('capture-status').textContent = 'The clip preview is unavailable, but its download may still work.';
+});
+function discardTemporalForExit() {
+  const session = temporal.session;
+  if (session) {
+    session.cancelled = true; session.ending = true;
+    clearTemporalTimers(session);
+    cancelCountdown(session);
+    try { if (session.recorder?.state === 'recording') session.recorder.stop(); } catch {}
+    session.stream?.getTracks().forEach(track => track.stop());
+  }
+  temporal.session = null; temporal.token++; state.busy = false;
+  setTemporalPhase('idle'); $('count').textContent = '';
+}
+window.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  if (temporal.phase === 'countdown') cancelTemporal();
+  else if (temporal.phase === 'recording') stopTemporal('hidden');
+});
+window.addEventListener('pagehide', event => {
+  discardTemporalForExit();
+  stopCamera();
+  cancelAnimationFrame(raf);
+  if (!event.persisted) state.shots.forEach(releaseShot);
+});
+window.addEventListener('pageshow', event => {
+  if (!event.persisted) return;
+  camera(); raf = requestAnimationFrame(loop);
+});
+state.capability = detectRecorder();
+syncAlgo(); updateRecordReady(); camera(); raf = requestAnimationFrame(loop);
+</script>
+</body>
+</html>
