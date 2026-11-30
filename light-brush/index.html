@@ -6,7 +6,7 @@
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
 <title>Light Brush</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../fonts/fonts.css">
 <link rel="stylesheet" href="../lab.css">
 <style>
   /* Layout: setup (controls beside a preview of what the camera will catch); Run covers the screen in black and plays the image one slice at a time */
@@ -261,5 +261,6 @@ $('file').onchange = async e => {
 $('go').onclick = () => { if (performance.now() - stoppedAt > 500) run(); }; // a stray click right after stopping must not start a new run
 sync(); update();
 </script>
+<script>if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('../sw.js').catch(function(){});</script>
 </body>
 </html>

@@ -6,7 +6,7 @@
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
 <title>Painted Twin</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../fonts/fonts.css">
 <link rel="stylesheet" href="../lab.css">
 <style>
   /* Layout: header and photo drop on top, then the pair (photo | painting) side by side, then runner-up matches */
@@ -283,5 +283,6 @@ $('mirror').onclick = e => { const on = e.currentTarget.getAttribute('aria-press
 $('comp').onclick = e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(on)); $('pair').classList.toggle('show-comp', on); };
 shuffle();
 </script>
+<script>if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('../sw.js').catch(function(){});</script>
 </body>
 </html>

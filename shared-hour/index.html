@@ -6,7 +6,7 @@
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
 <title>Shared Hour</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../fonts/fonts.css">
 <link rel="stylesheet" href="../lab.css">
 <style>
   /* Layout: the dial (24-hour clock with one ring per person) beside the list of people; stacks on narrow screens */
@@ -256,5 +256,6 @@ narrow.addEventListener('change', () => draw(compute()));
 // Tick on the minute; don't rebuild the list while someone is typing in it
 setInterval(() => { const r = compute(); draw(r); summary(r); nowLabels(r); }, 30000);
 </script>
+<script>if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('../sw.js').catch(function(){});</script>
 </body>
 </html>

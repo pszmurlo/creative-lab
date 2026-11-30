@@ -6,7 +6,7 @@
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
 <title>Daily Page</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../fonts/fonts.css">
 <link rel="stylesheet" href="../lab.css">
 <style>
   /* Layout: a single column page per day. Header (date, nav, day strip), carry-over banner, notes, to-dos, footer tools. */
@@ -309,5 +309,6 @@ render();
 let lastToday = key(new Date());
 setInterval(() => { const t = key(new Date()); if (t !== lastToday) { if (current === lastToday) current = t; lastToday = t; render(); } }, 60000);
 </script>
+<script>if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('../sw.js').catch(function(){});</script>
 </body>
 </html>

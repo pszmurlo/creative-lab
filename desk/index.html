@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../fonts/fonts.css">
 <style>
   /* Layout: full-screen kiosk. Clock on one side, weather / shared hour / streaks on the other (stacked in portrait).
      Ambient = dark; e-ink = black on white with no motion; night = only a faint clock. */
@@ -304,5 +304,6 @@ applyCfg(); refresh(); tickWeather(); wake();
 setInterval(tickWeather, 30 * 60000);
 setInterval(shift, 3 * 60000);
 </script>
+<script>if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('../sw.js').catch(function(){});</script>
 </body>
 </html>

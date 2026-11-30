@@ -6,7 +6,7 @@
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
 <title>Parking Calendar</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../fonts/fonts.css">
 <link rel="stylesheet" href="../lab.css">
 <style>
   /* Layout: header and options, then twelve sheets in a grid; printing shows only the sheets, one per page */
@@ -168,5 +168,6 @@ $('print').onclick = () => print();
 $('all').onclick = async () => { for (let m = 0; m < 12; m++) { download(m); await new Promise(r => setTimeout(r, 350)); } };
 render();
 </script>
+<script>if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('../sw.js').catch(function(){});</script>
 </body>
 </html>

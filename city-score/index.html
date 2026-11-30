@@ -6,7 +6,7 @@
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
 <title>City Score</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../fonts/fonts.css">
 <link rel="stylesheet" href="../lab.css">
 <style>
   /* Layout: title and controls on the left, the block as a top-down score with a moving playhead on the right.
@@ -388,5 +388,6 @@ if (h.get('lat') && isFinite(h.get('lat')) && isFinite(h.get('lon'))) {
   syncControls(); go(+h.get('lat'), +h.get('lon'), h.get('n') || 'Somewhere');
 } else { syncControls(); go(state.lat, state.lon, state.name); }
 </script>
+<script>if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('../sw.js').catch(function(){});</script>
 </body>
 </html>

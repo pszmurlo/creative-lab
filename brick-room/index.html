@@ -6,7 +6,7 @@
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
 <title>Brick Room</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../fonts/fonts.css">
 <link rel="stylesheet" href="../lab.css">
 <style>
   /* Layout: title and instructions (steps, parts) on the left, the isometric model on the right.
@@ -178,5 +178,6 @@ const dpr = Math.min(2, devicePixelRatio || 1); cv.width = cv.height = Math.roun
 loadModel(0);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => draw());
 </script>
+<script>if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('../sw.js').catch(function(){});</script>
 </body>
 </html>

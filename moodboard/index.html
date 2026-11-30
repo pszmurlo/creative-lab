@@ -6,7 +6,7 @@
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
 <title>Moodboard</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&family=Playfair+Display:wght@700&family=Lora&family=Cormorant+Garamond:wght@600&family=Inter&family=Fraunces:wght@700&family=Work+Sans&family=Syne:wght@800&family=IBM+Plex+Sans&family=DM+Serif+Display&family=DM+Sans&display=swap">
+<link rel="stylesheet" href="../fonts/fonts.css">
 <link rel="stylesheet" href="../lab.css">
 <style>
   /* Layout: header; picker (search, tray of chosen paintings, grid); then the board: collage | palette, type, poster */
@@ -317,5 +317,6 @@ const ids = new URLSearchParams(location.hash.slice(1)).get('ids');
 chosen = (ids || '').split(',').map(Number).map(id => byId.get(id)).filter(Boolean).slice(0, MAX);
 if (!chosen.length) $('surprise').click(); else render();
 </script>
+<script>if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('../sw.js').catch(function(){});</script>
 </body>
 </html>

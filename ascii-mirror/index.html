@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#07090a">
 <title>ASCII Mirror</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../fonts/fonts.css">
 <link rel="stylesheet" href="../lab.css">
 <style>
   /* Layout: the full-bleed phosphor screen is the artwork; the lab's paper-and-ink chrome floats over it:
@@ -435,5 +435,6 @@ $('dlSh').onclick = () => saveBlob(lastClip.sh, 'ascii-clip.sh');
 
 resize(); startCamera(); start(); wake(); // the bar fades after 3s even if the pointer never moves
 </script>
+<script>if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('../sw.js').catch(function(){});</script>
 </body>
 </html>
