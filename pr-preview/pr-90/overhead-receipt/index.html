@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Overhead Receipt — Creative Lab</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  .wrap { max-width: 1000px; margin: auto; padding: 32px max(16px, 4vw) 64px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 40px; align-items: start; }
+  h1 { font: 400 clamp(56px, 8vw, 100px)/.9 var(--display); text-transform: uppercase; margin: 18px 0; }
+  h1 span { color: var(--acc); }
+  .lede, .note { color: var(--dim); }
+  .note { font-size: 12px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0; }
+  fieldset { border: 0; border-top: 2px solid var(--line); padding: 16px 0 0; margin: 24px 0 0; }
+  legend { font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+  label { display: grid; gap: 5px; margin: 10px 0; font-size: 12px; }
+  .coords { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  input, select { box-sizing: border-box; width: 100%; min-width: 0; padding: 8px; border: 2px solid var(--line); border-radius: 0; background: var(--field); color: var(--fg); font: inherit; }
+  #status { border-left: 3px solid var(--acc); padding-left: 12px; }
+  .receipt { box-sizing: border-box; width: 100%; background: #fffdf6; color: #111; padding: 24px 18px; border-top: 5px solid #111; box-shadow: 6px 6px 0 rgb(0 0 0 / .15); font: 12px/1.5 var(--mono); overflow-wrap: anywhere; color-scheme: light; }
+  .receipt h2 { font: 400 42px/.95 var(--display); text-transform: uppercase; margin: 8px 0 20px; }
+  .receipt h3 { font: 700 12px var(--mono); text-transform: uppercase; margin: 18px 0 8px; }
+  .stamp { font-weight: 700; border: 2px solid #111; padding: 6px; text-align: center; }
+  .receipt dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 10px; }
+  .receipt dd { margin: 0; text-align: right; }
+  .receipt section, .receipt footer { border-top: 1px dashed #111; margin-top: 16px; padding-top: 4px; }
+  .receipt svg { display: block; width: 100%; height: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+  caption { text-align: left; margin-bottom: 6px; }
+  th, td { padding: 4px 2px; text-align: right; border-bottom: 1px dotted #aaa; }
+  th:first-child, td:first-child { text-align: left; }
+  .receipt a { color: inherit; }
+  @media (max-width: 700px) { .wrap { grid-template-columns: minmax(0, 1fr); gap: 20px; } .receipt { max-width: 380px; justify-self: center; } }
+  @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+  @page { size: A4; margin: 8mm; }
+  @media print {
+    :root { color-scheme: light; }
+    html, body { background: white; color: black; }
+    .wrap { display: block; margin: 0; padding: 0; max-width: none; }
+    .controls { display: none; }
+    .receipt { width: 80mm; max-width: 100%; margin: 0 auto; padding: 2mm; box-shadow: none; background: white; font-size: 11px; line-height: 1.3; }
+    .receipt p { margin: 5px 0; }
+    .receipt h2 { font-size: 26px; margin: 8px 0 12px; }
+    .receipt h3 { font-size: 11px; margin: 10px 0 6px; }
+    .receipt dl { gap: 3px 8px; }
+    .receipt section, .receipt footer { margin-top: 10px; break-inside: avoid; }
+    .receipt table { font-size: 11px; line-height: 1.2; }
+    .receipt th, .receipt td { padding: 2px 1px; }
+    .receipt footer { font-size: 11px; }
+    tr { break-inside: avoid; }
+    .receipt a { text-decoration: none; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="controls">
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>Overhead<br>receipt<span>.</span></h1>
+    <p class="lede">A small postcard from a station moving very fast. Print the ISS position and its recent ground track as a strip of orbital ephemera.</p>
+    <div class="actions">
+      <button class="primary" id="fetch" type="button">Fetch current ISS</button>
+      <button id="example" type="button">Load example</button>
+      <button id="print" type="button">Print / PDF</button>
+    </div>
+    <p id="status" role="status" aria-live="polite">Example mode. No ISS request has been made.</p>
+    <form id="location">
+      <fieldset>
+        <legend>Your point on Earth</legend>
+        <label for="city">Start with a city
+          <select id="city">
+            <option value="52.23,21.01">Warsaw</option>
+            <option value="51.51,-0.13">London</option>
+            <option value="40.71,-74.01">New York</option>
+            <option value="35.68,139.65">Tokyo</option>
+            <option value="-33.87,151.21">Sydney</option>
+            <option value="0,0">0° N, 0° E</option>
+            <option value="custom" disabled>Custom coordinates</option>
+          </select>
+        </label>
+        <div class="coords">
+          <label for="lat">Latitude (° north)<input id="lat" type="number" min="-90" max="90" step="any" value="52.23" required></label>
+          <label for="lon">Longitude (° east)<input id="lon" type="number" min="-180" max="180" step="any" value="21.01" required></label>
+        </div>
+        <button type="submit">Update proximity</button>
+      </fieldset>
+    </form>
+    <p class="note">Coordinates stay in this tab: no geolocation permission, storage, or geocoding. Only “Fetch current ISS” contacts api.wheretheiss.at; it receives your IP address, never your chosen coordinates. No automatic network refresh.</p>
+    <p class="note">Print at 100% scale with browser headers and footers off. The receipt is 80 mm wide; choose suitable paper in your print dialog. On standard sheets it may span pages.</p>
+    <noscript><p>JavaScript is required to draw the receipt. Enable it to use the offline example or fetch ISS data.</p></noscript>
+  </div>
+
+  <article class="receipt" aria-labelledby="receipt-title">
+    <p>CREATIVE LAB / ORBITAL POST</p>
+    <h2 id="receipt-title">Overhead<br>Receipt / ISS</h2>
+    <p class="stamp" id="mode">EXAMPLE — NOT LIVE</p>
+    <p id="freshness"></p>
+    <p id="receipt-status"></p>
+    <dl>
+      <dt>Position at</dt><dd id="time">—</dd>
+      <dt>Latitude</dt><dd id="latitude">—</dd>
+      <dt>Longitude</dt><dd id="longitude">—</dd>
+      <dt>Altitude</dt><dd id="altitude">—</dd>
+    </dl>
+    <section aria-labelledby="track-heading">
+      <h3 id="track-heading">Recent ground track</h3>
+      <p>ISS subpoint on Earth · equirectangular lon/lat grid. Lines join samples, not a future orbit.</p>
+      <svg id="map" viewBox="0 0 360 200" role="img" aria-labelledby="map-title map-desc">
+        <title id="map-title">ISS ground track</title>
+        <desc id="map-desc">Coordinates and times are listed in the table below. Filled circle: latest ISS subpoint. Cross: chosen location.</desc>
+        <rect x="0" y="0" width="360" height="180" fill="none" stroke="#111"/>
+        <path d="M0 45H360M0 90H360M0 135H360M90 0V180M180 0V180M270 0V180" fill="none" stroke="#aaa" stroke-width=".5"/>
+        <g fill="#111" font-size="9" font-family="monospace">
+          <text x="3" y="11">90°N</text><text x="3" y="88">0°</text><text x="3" y="177">90°S</text>
+          <text x="0" y="195">180°W</text><text x="173" y="195">0°</text><text x="329" y="195">180°E</text>
+        </g>
+        <path id="track" fill="none" stroke="#111" stroke-width="2"/>
+        <circle id="station" r="4" fill="#111"/>
+        <path id="observer" fill="none" stroke="#111" stroke-width="2"/>
+      </svg>
+      <p>● Latest ISS subpoint · × Your location</p>
+      <p id="track-status"></p>
+      <table>
+        <caption id="track-caption">Ground-track samples · UTC · km</caption>
+        <thead><tr><th scope="col">Time</th><th scope="col">Lat °N</th><th scope="col">Lon °E</th><th scope="col">Alt km</th></tr></thead>
+        <tbody id="samples"></tbody>
+      </table>
+    </section>
+    <section aria-labelledby="proximity-heading">
+      <h3 id="proximity-heading">Proximity, not visibility</h3>
+      <p id="proximity"></p>
+      <p>Haversine surface distance to the latest ISS subpoint; spherical Earth radius 6,371 km. Not line-of-sight distance.</p>
+      <p>No overhead pass or visibility is predicted. Sunlight, observer darkness, elevation, weather and obstructions are not evaluated. API “visibility” is not a viewing forecast.</p>
+    </section>
+    <footer>
+      <p id="source"></p>
+      <p>Live source: Where the ISS at? / NORAD 25544<br><a href="https://docs.wheretheiss.at/w/developer" rel="noreferrer">docs.wheretheiss.at/w/developer</a><br>API positions are orbital estimates, not direct observations. Historical samples use the provider’s orbital model.</p>
+      <p>*** EARTH BELOW / SPACE ABOVE ***</p>
+    </footer>
+  </article>
+</main>
+<script src="receipt.js" defer></script>
+</body>
+</html>
