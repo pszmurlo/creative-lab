@@ -115,6 +115,7 @@
     .sheet-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5mm; }
     .tile { border: 1px dashed #666; padding: 4mm; text-align: center; background: #fff; color: #111; break-inside: avoid; display: grid; justify-items: center; gap: 2.5mm; }
     .tile svg { width: 38mm; height: 38mm; display: block; }
+    .tile .tile-warn { width: 38mm; height: 38mm; box-sizing: border-box; display: grid; place-items: center; padding: 3mm; border: 1.5pt solid #111; font: 700 8pt/1.25 var(--mono); text-transform: uppercase; }
     .tile .tile-title { font: 400 13pt/1.05 var(--display), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; text-transform: uppercase; word-break: break-word; }
     .tile .tile-sub { font: 7.5pt/1.2 var(--mono); color: #444; word-break: break-all; max-width: 100%; }
   }
@@ -409,8 +410,11 @@ const ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 
 
 /* ---------- Tap mode: the page a sticker opens ---------- */
 function handleTap(params) {
-  const slug = params.get('t'), t = { n: params.get('n') || slug, e: params.get('e') || '●', go: params.get('go') || '' };
-  tags[slug] = { ...tags[slug], ...t };
+  // The sticker's URL carries the name/emoji/link it was written with. A tag already saved here wins
+  // (it may have been edited since), so the URL only fills in a new tag or fields it is missing.
+  const slug = params.get('t'), fromUrl = { n: params.get('n') || slug, e: params.get('e') || '●', go: params.get('go') || '' };
+  const stored = tags[slug] || {};
+  const t = tags[slug] = { n: stored.n || fromUrl.n, e: stored.e || fromUrl.e, go: stored.go ?? fromUrl.go };
   // Phones sometimes read a sticker twice; ignore a repeat within 10 seconds
   const prev = log.at(-1), dup = prev && prev.t === slug && Date.now() - prev.ts < 10000;
   const entry = dup ? prev : { t: slug, ts: Date.now() };
@@ -537,7 +541,8 @@ function renderSheet() {
   for (const slug of slugs) {
     const t = tags[slug], url = tagUrl(slug, t);
     const tile = document.createElement('div'); tile.className = 'tile';
-    try { tile.append(qrSvg(url, '', 4)); } catch {}
+    try { tile.append(qrSvg(url, '', 4)); }
+    catch { tile.append(Object.assign(document.createElement('div'), { className: 'tile-warn', textContent: 'Link too long for a QR code. Shorten the “Then open” link, or write this sticker by NFC.' })); }
     tile.append(
       Object.assign(document.createElement('div'), { className: 'tile-title', textContent: `${t.e} ${t.n}` }),
       Object.assign(document.createElement('div'), { className: 'tile-sub', textContent: t.go ? `→ ${t.go}` : `#${slug}` }),
