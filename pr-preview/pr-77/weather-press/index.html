@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Weather Press · Creative Lab</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  .wrap { max-width: 1100px; margin: auto; padding: 32px max(16px, 3vw) 72px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px); gap: 40px; align-items: start; }
+  h1 { font: 400 clamp(56px, 9vw, 112px)/.85 var(--display); text-transform: uppercase; margin: 14px 0 16px; }
+  h1 span { color: var(--acc); }
+  .lede, .note { color: var(--dim); }
+  .lede { max-width: 48ch; }
+  form { display: grid; gap: 12px; margin: 24px 0; }
+  label { display: grid; gap: 4px; font-size: 12px; font-weight: 700; }
+  input { box-sizing: border-box; width: 100%; padding: 10px; font: inherit; color: var(--fg); background: var(--field); border: 2px solid var(--line); }
+  .coordinates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+  .status { min-height: 1.5em; }
+  .note { font-size: 12px; }
+  figure { margin: 0; }
+  svg { display: block; width: 100%; height: auto; background: white; border: 2px solid var(--line); }
+  figcaption { margin-top: 10px; font-size: 12px; }
+  @media (max-width: 800px) { .wrap { grid-template-columns: 1fr; } }
+  @media print {
+    @page { size: A4 portrait; margin: 10mm; }
+    body { background: white; color: black; }
+    .wrap { display: block; padding: 0; }
+    .controls { display: none; }
+    figure { width: 100%; }
+    svg { max-height: 250mm; border: 0; }
+    figcaption { color: black; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="controls">
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>Weather<br>press<span>.</span></h1>
+    <p class="lede">A forecast printed as marks: wind turns the lines, precipitation makes the dots, and clouds deepen the ink.</p>
+    <form id="forecast">
+      <div class="coordinates">
+        <label for="lat">Latitude
+          <input id="lat" name="latitude" type="number" min="-90" max="90" step="any" value="52.23" required>
+        </label>
+        <label for="lon">Longitude
+          <input id="lon" name="longitude" type="number" min="-180" max="180" step="any" value="21.01" required>
+        </label>
+      </div>
+      <p class="note">Coordinates are sent to Open-Meteo only when you request a forecast. Defaults are Warsaw.</p>
+      <div class="buttons">
+        <button class="primary" type="submit" id="load">Make today's print</button>
+        <button type="button" id="sample">Show sample</button>
+      </div>
+    </form>
+    <p class="status" id="status" role="status"></p>
+    <div class="buttons">
+      <button type="button" id="print">Print / PDF</button>
+      <button type="button" id="save">Save SVG</button>
+    </div>
+    <p class="note">Forecast data by <a href="https://open-meteo.com/">Open-Meteo</a>. A forecast is a model, not an observation. Free API use is non-commercial.</p>
+  </div>
+  <figure>
+    <svg id="art" viewBox="0 0 600 800" role="img" aria-labelledby="art-title art-description" xmlns="http://www.w3.org/2000/svg">
+      <title id="art-title">Weather Press</title>
+      <desc id="art-description"></desc>
+    </svg>
+    <figcaption id="caption"></figcaption>
+  </figure>
+</main>
+<script>
+const svg = document.getElementById('art');
+const caption = document.getElementById('caption');
+const status = document.getElementById('status');
+const load = document.getElementById('load');
+const ns = 'http://www.w3.org/2000/svg';
+let requestId = 0;
+
+function node(tag, attrs, text) {
+  const el = document.createElementNS(ns, tag);
+  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+function render(data) {
+  svg.replaceChildren(
+    node('title', { id: 'art-title' }, 'Weather Press'),
+    node('desc', { id: 'art-description' }, `${data.label}. Wind ${data.wind} km/h from ${data.direction} degrees, precipitation ${data.rain} mm, cloud cover ${data.cloud} percent.`),
+    node('rect', { x: 0, y: 0, width: 600, height: 800, fill: '#f5f2e9' })
+  );
+  const lineCount = 18 + Math.round(data.cloud * .36);
+  const angle = data.direction - 90;
+  const lines = node('g', { transform: `rotate(${angle} 300 325)`, stroke: '#111111', 'stroke-width': 1.2 + Math.min(data.wind, 60) / 30 });
+  const clip = node('clipPath', { id: 'window' });
+  clip.append(node('rect', { x: 55, y: 85, width: 490, height: 480 }));
+  const defs = node('defs', {}); defs.append(clip); svg.append(defs);
+  const clipped = node('g', { 'clip-path': 'url(#window)' });
+  for (let i = 0; i < lineCount; i++) {
+    const y = 325 - 440 + i * 880 / Math.max(1, lineCount - 1);
+    lines.append(node('line', { x1: -200, y1: y, x2: 800, y2: y }));
+  }
+  clipped.append(lines);
+  const dots = Math.min(140, Math.round(data.rain * 8));
+  for (let i = 0; i < dots; i++) {
+    const x = 70 + ((i * 137 + 41) % 460), y = 100 + ((i * 193 + 31) % 450);
+    clipped.append(node('circle', { cx: x, cy: y, r: 3, fill: '#d52e18' }));
+  }
+  svg.append(clipped, node('rect', { x: 55, y: 85, width: 490, height: 480, fill: 'none', stroke: '#111', 'stroke-width': 3 }));
+  const text = (x, y, size, content, weight = 'normal') => svg.append(node('text', { x, y, fill: '#111', 'font-family': 'monospace', 'font-size': size, 'font-weight': weight }, content));
+  text(55, 62, 18, 'WEATHER PRESS / ' + data.date, 'bold');
+  text(55, 620, 20, data.label, 'bold');
+  text(55, 655, 16, `WIND ${data.wind} KM/H / ${data.direction}°`);
+  text(55, 681, 16, `PRECIPITATION ${data.rain} MM / CLOUD ${data.cloud}%`);
+  text(55, 743, 13, data.sample ? 'SYNTHETIC SAMPLE — NOT A FORECAST' : 'FORECAST DATA: OPEN-METEO');
+  caption.textContent = `${data.sample ? 'Synthetic sample' : 'Open-Meteo forecast'} · ${data.label} · ${data.date}. Wind direction turns the lines; cloud cover increases their density; precipitation adds red dots.`;
+}
+
+function showSample() {
+  requestId++;
+  load.disabled = false;
+  render({ sample: true, label: 'SAMPLE / NO LOCATION', date: 'EXAMPLE', wind: 18, direction: 230, rain: 5, cloud: 65 });
+  status.textContent = 'Showing a synthetic sample. Request a forecast to use real data.';
+}
+
+document.getElementById('forecast').addEventListener('submit', async event => {
+  event.preventDefault();
+  const latitude = document.getElementById('lat').valueAsNumber;
+  const longitude = document.getElementById('lon').valueAsNumber;
+  const id = ++requestId;
+  load.disabled = true;
+  status.textContent = 'Loading forecast…';
+  try {
+    const url = new URL('https://api.open-meteo.com/v1/forecast');
+    url.search = new URLSearchParams({ latitude, longitude, daily: 'wind_speed_10m_max,wind_direction_10m_dominant,precipitation_sum', hourly: 'cloud_cover', timezone: 'auto', forecast_days: '1' });
+    const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error(`forecast service returned HTTP ${response.status}`);
+    const result = await response.json();
+    const daily = result.daily;
+    const clouds = result.hourly?.cloud_cover;
+    const values = [daily?.wind_speed_10m_max?.[0], daily?.wind_direction_10m_dominant?.[0], daily?.precipitation_sum?.[0]];
+    if (!daily?.time?.[0] || values.some(v => !Number.isFinite(v)) || !Array.isArray(clouds) || !clouds.length || clouds.some(v => !Number.isFinite(v))) throw new Error('the forecast is missing required values');
+    if (id !== requestId) return;
+    render({ sample: false, label: `${latitude.toFixed(2)}°, ${longitude.toFixed(2)}°`, date: daily.time[0], wind: Math.round(values[0]), direction: Math.round(values[1]), rain: Math.round(values[2] * 10) / 10, cloud: Math.round(clouds.reduce((a, b) => a + b, 0) / clouds.length) });
+    status.textContent = `Forecast loaded for ${daily.time[0]} (${result.timezone}).`;
+  } catch (error) {
+    if (id === requestId) status.textContent = `Could not load forecast (${error.message}). Try again or show the sample.`;
+  } finally {
+    if (id === requestId) load.disabled = false;
+  }
+});
+document.getElementById('sample').addEventListener('click', showSample);
+document.getElementById('print').addEventListener('click', () => window.print());
+document.getElementById('save').addEventListener('click', () => {
+  const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a'); link.href = url; link.download = 'weather-press.svg'; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+showSample();
+</script>
+</body>
+</html>
