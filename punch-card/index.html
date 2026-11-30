@@ -85,7 +85,7 @@
     </div>
 
     <div id="compose-pane">
-      <div class="frame scrollx"><canvas id="tape" tabindex="0" role="application" aria-label="Interactive music box punch-card strip. Use arrow keys to move and Enter or Space to toggle holes."></canvas></div>
+      <div class="frame scrollx"><canvas id="tape" tabindex="0" role="application" aria-label="Interactive music box punch-card strip. Use arrow keys to move and Enter to toggle holes; Space plays."></canvas></div>
       <div class="caption">
         <div class="what"><b id="pname"></b><span id="pmeta"></span></div>
         <div class="row">
@@ -318,7 +318,7 @@ function stopPlay() {
 
 /* ---------- Tactile punch-card strip editor ---------- */
 const tape = $('tape'), tctx = tape.getContext('2d');
-let warnFlash = null, dragAction = null, touchTap = null, cursor = { s: 0, l: 7 };
+let warnFlash = null, dragAction = null, touchTap = null, cursor = { s: 0, l: 7 }, kbdCursor = false;
 function clampCursor() {
   cursor.s = Math.max(0, Math.min(state.steps - 1, cursor.s));
   cursor.l = Math.max(0, Math.min(SCALES[state.scale].midis.length - 1, cursor.l));
@@ -373,7 +373,7 @@ function drawTape() {
     const cx = g.left + (warnFlash.s + .5) * g.cellW, cy = g.top + (g.N - 1 - warnFlash.l + .5) * g.cellH;
     tctx.beginPath(); tctx.arc(cx, cy, r + 4, 0, Math.PI * 2); tctx.strokeStyle = acc; tctx.lineWidth = 2.5; tctx.stroke();
   }
-  if (document.activeElement === tape) {
+  if (document.activeElement === tape && (kbdCursor || tape.matches(':focus-visible'))) {
     clampCursor();
     const x = g.left + cursor.s * g.cellW, y = g.top + (g.N - 1 - cursor.l) * g.cellH;
     tctx.fillStyle = dark ? 'rgba(255,59,31,.20)' : 'rgba(194,33,11,.14)';
@@ -411,7 +411,7 @@ function applyPunch(cell, action) {
     }
     state.holes.add(k); previewNote(SCALES[state.scale].midis[cell.l]);
   } else if (!state.holes.delete(k)) return false;
-  if (PRESETS.some(p => p.name === state.title)) state.title = state.title.replace(/ \*$/, '') + ' *';
+  if (PRESETS.some(p => p.name === state.title)) { state.title = state.title.replace(/ \*$/, '') + ' *'; syncUI(); }
   persist(); changed();
   return true;
 }
@@ -430,6 +430,7 @@ function cancelPointer(e) {
   dragAction = null;
 }
 tape.addEventListener('pointerdown', e => {
+  kbdCursor = false;
   const c = cellFromEvent(e); if (!c) return;
   if (e.pointerType === 'touch') {
     touchTap = touchTap ? null : { id: e.pointerId, x: e.clientX, y: e.clientY, cell: c };
@@ -462,8 +463,10 @@ tape.addEventListener('keydown', e => {
   else if (e.key === 'ArrowDown') { cursor.l = Math.max(0, cursor.l - 1); moved = true; }
   else if (e.key === 'Home') { cursor.s = 0; moved = true; }
   else if (e.key === 'End') { cursor.s = state.steps - 1; moved = true; }
-  else if (e.key === 'Enter' || e.code === 'Space' || e.key === ' ') {
+  else if (e.key === 'Enter') {
     e.preventDefault(); e.stopPropagation();
+    if (e.repeat) return;
+    kbdCursor = true;
     const action = state.holes.has(key(cursor.s, cursor.l)) ? 'del' : 'add';
     if (applyPunch(cursor, action)) {
       const note = noteName(SCALES[state.scale].midis[cursor.l]);
@@ -473,7 +476,7 @@ tape.addEventListener('keydown', e => {
     return;
   }
   if (!moved) return;
-  e.preventDefault();
+  e.preventDefault(); kbdCursor = true;
   ensureCursorVisible(); drawTape();
   const note = noteName(SCALES[state.scale].midis[cursor.l]);
   setStatus(`${note} · step ${cursor.s + 1}/${state.steps} (${state.holes.has(key(cursor.s, cursor.l)) ? 'punched' : 'empty'}).`);
@@ -492,7 +495,9 @@ function buildSheetSvg() {
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
   labels.push(`<text x="${mx}" y="15.5" font-size="3.4" font-weight="700">${esc(state.title.toUpperCase())} · ${sc.label.toUpperCase()} (${sc.widthMm} MM) · ${state.bpm} BPM</text>`);
-  labels.push(`<text x="${mx}" y="19.8" font-size="2.2" fill="#555">PRINT AT 100% (NO FIT TO PAGE) · CUT ALONG SOLID BORDER · ALIGN REGISTRATION RAILS FOR OPTICAL READER</text>`);
+  labels.push(`<text x="${mx}" y="19.8" font-size="2.2" fill="#555">${tiles.length > 1
+    ? 'PRINT AT 100% (NO FIT) · CUT ALONG SOLID BORDER · SPLICE: BUTT, TAPE BACK, THEN PUNCH THROUGH TAPE · ALIGN RAILS FOR READER'
+    : 'PRINT AT 100% (NO FIT TO PAGE) · CUT ALONG SOLID BORDER · ALIGN REGISTRATION RAILS FOR OPTICAL READER'}</text>`);
   const bx = PW - mx - 50, by = 14.5;
   labels.push(`<path d="M${bx} ${by}H${bx + 50}" stroke="#111" stroke-width=".45" fill="none"/>`);
   for (let m = 0; m <= 50; m += 10) {
@@ -513,14 +518,14 @@ function buildSheetSvg() {
       for (const ty of [sy + 2.65, sy + h / 2, sy + h - 2.65]) {
         labels.push(`<path d="M${(spX + .8).toFixed(2)} ${ty.toFixed(2)}H${(spX + 3.2).toFixed(2)}" stroke="#111" stroke-width=".3" fill="none"/>`);
       }
-      labels.push(`<text x="${(spX + 5.6).toFixed(2)}" y="${(sy + h / 2).toFixed(2)}" font-size="1.9" font-weight="700" text-anchor="middle" transform="rotate(-90 ${(spX + 5.6).toFixed(2)} ${(sy + h / 2).toFixed(2)})">SPLICE ${ti + 1} ▸ ${ti + 2} · BUTT &amp; TAPE BACK</text>`);
+      labels.push(`<text x="${(spX + 5.6).toFixed(2)}" y="${(sy + h / 2).toFixed(2)}" font-size="1.5" font-weight="700" text-anchor="middle" transform="rotate(-90 ${(spX + 5.6).toFixed(2)} ${(sy + h / 2).toFixed(2)})">SPLICE ${ti + 1}▸${ti + 2} · BUTT, TAPE BACK, THEN PUNCH</text>`);
     }
     if (hasPrev) {
       labels.push(`<path d="M${sx} ${(sy - 3).toFixed(2)}V${(sy - .6).toFixed(2)}M${sx} ${(sy + h + .6).toFixed(2)}V${(sy + h + 3).toFixed(2)}" stroke="#111" stroke-width=".3" fill="none"/>`);
       for (const ty of [sy + 2.65, sy + h - 2.65]) {
         labels.push(`<path d="M${(sx - 3.2).toFixed(2)} ${ty.toFixed(2)}H${(sx - .8).toFixed(2)}" stroke="#111" stroke-width=".3" fill="none"/>`);
       }
-      labels.push(`<text x="${(sx + 1.5).toFixed(2)}" y="${(sy - 1.5).toFixed(2)}" font-size="1.9" font-weight="700">${ti + 1}/${tiles.length} ▶ · SPLICE ${ti} ▸ ${ti + 1} · BUTT &amp; TAPE BACK</text>`);
+      labels.push(`<text x="${(sx + 1.5).toFixed(2)}" y="${(sy - 1.5).toFixed(2)}" font-size="1.9" font-weight="700">${ti + 1}/${tiles.length} ▶ · SPLICE ${ti} ▸ ${ti + 1} · BUTT, TAPE BACK, THEN PUNCH THROUGH TAPE</text>`);
     }
     const railX = sx + tileLead, railW = nSteps * stepMm;
     labels.push(`<rect x="${railX}" y="${sy + 2.0}" width="${railW}" height="1.3" fill="#111"/>`);
@@ -704,7 +709,7 @@ function setMode(m) {
   state.mode = m; $('m-compose').setAttribute('aria-pressed', String(m === 'compose')); $('m-scan').setAttribute('aria-pressed', String(m === 'scan'));
   $('compose-pane').hidden = m !== 'compose'; $('scan-pane').hidden = m !== 'scan';
   if (m === 'scan') { stopPlay(); reader.lastTs = 0; cancelAnimationFrame(reader.raf); reader.raf = requestAnimationFrame(opticalStep); }
-  else { cancelAnimationFrame(reader.raf); stopSim(); stopCam(); drawTape(); }
+  else { const wasSim = reader.sim; cancelAnimationFrame(reader.raf); stopSim(); stopCam(true); if (wasSim) setStatus('Simulated feed stopped.'); drawTape(); }
 }
 function syncUI() {
   $('scales').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.s === state.scale)));
@@ -743,8 +748,8 @@ $('mirror').onclick = () => { reader.mirror = !reader.mirror; $('mirror').setAtt
 $('thr').oninput = e => { reader.threshold = +e.target.value; $('thr-v').textContent = e.target.value; };
 $('spd').oninput = e => { reader.speed = +e.target.value / 100; $('spd-v').textContent = reader.speed.toFixed(1) + '×'; };
 window.addEventListener('keydown', e => {
-  if (e.code === 'Space' && document.activeElement !== tape && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement.tagName)) {
-    e.preventDefault(); if (state.mode === 'compose') playing ? stopPlay() : startPlay(); else toggleSim();
+  if (e.code === 'Space' && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement.tagName)) {
+    e.preventDefault(); if (e.repeat) return; if (state.mode === 'compose') playing ? stopPlay() : startPlay(); else toggleSim();
   }
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', drawTape);
