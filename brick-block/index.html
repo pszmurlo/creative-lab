@@ -39,6 +39,12 @@
   .presets button { padding: 6px 8px; font-size: 11px; }
   .seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   .seg button { padding: 8px 6px; font-size: 11px; text-align: center; }
+  .seg.modes { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 0 22px; }
+  .picker { display: grid; gap: 8px; margin: 0 0 18px; }
+  .picker .note { margin: 0; }
+
+  /* Mode switch: Street block (default) or Rooms. Each control belongs to one mode. */
+  body[data-mode=rooms] .block-only, body:not([data-mode=rooms]) .rooms-only { display: none !important; }
 
   .pal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .pal-btn { display: grid; gap: 6px; padding: 8px; text-align: left; font-size: 11px; }
@@ -139,6 +145,9 @@
     .pages { display: block !important; padding: 0 !important; overflow: visible !important; }
     .page { box-shadow: none !important; break-after: page; page-break-after: always; }
     .page:last-child { break-after: auto; page-break-after: auto; }
+    /* Rooms print from their own booklet page; printing the viewer prints the viewer */
+    body[data-mode=rooms] #viewer { display: grid !important; }
+    body[data-mode=rooms] #booklet { display: none !important; }
   }
 </style>
 </head>
@@ -148,7 +157,11 @@
   <header class="intro">
     <a class="back" href="../">← Creative Lab</a>
     <h1>Brick<br>Block<span>.</span></h1>
-    <p class="lede">Any street block on Earth voxelized into a buildable brick set, with an isometric view, parts list and printable instruction booklet.</p>
+    <p class="lede" id="lede">Any street block on Earth voxelized into a buildable brick set, with an isometric view, parts list and printable instruction booklet.</p>
+    <div class="seg modes" id="modes" role="group" aria-label="Mode">
+      <button type="button" data-mode="block" aria-pressed="true">Street block</button>
+      <button type="button" data-mode="rooms" aria-pressed="false">Rooms</button>
+    </div>
   </header>
 
   <div class="stagewrap">
@@ -157,9 +170,9 @@
       <div class="msg" id="msg"><p id="status" role="status"></p><button type="button" id="retry" hidden>Retry live map</button></div>
     </div>
     <div class="stats" aria-label="Model summary">
-      <div class="stat"><b id="st-bricks">—</b><span>Bricks</span></div>
+      <div class="stat"><b id="st-bricks">—</b><span id="st-bricks-label">Bricks</span></div>
       <div class="stat"><b id="st-unique">—</b><span>Unique parts</span></div>
-      <div class="stat"><b id="st-steps">—</b><span>Layers</span></div>
+      <div class="stat"><b id="st-steps">—</b><span id="st-steps-label">Layers</span></div>
       <div class="stat"><b id="st-size">24×24</b><span>Studs</span></div>
     </div>
     <div class="tools">
@@ -168,13 +181,20 @@
       <button type="button" class="icon" id="rr" aria-label="Turn right 90 degrees">⟳</button>
       <button type="button" id="png">Save PNG</button>
       <button type="button" id="xml">BrickLink XML</button>
-      <button type="button" class="primary" id="open-booklet">Print Booklet</button>
+      <button type="button" class="primary block-only" id="open-booklet">Print Booklet</button>
+      <a class="btn primary rooms-only" id="room-booklet" href="../brick-room/booklet.html#m=0">Booklet &amp; parts order</a>
       <span class="hint kbd-hint">← → steps · [ ] turn</span>
     </div>
   </div>
 
   <div class="controls">
-    <form id="search">
+    <div class="picker rooms-only">
+      <label for="model">Model</label>
+      <div class="row"><select id="model"></select></div>
+      <p class="note" id="mnote"></p>
+    </div>
+
+    <form id="search" class="block-only">
       <label for="q">Place</label>
       <div class="row">
         <input id="q" type="search" placeholder="Street, square, landmark…" autocomplete="off" required>
@@ -183,7 +203,7 @@
       <div class="presets" id="presets"></div>
     </form>
 
-    <fieldset>
+    <fieldset class="block-only">
       <legend>Footprint</legend>
       <div class="seg" id="sizes" role="group" aria-label="Footprint size">
         <button type="button" data-size="16" aria-pressed="false">16 × 16</button>
@@ -192,7 +212,7 @@
       </div>
     </fieldset>
 
-    <fieldset>
+    <fieldset class="block-only">
       <legend>Palette</legend>
       <div class="pal-grid" id="palettes" role="group" aria-label="Brick color palette"></div>
     </fieldset>
@@ -221,9 +241,9 @@
       </div>
     </details>
 
-    <a class="diorama-link" id="diorama-link" href="../diorama/index.html">See in Street Diorama →</a>
+    <a class="diorama-link block-only" id="diorama-link" href="../diorama/index.html">See in Street Diorama →</a>
 
-    <p class="credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Tiles from <a href="https://openfreemap.org">OpenFreeMap</a>, search by <a href="https://nominatim.org">Nominatim</a>.</p>
+    <p class="credit block-only">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Tiles from <a href="https://openfreemap.org">OpenFreeMap</a>, search by <a href="https://nominatim.org">Nominatim</a>.</p>
   </div>
 </main>
 
@@ -716,10 +736,13 @@
     requested: { lat: 52.2497, lon: 21.0122, name: 'Warsaw Old Town' },
     size: 24, palette: 'architectural',
     view: 0, step: 1, all: true,
-    data: null, model: null, steps: [],
+    data: null, dataFor: '', model: null, steps: [],
     bookletDirty: true, bookletOpen: false,
+    mode: 'block', room: 0, // Rooms mode shows the hand-built models from brick-room/models.js
   };
+  const rooms = () => state.mode === 'rooms';
   const activePlace = () => (state.data && state.data.fallback) ? FALLBACK_PLACE : state.requested;
+  const placeKey = (p, size) => `${p.lat.toFixed(5)},${p.lon.toFixed(5)},${size}`;
 
   let loadId = 0, retryWith = null;
   const esc = s => String(s)
@@ -728,7 +751,7 @@
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
-  const slug = () => (activePlace().name || 'brick-block').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'brick-block';
+  const slug = () => ((rooms() ? MODELS[state.room].name : activePlace().name) || 'brick-block').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'brick-block';
 
   function setStatus(msg, kind = '', retry = null) {
     $('status').textContent = msg;
@@ -755,6 +778,7 @@
   }
 
   function updateHashAndLinks() {
+    if (rooms()) { history.replaceState(null, '', `#mode=rooms&m=${state.room}`); return; }
     const cfg = SIZE_CFG[state.size];
     const req = state.requested;
     history.replaceState(null, '', `#${req.lat.toFixed(5)},${req.lon.toFixed(5)},${state.size},${state.palette},${encodeURIComponent(req.name)}`);
@@ -789,11 +813,14 @@
     const total = m.bricks.length;
     const inv = partsList(m.bricks);
     const nSteps = state.steps.length;
+    const room = rooms(), unit = room ? 'parts' : 'bricks';
 
     $('st-bricks').textContent = total.toLocaleString();
     $('st-unique').textContent = inv.length;
     $('st-steps').textContent = nSteps;
-    $('st-size').textContent = `${state.size}×${state.size}`;
+    $('st-steps-label').textContent = room ? 'Steps' : 'Layers';
+    $('st-bricks-label').textContent = room ? 'Parts' : 'Bricks';
+    $('st-size').textContent = `${m.w}×${m.d}`;
     $('angle').textContent = `${state.view * 90}°`;
 
     $('step').max = Math.max(1, nSteps);
@@ -807,24 +834,31 @@
     const curZ = state.steps[state.step - 1] ?? 0;
     const now = state.all ? m.bricks : m.bricks.filter(b => b.z === curZ);
     const stepInv = partsList(now);
-    $('steptitle').textContent = state.all ? 'All pieces' : `Layer ${state.step} · ${curZ === 0 ? 'Baseplate' : `z=${curZ}`}`;
-    $('stepcount').textContent = `${now.length} bricks (${stepInv.length} types)`;
+    $('steptitle').textContent = state.all ? 'All pieces'
+      : room ? `Step ${state.step}` : `Layer ${state.step} · ${curZ === 0 ? 'Baseplate' : `z=${curZ}`}`;
+    $('stepcount').textContent = `${now.length} ${unit} (${stepInv.length} types)`;
     renderPartsList($('stepparts'), now);
 
-    $('totalcount').textContent = `· ${total} bricks`;
-    const baseRec = SIZE_CFG[state.size].base;
-    $('summary-note').textContent = `${total} total bricks across ${inv.length} unique part types (${state.size} × ${state.size} studs, ${PALETTES[state.palette].label}). Build on a ${baseRec} baseplate.`;
+    $('totalcount').textContent = `· ${total} ${unit}`;
+    $('summary-note').textContent = room
+      ? `${total} parts across ${inv.length} unique part types (${m.w} × ${m.d} studs). Build on a ${m.base || '32 × 32'} baseplate (not in the list).`
+      : `${total} total bricks across ${inv.length} unique part types (${state.size} × ${state.size} studs, ${PALETTES[state.palette].label}). Build on a ${SIZE_CFG[state.size].base} baseplate.`;
     renderPartsList($('allparts'), m.bricks);
 
-    const place = activePlace();
-    cv.setAttribute('aria-label', state.all
-      ? `Isometric brick block of ${place.name}, ${state.size} by ${state.size} studs, ${total} bricks.`
-      : `Isometric brick block of ${place.name}, layer ${state.step} of ${nSteps}: adds ${now.length} bricks.`);
+    if (room) cv.setAttribute('aria-label', state.all
+      ? `${m.name}, finished model, ${total} parts.`
+      : `${m.name}, step ${state.step} of ${nSteps}: adds ${now.length} parts.`);
+    else {
+      const place = activePlace();
+      cv.setAttribute('aria-label', state.all
+        ? `Isometric brick block of ${place.name}, ${state.size} by ${state.size} studs, ${total} bricks.`
+        : `Isometric brick block of ${place.name}, layer ${state.step} of ${nSteps}: adds ${now.length} bricks.`);
+    }
     draw();
   }
 
   function rebuildModel(resetStep = false) {
-    if (!state.data) return;
+    if (!state.data || rooms()) return;
     const place = activePlace();
     state.model = voxelize(state.data, state.size, state.palette, place.name);
     state.steps = buildSteps(state.model);
@@ -864,6 +898,7 @@
     if (id !== loadId) return;
     try {
       state.data = data;
+      state.dataFor = placeKey({ lat, lon }, state.size);
       rebuildModel(true);
       const bCount = data.buildings.length;
       if (!data.fallback) setStatus(bCount
@@ -917,15 +952,17 @@
     e.preventDefault();
     const q = $('q').value.trim();
     if (!q) return;
-    ++loadId;
+    const id = ++loadId;
     setBusy(true);
     setStatus(`Searching for “${q}”…`, 'loading');
     try {
       const hit = await geocode(q);
+      if (id !== loadId) return; // switched to Rooms (or started another load) meanwhile
       setBusy(false);
       if (!hit) return setStatus(`Nothing found for “${q}”. Try a street with its city.`, 'warn');
       loadPlace(+hit.lat, +hit.lon, hit.name || hit.display_name.split(',')[0]);
     } catch {
+      if (id !== loadId) return;
       setBusy(false);
       setStatus(`Place search unavailable right now. Showing ${activePlace().name}.`, 'warn', () => $('search').requestSubmit());
     }
@@ -1054,7 +1091,7 @@
   }
 
   function ensureBooklet() {
-    if (!state.model || !state.bookletDirty) return;
+    if (!state.model || !state.bookletDirty || rooms()) return; // Rooms use brick-room/booklet.html
     const m = state.model;
     const bSteps = bookletSteps(m);
     const nLayers = bSteps.length ? bSteps.at(-1).n : 0;
@@ -1156,6 +1193,60 @@
   $('b-print').onclick = () => { ensureBooklet(); window.print(); };
   window.addEventListener('beforeprint', ensureBooklet);
 
+  /* ---------- Modes: Street block (OSM voxelizer) or Rooms (hand-built models from brick-room/models.js) ---------- */
+  const LEDE = {
+    block: $('lede').textContent,
+    rooms: 'Rooms designed as buildable brick models, with step-by-step instructions and a parts list. Describe a room to Claude and it adds a new model here.',
+  };
+  function applyMode(mode) {
+    state.mode = mode;
+    document.body.dataset.mode = mode;
+    document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+    $('lede').textContent = LEDE[mode];
+    document.title = mode === 'rooms' ? 'Brick Block · Rooms' : 'Brick Block';
+    if (state.bookletOpen) closeBooklet();
+  }
+  function loadRoom(i) {
+    const m = MODELS[i];
+    state.room = i; $('model').value = String(i);
+    state.model = m; state.steps = buildSteps(m);
+    state.step = 1; state.all = true;
+    $('mnote').textContent = m.note;
+    $('room-booklet').href = `../brick-room/booklet.html#m=${i}`;
+    updateHashAndLinks();
+    updateUI();
+  }
+  function toRooms(i) {
+    if (loading) { ++loadId; setBusy(false); } // drop an in-flight place load so it can't replace the room
+    applyMode('rooms');
+    setStatus('');
+    loadRoom(i);
+  }
+  function toBlock() {
+    applyMode('block');
+    const req = state.requested;
+    // Reuse the map already fetched for this place and size; otherwise fetch it
+    if (state.data && state.dataFor === placeKey(req, state.size)) rebuildModel(true);
+    else loadPlace(req.lat, req.lon, req.name);
+  }
+  // #mode=rooms&m=<index or name prefix>, the same m= the booklet uses
+  function roomsHash() {
+    const p = new URLSearchParams(location.hash.slice(1));
+    if (p.get('mode') !== 'rooms') return null;
+    const mv = (p.get('m') || '').toLowerCase();
+    const i = /^\d+$/.test(mv) && MODELS[+mv] ? +mv : mv ? MODELS.findIndex(m => m.name.toLowerCase().startsWith(mv)) : -1;
+    return { room: Math.max(0, i) };
+  }
+
+  MODELS.forEach((m, i) => $('model').add(new Option(m.name, i)));
+  $('model').onchange = e => loadRoom(+e.target.value);
+  document.querySelectorAll('#modes button').forEach(b => {
+    b.onclick = () => {
+      if (b.dataset.mode === state.mode) return;
+      if (b.dataset.mode === 'rooms') toRooms(state.room); else toBlock();
+    };
+  });
+
   /* ---------- Init: canvas resolution, URL hash restore, theme reactivity ---------- */
   const dpr = Math.min(2, devicePixelRatio || 1);
   cv.width = cv.height = Math.round(1000 * dpr);
@@ -1180,17 +1271,24 @@
   }
 
   function applyHash(isInit) {
-    const parsed = parseHash();
-    if (!parsed) {
-      if (isInit) loadPlace(state.requested.lat, state.requested.lon, state.requested.name);
+    const r = roomsHash();
+    if (r) {
+      if (isInit || !rooms() || r.room !== state.room) toRooms(r.room);
       return;
     }
+    const fromRooms = rooms();
+    const parsed = parseHash();
+    if (!parsed) {
+      if (isInit || fromRooms) toBlock();
+      return;
+    }
+    if (fromRooms) applyMode('block');
     const req = state.requested;
     const sameArea = !isInit && !loading && state.data && !state.data.fallback &&
       Math.abs(parsed.lat - req.lat) < 1e-5 &&
       Math.abs(parsed.lon - req.lon) < 1e-5 &&
       parsed.size === state.size;
-    if (sameArea && parsed.palette === state.palette && parsed.name === req.name) return;
+    if (sameArea && !fromRooms && parsed.palette === state.palette && parsed.name === req.name) return;
 
     state.size = parsed.size;
     state.palette = parsed.palette;
@@ -1199,7 +1297,7 @@
 
     if (sameArea) {
       state.requested = { ...req, name: parsed.name };
-      rebuildModel(false);
+      rebuildModel(fromRooms);
     } else {
       loadPlace(parsed.lat, parsed.lon, parsed.name);
     }
