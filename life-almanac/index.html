@@ -623,12 +623,12 @@
     });
     const hasTap = Array.isArray(tapLog) && tapLog.some(x => x && wkSet.has(dayKeyLocal(new Date(x.ts))));
     const hasShared = Array.isArray(people) && people.length >= 2;
-    return { daily, tapLog, tapTags, people, hasDaily, hasTap, hasShared, anyLive: hasDaily || hasTap || hasShared };
+    return { daily, tapLog, tapTags, people, hasDaily, hasTap, hasShared, anyLive: hasDaily || hasTap };
   }
 
-  function gatherWeekData(wk, forceSample) {
+  function gatherWeekData(wk, useSample) {
     const live = inspectLive(wk);
-    const useSample = forceSample || !live.anyLive;
+    useSample = Boolean(useSample);
     const sample = useSample ? buildSampleWeek(wk) : null;
 
     const daily = useSample ? sample.daily : (live.daily || { days: {}, handled: {} });
@@ -750,7 +750,7 @@
 
     return {
       mode: useSample ? 'sample' : 'live',
-      autoFallback: !forceSample && !live.anyLive,
+      autoFallback: useSample && !live.anyLive,
       activeSources,
       sharedIsDefault: !useSample && !live.hasShared,
       notes: { days: noteDays, writtenDays: noteDays.filter(d => d.words > 0).length, totalWords, pullQuote },
@@ -1837,8 +1837,8 @@
   function render() {
     const wk = isoWeekInfo(state.monKey);
     const liveCheck = inspectLive(wk);
-    const forceSample = state.sampleOverride === true || (state.sampleOverride === null && !liveCheck.anyLive);
-    const data = gatherWeekData(wk, forceSample);
+    const useSample = state.sampleOverride !== null ? state.sampleOverride : !liveCheck.anyLive;
+    const data = gatherWeekData(wk, useSample);
     const th = themeFor(state.ink);
     const bm = BOOKMARK_POOL[state.bmIdx % Math.max(1, BOOKMARK_POOL.length)] || null;
 
@@ -1933,6 +1933,11 @@
     pageDataUrls = [null];
     for (let n = 1; n <= 8; n++) pageDataUrls.push(pageCanvases[n].toDataURL('image/jpeg', 0.9));
 
+    // Update strip thumbnail images in place without recreating buttons
+    stripButtons.forEach(({ imgs, pages }) => {
+      pages.forEach((n, i) => { imgs[i].src = pageDataUrls[n]; });
+    });
+
     renderSpreadUI(wk);
     syncHash(wk);
   }
@@ -1957,39 +1962,19 @@
       return wrap;
     }));
 
-    $('prevspread').disabled = state.spread === 0;
-    $('nextspread').disabled = state.spread === SPREADS.length - 1;
+    const prevBtn = $('prevspread');
+    const nextBtn = $('nextspread');
+    const prevWasFocused = document.activeElement === prevBtn;
+    const nextWasFocused = document.activeElement === nextBtn;
+    prevBtn.disabled = state.spread === 0;
+    nextBtn.disabled = state.spread === SPREADS.length - 1;
 
-    $('spreadpills').replaceChildren(...SPREADS.map((item, idx) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = item.label;
-      b.setAttribute('aria-pressed', String(idx === state.spread));
-      b.onclick = () => { state.spread = idx; renderSpreadUI(wk); syncHash(wk); };
-      return b;
-    }));
+    spreadPillButtons.forEach((b, idx) => b.setAttribute('aria-pressed', String(idx === state.spread)));
+    stripButtons.forEach(({ button }, idx) => button.setAttribute('aria-pressed', String(idx === state.spread)));
 
-    $('strip').replaceChildren(...SPREADS.map((item, idx) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'thumb-btn';
-      b.setAttribute('aria-pressed', String(idx === state.spread));
-      b.setAttribute('aria-label', `View spread ${item.label}: ${item.desc}`);
-      const pair = document.createElement('div');
-      pair.className = 'thumb-pair';
-      for (const n of item.pages) {
-        const im = new Image();
-        im.src = pageDataUrls[n];
-        im.alt = '';
-        pair.append(im);
-      }
-      const cap = document.createElement('span');
-      cap.className = 'thumb-cap';
-      cap.textContent = item.label;
-      b.append(pair, cap);
-      b.onclick = () => { state.spread = idx; renderSpreadUI(wk); syncHash(wk); };
-      return b;
-    }));
+    if ((prevWasFocused && prevBtn.disabled) || (nextWasFocused && nextBtn.disabled)) {
+      spreadPillButtons[state.spread]?.focus({ preventScroll: true });
+    }
   }
 
   function syncHash(wk) {
@@ -2008,6 +1993,50 @@
 
   /* ---------- Controls Wiring ---------- */
   Object.keys(INKS).forEach(k => $('ink').add(new Option(k[0].toUpperCase() + k.slice(1), k)));
+
+  // Build spread pills and strip thumbnail buttons once so keyboard focus persists across selections
+  const spreadPillButtons = SPREADS.map((item, idx) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = item.label;
+    b.setAttribute('aria-pressed', String(idx === state.spread));
+    b.onclick = () => {
+      state.spread = idx;
+      const wk = isoWeekInfo(state.monKey);
+      renderSpreadUI(wk);
+      syncHash(wk);
+    };
+    return b;
+  });
+  $('spreadpills').replaceChildren(...spreadPillButtons);
+
+  const stripButtons = SPREADS.map((item, idx) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'thumb-btn';
+    b.setAttribute('aria-pressed', String(idx === state.spread));
+    b.setAttribute('aria-label', `View spread ${item.label}: ${item.desc}`);
+    const pair = document.createElement('div');
+    pair.className = 'thumb-pair';
+    const imgs = item.pages.map(() => {
+      const im = new Image();
+      im.alt = '';
+      pair.append(im);
+      return im;
+    });
+    const cap = document.createElement('span');
+    cap.className = 'thumb-cap';
+    cap.textContent = item.label;
+    b.append(pair, cap);
+    b.onclick = () => {
+      state.spread = idx;
+      const wk = isoWeekInfo(state.monKey);
+      renderSpreadUI(wk);
+      syncHash(wk);
+    };
+    return { button: b, imgs, pages: item.pages };
+  });
+  $('strip').replaceChildren(...stripButtons.map(x => x.button));
 
   $('prevweek').onclick = () => {
     state.monKey = shiftKey(state.monKey, -7);
