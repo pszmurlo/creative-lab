@@ -1,0 +1,9 @@
+{
+  "number": 28,
+  "dir": "bookmark-oracle",
+  "name": "Bookmark Oracle",
+  "desc": "Your bookmarked posts as a weekly broadside: one loud headline, inspectable word counts and no AI.",
+  "tag": "print · bookmarks",
+  "thumb": "thumbs/bookmark-oracle.webp",
+  "recipe": {}
+}

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Lab Museum</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 28px max(16px, 4vw) 72px; }
+  body { overflow-wrap: break-word; }
+  h1 { font: 400 clamp(52px, 8vw, 88px)/.88 var(--display); text-transform: uppercase; margin: 14px 0 12px; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); max-width: 62ch; margin: 0 0 20px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 18px; }
+  label { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; display: grid; gap: 5px; }
+  input, select { font: 13px var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 7px 8px; border-radius: 0; }
+  .status { color: var(--dim); font-size: 12px; min-height: 1.5em; margin: 8px 0 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+  .card { border: 2px solid var(--line); background: var(--field); display: grid; grid-template-rows: auto 1fr; min-width: 0; }
+  .card img { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; border-bottom: 2px solid var(--line); background: var(--bg); }
+  .card .body { padding: 12px; display: grid; gap: 6px; align-content: start; }
+  .card .no { font: 700 11px var(--mono); color: var(--dim); }
+  .card .name { font: 400 26px/1 var(--display); text-transform: uppercase; }
+  .card a { text-decoration: none; color: inherit; }
+  .card .desc { font-size: 12px; color: var(--dim); }
+  .card .tag { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+  .card .recipe { font-size: 11px; color: var(--dim); border-top: 1px solid var(--line); padding-top: 6px; }
+  .print { display: none; }
+  @media print {
+    html, body { background: #fff !important; color: #000 !important; margin: 0 !important; padding: 0 !important; }
+    .wrap > header, .bar, .grid, .status { display: none !important; }
+    .wrap { max-width: none !important; padding: 0 !important; }
+    .print { display: block !important; }
+    .page { width: 210mm; height: 297mm; padding: 12mm; box-sizing: border-box; break-after: page; page-break-after: always; }
+    .page:last-child { break-after: auto; page-break-after: auto; }
+    .page h2 { font: 400 34px/1 var(--display); text-transform: uppercase; margin: 0 0 6mm; }
+    .entry { display: grid; grid-template-columns: 30mm 1fr; gap: 5mm; border-top: 1px solid #000; padding: 3mm 0; break-inside: avoid; }
+    .entry img { width: 30mm; aspect-ratio: 8/5; object-fit: cover; }
+    .entry b { font: 400 18px/1 var(--display); text-transform: uppercase; }
+    .entry p { margin: 1mm 0; font: 10px/1.35 var(--mono); }
+  }
+</style>
+<style id="pagesize">@page { size: A4 portrait; margin: 0; }</style>
+</head>
+<body>
+<main class="wrap">
+  <a class="back" href="../">← Creative Lab</a>
+  <h1>Lab<br>museum<span>.</span></h1>
+  <p class="lede">Every piece the lab has made, in one catalog. Filter it, open any exhibit, or print the whole collection with its materials and settings. The list comes from the same manifests that build the gallery, so it cannot drift.</p>
+
+  <div class="bar">
+    <label for="q">Search<input type="search" id="q" placeholder="name or description"></label>
+    <label for="tag">Tag<select id="tag"><option value="">All tags</option></select></label>
+    <button type="button" id="print">Print catalog</button>
+    <button type="button" id="rebuild">Show all</button>
+  </div>
+  <p class="status" id="status" role="status"></p>
+  <div class="grid" id="grid" aria-live="polite"></div>
+  <div class="print" id="printpages"></div>
+</main>
+
+<script src="../shared/catalog.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var items = Array.isArray(window.CATALOG) ? window.CATALOG.slice() : [];
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var tags = Array.from(new Set(items.map(function (x) { return x.tag; }))).sort();
+  $('tag').innerHTML = '<option value="">All tags</option>' + tags.map(function (t) { return '<option value="' + esc(t) + '">' + esc(t) + '</option>'; }).join('');
+  function recipe(r) {
+    var parts = [];
+    if (r.paper) parts.push('Paper: ' + r.paper);
+    if (r.materials) parts.push('Materials: ' + r.materials);
+    if (r.settings) parts.push('Settings: ' + r.settings);
+    return parts.join(' · ');
+  }
+  function render() {
+    var q = $('q').value.trim().toLowerCase(), tag = $('tag').value;
+    var list = items.filter(function (x) {
+      return (!tag || x.tag === tag) && (!q || (x.name + ' ' + x.desc).toLowerCase().indexOf(q) >= 0);
+    });
+    $('grid').innerHTML = list.map(function (x) {
+      var rc = recipe(x.recipe || {});
+      return '<article class="card"><img src="../' + esc(x.thumb) + '" alt="" loading="lazy" decoding="async">' +
+        '<div class="body"><span class="no">' + String(x.number).padStart(2, '0') + '</span>' +
+        '<a class="name" href="../' + esc(x.page) + '">' + esc(x.name) + '</a>' +
+        '<span class="desc">' + esc(x.desc) + '</span><span class="tag">' + esc(x.tag) + '</span>' +
+        (rc ? '<span class="recipe">' + esc(rc) + '</span>' : '') + '</div></article>';
+    }).join('');
+    $('status').textContent = list.length + ' of ' + items.length + ' exhibits shown.';
+    buildPrint(list);
+  }
+  function buildPrint(list) {
+    var pages = [], per = 6;
+    for (var i = 0; i < list.length; i += per) {
+      var chunk = list.slice(i, i + per);
+      var entries = chunk.map(function (x) {
+        var rc = recipe(x.recipe || {});
+        return '<div class="entry"><img src="../' + esc(x.thumb) + '" alt=""><div><b>' + String(x.number).padStart(2, '0') + ' · ' + esc(x.name) + '</b>' +
+          '<p>' + esc(x.desc) + '</p><p>' + esc(x.tag) + (rc ? ' · ' + esc(rc) : '') + '</p>' +
+          '<p>creative-lab / ' + esc(x.page) + '</p></div></div>';
+      }).join('');
+      pages.push('<section class="page"><h2>Lab Museum · ' + (i / per + 1) + '</h2>' + entries + '</section>');
+    }
+    $('printpages').innerHTML = pages.join('');
+  }
+  $('q').addEventListener('input', render);
+  $('tag').addEventListener('change', render);
+  $('rebuild').addEventListener('click', function () { $('q').value = ''; $('tag').value = ''; render(); });
+  $('print').addEventListener('click', function () { window.print(); });
+  render();
+})();
+</script>
+<script>if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('../sw.js').catch(function(){});</script>
+</body>
+</html>

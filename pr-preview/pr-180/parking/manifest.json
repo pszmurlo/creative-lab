@@ -1,0 +1,14 @@
+{
+  "number": 8,
+  "dir": "parking",
+  "name": "Perfect Parking",
+  "desc": "Simulated parallel-parking sweeps as pen-plotter drawings, three layouts, layered SVG in millimetres.",
+  "tag": "plotter · svg",
+  "thumb": "thumbs/parking.webp",
+  "recipe": {
+    "paper": "A3 (297 × 420 mm)",
+    "materials": "Pen plotter, 0.3 mm fineliner",
+    "settings": "100% scale, layered SVG in millimetres",
+    "notes": "Solid = cut layer; pen 1 and pen 2 layers plot separately."
+  }
+}

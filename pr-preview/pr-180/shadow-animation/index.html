@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Shadow Animation</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  .wrap { max-width: 1260px; margin: 0 auto; padding: 28px max(16px, 3vw) 72px;
+          display: grid; gap: 0 32px; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); align-items: start; }
+  @media (max-width: 900px) { .wrap { grid-template-columns: minmax(0, 1fr); } .controls { order: 2; } .stagewrap { order: 1; margin-bottom: 24px; } }
+  body { overflow-wrap: break-word; }
+  h1 { font: 400 clamp(44px, 5.2vw, 68px)/.88 var(--display); text-transform: uppercase; margin: 14px 0 12px; text-wrap: balance; }
+  h1 span { color: var(--acc); }
+  h2 { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; margin: 20px 0 8px; }
+  .lede { color: var(--dim); margin: 0 0 18px; }
+  fieldset { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: 6px; min-width: 0; }
+  legend, label:not(.btn) { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 0; }
+  label:not(.btn) { display: grid; gap: 5px; margin-bottom: 12px; }
+  label output { font-weight: 400; color: var(--dim); }
+  input, select { font: 13px var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 7px 8px; border-radius: 0; width: 100%; box-sizing: border-box; }
+  input[type=range] { width: 100%; accent-color: var(--acc); margin: 0; padding: 0; border: 0; background: none; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .note, .status { color: var(--dim); font-size: 12px; margin: 8px 0 0; }
+  .status { min-height: 3em; }
+  .stage { position: relative; border: 3px solid var(--line); background: #fbfaf6; overflow: hidden; }
+  .art { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+  .bars { position: absolute; inset: 0; pointer-events: none;
+          background-image: repeating-linear-gradient(to right, transparent 0 3.2px, #000 3.2px 19.2px); }
+  .stage-bar { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; margin-top: 10px; }
+  .readout { font-size: 12px; color: var(--dim); }
+  .readout b { color: var(--fg); }
+  .sheets { display: none; }
+  @media print {
+    html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+    .wrap { display: block !important; max-width: none !important; padding: 0 !important; }
+    header, .controls, .stagewrap, .stage-bar { display: none !important; }
+    .sheets { display: block !important; }
+    .print-page { width: 148mm; height: 105mm; page-break-after: always; break-after: page; overflow: hidden; background: #fff; }
+    .print-page:last-child { page-break-after: auto; break-after: auto; }
+    .print-page svg { display: block; width: 148mm; height: 105mm; }
+  }
+</style>
+<style id="pagesize">@page { size: 148mm 105mm; margin: 0; }</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>Shadow<br>animation<span>.</span></h1>
+    <p class="lede">Six frames of a real sun's shadow, interleaved on paper. Slide a matching striped sheet over the ink and a day of movement happens without a battery — scrub it by hand, or let the sun move the grating if you tack the sheet in a window.</p>
+    <p class="note">Solar geometry follows the same Spencer ephemeris used by <a href="../paper-sundial/">Paper Sundial</a>. The assumed clock meridian is marked on the sheet; enter times for that meridian, not for a different time zone.</p>
+  </header>
+
+  <section class="controls" aria-label="Shadow animation controls">
+    <fieldset><legend>Place</legend>
+      <label for="lat">Latitude ° <output id="latv">52.23</output><input type="number" id="lat" min="-85" max="85" step="0.01" value="52.23"></label>
+      <label for="lon">Longitude ° <output id="lonv">21.01</output><input type="number" id="lon" min="-180" max="180" step="0.01" value="21.01"></label>
+    </fieldset>
+    <fieldset><legend>Day</legend>
+      <label for="date">Date<input type="date" id="date" value="2026-06-21"></label>
+      <p class="note">Day of year <span id="doy">—</span> · declination <span id="decl">—</span> · equation of time <span id="eot">—</span></p>
+    </fieldset>
+    <fieldset><legend>Window</legend>
+      <label for="from">From <output id="fromv">08:00</output><input type="range" id="from" min="240" max="960" step="60" value="480"></label>
+      <label for="to">To <output id="tov">16:00</output><input type="range" id="to" min="480" max="1200" step="60" value="960"></label>
+      <p class="note">Six frames are sampled evenly across this window; only times with the sun above the horizon are drawn.</p>
+    </fieldset>
+    <fieldset><legend>Preview time</legend>
+      <label for="time">Clock time <output id="timev">12:00</output><input type="range" id="time" min="480" max="960" step="5" value="720"></label>
+    </fieldset>
+    <div class="row"><button type="button" class="primary" id="print">Print both sheets</button><button type="button" id="save">Save SVG pair</button></div>
+    <p class="status" id="status" role="status"></p>
+    <p class="note">Print Sheet 1 on white paper and Sheet 2 on a transparent film or tracing paper at <b>100% scale</b> — verify with the 40 mm bar. Slit 0.8 mm, pitch 4.8 mm, six frames. Keep the grating flat against the ink and slide it sideways to move through the day.</p>
+  </section>
+
+  <section class="stagewrap" aria-label="Live barrier-grid preview">
+    <div class="stage" id="stage" tabindex="0" role="slider" aria-label="Barrier position" aria-valuemin="0" aria-valuemax="5" aria-valuenow="3">
+      <canvas class="art" id="art" width="576" height="384" aria-hidden="true"></canvas>
+      <div class="bars" id="bars" aria-hidden="true"></div>
+    </div>
+    <div class="stage-bar"><span class="readout" id="readout"></span><span class="readout" id="frameno"></span></div>
+  </section>
+
+  <section class="sheets" id="sheets" aria-label="Print sheets"></section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var RAD = Math.PI / 180, DEG = 180 / Math.PI, N = 6, SLIT = 0.8, PITCH = N * SLIT;
+  var clamp = function (v, a, b) { return Math.min(b, Math.max(a, v)); };
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var fmt = function (m) { m = ((Math.round(m) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+  var doyOf = function (iso) {
+    var p = iso.split('-').map(Number), d = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+    return Math.round((d - Date.UTC(p[0], 0, 1)) / 86400000) + 1;
+  };
+  function ephemeris(doy) {
+    var g = 2 * Math.PI * (doy - 1) / 365;
+    var decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+    var eot = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+    return { decl: decl, eot: eot };
+  }
+  function sun(lat, lon, doy, clock) {
+    var e = ephemeris(doy), mer = Math.round(lon / 15) * 15;
+    var solar = ((clock + 4 * (lon - mer) + e.eot) % 1440 + 1440) % 1440;
+    var H = (solar / 60 - 12) * 15 * RAD, phi = lat * RAD;
+    var sE = -Math.cos(e.decl) * Math.sin(H);
+    var sN = Math.cos(phi) * Math.sin(e.decl) - Math.sin(phi) * Math.cos(e.decl) * Math.cos(H);
+    var sU = Math.sin(phi) * Math.sin(e.decl) + Math.cos(phi) * Math.cos(e.decl) * Math.cos(H);
+    return { alt: Math.asin(clamp(sU, -1, 1)) * DEG, az: (Math.atan2(sE, sN) * DEG + 360) % 360, solar: solar, mer: mer, decl: e.decl, eot: e.eot };
+  }
+  function frameCanvas(s, seed) {
+    var c = document.createElement('canvas'); c.width = 576; c.height = 384;
+    var g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 576, 384);
+    var alt = Math.max(s.alt, 0.5), len = clamp(210 / Math.tan(alt * RAD), 0, 400);
+    var dx = Math.sin(s.az * RAD) * len, dy = -Math.cos(s.az * RAD) * len;
+    g.strokeStyle = '#111'; g.lineWidth = 7; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(288, 300); g.lineTo(288, 110); g.stroke();
+    g.lineWidth = 11; g.beginPath(); g.moveTo(288, 300); g.lineTo(clamp(288 + dx, 12, 564), clamp(300 + dy * 0.42, 150, 360)); g.stroke();
+    g.fillStyle = '#111'; g.beginPath(); g.arc(288, 104, 13, 0, 7); g.fill();
+    g.lineWidth = 2; g.strokeStyle = '#57544f';
+    for (var i = 0; i < 8; i++) {
+      var x = 40 + i * 71, hh = 150 + ((i * 37 + seed * 19) % 90);
+      g.beginPath(); g.moveTo(x, 372); g.lineTo(x, 372 - hh); g.stroke();
+    }
+    g.fillStyle = '#111'; g.font = 'bold 22px monospace'; g.fillText('FRAME ' + (seed + 1), 16, 34);
+    return c;
+  }
+  var frames = [], composite = null, times = [];
+  function build() {
+    var lat = +$('lat').value || 0, lon = +$('lon').value || 0, doy = doyOf($('date').value);
+    var a = +$('from').value, b = Math.max(+$('to').value, a + 60);
+    $('doy').textContent = doy;
+    $('latv').textContent = lat.toFixed(2); $('lonv').textContent = lon.toFixed(2);
+    $('fromv').textContent = fmt(a); $('tov').textContent = fmt(b);
+    $('time').min = a; $('time').max = b;
+    if (+$('time').value < a || +$('time').value > b) $('time').value = Math.round((a + b) / 2);
+    var e = ephemeris(doy);
+    $('decl').textContent = (e.decl * DEG).toFixed(1) + '°'; $('eot').textContent = (e.eot >= 0 ? '+' : '') + e.eot.toFixed(1) + ' min';
+    times = []; frames = [];
+    for (var k = 0; k < N; k++) {
+      var t = a + (b - a) * k / (N - 1), s = sun(lat, lon, doy, t);
+      times.push(t); frames.push(frameCanvas(s, k));
+    }
+    composite = document.createElement('canvas'); composite.width = 576; composite.height = 384;
+    var g = composite.getContext('2d'), slitPx = SLIT * 4;
+    for (var x = 0; x < 576; x++) {
+      var k = Math.floor(x / slitPx) % N;
+      g.drawImage(frames[k], x, 0, 1, 384, x, 0, 1, 384);
+    }
+    $('art').getContext('2d').drawImage(composite, 0, 0);
+    $('status').textContent = 'Six shadow frames sampled from ' + fmt(a) + ' to ' + fmt(b) + ' at latitude ' + lat.toFixed(2) + '°. Scrub the preview or print both sheets.';
+    buildSheets(lat, lon, doy, a, b);
+    preview();
+  }
+  function buildSheets(lat, lon, doy, a, b) {
+    var png = composite.toDataURL('image/png'), bars = [];
+    for (var x = 0; x < 144; x += PITCH) bars.push('<rect x="' + x.toFixed(2) + '" y="0" width="' + (PITCH - SLIT).toFixed(2) + '" height="96" fill="#000"/>');
+    var meta = 'LAT ' + lat.toFixed(2) + '  LON ' + lon.toFixed(2) + '  DOY ' + doy + '  ' + fmt(a) + '-' + fmt(b) + '  MER ' + Math.round(lon / 15) * 15;
+    var ink = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 148 105" width="148mm" height="105mm">' +
+      '<rect width="148" height="105" fill="#fff"/><text x="2" y="6" font-family="monospace" font-size="3.4" fill="#111">SHADOW ANIMATION · SHEET 1 · STATIC INK</text>' +
+      '<image href="' + png + '" x="2" y="8" width="144" height="96"/>' +
+      '<text x="2" y="102" font-family="monospace" font-size="2.8" fill="#111">' + esc(meta) + '</text>' +
+      '<line x1="2" y1="99" x2="42" y2="99" stroke="#111" stroke-width="1"/><text x="44" y="100" font-family="monospace" font-size="2.6" fill="#111">40 mm scale bar</text></svg>';
+    var grid = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 148 105" width="148mm" height="105mm">' +
+      '<rect width="148" height="105" fill="transparent"/><text x="2" y="6" font-family="monospace" font-size="3.4" fill="#111">SHADOW ANIMATION · SHEET 2 · BARRIER GRATING</text>' +
+      '<g transform="translate(2,8)" clip-path="url(#c)"><clipPath id="c"><rect width="144" height="96"/></clipPath>' + bars.join('') + '</g>' +
+      '<text x="2" y="102" font-family="monospace" font-size="2.8" fill="#111">SLIT ' + SLIT.toFixed(1) + ' MM · PITCH ' + PITCH.toFixed(1) + ' MM · ' + N + ' FRAMES · PRINT AT 100%</text>' +
+      '<line x1="2" y1="99" x2="42" y2="99" stroke="#111" stroke-width="1"/><text x="44" y="100" font-family="monospace" font-size="2.6" fill="#111">40 mm scale bar</text></svg>';
+    $('sheets').innerHTML = '<div class="print-page">' + ink + '</div><div class="print-page">' + grid + '</div>';
+    window._shadowSheets = [ink, grid];
+  }
+  function preview() {
+    if (!composite) return;
+    var t = +$('time').value, a = +$('from').value, b = +$('to').value;
+    var k = clamp(Math.round((t - a) / Math.max(1, b - a) * (N - 1)), 0, N - 1);
+    $('timev').textContent = fmt(t);
+    $('frameno').textContent = 'Frame ' + (k + 1) + ' of ' + N + ' · ' + fmt(times[k]);
+    var s = sun(+$('lat').value || 0, +$('lon').value || 0, doyOf($('date').value), t);
+    $('readout').innerHTML = 'Solar <b>' + fmt(s.solar) + '</b> · altitude <b>' + s.alt.toFixed(1) + '°</b> · azimuth <b>' + s.az.toFixed(0) + '°</b>';
+    $('bars').style.transform = 'translateX(' + (k * 19.2).toFixed(1) + 'px)';
+    $('stage').setAttribute('aria-valuenow', String(k));
+  }
+  ['lat', 'lon', 'date', 'from', 'to'].forEach(function (id) { $(id).addEventListener('change', build); });
+  ['lat', 'lon'].forEach(function (id) { $(id).addEventListener('input', function () { $(id === 'lat' ? 'latv' : 'lonv').textContent = (+this.value || 0).toFixed(2); }); });
+  $('from').addEventListener('input', build);
+  $('to').addEventListener('input', build);
+  $('time').addEventListener('input', preview);
+  $('stage').addEventListener('keydown', function (e) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    var d = e.key === 'ArrowRight' ? 5 : -5;
+    $('time').value = clamp(+$('time').value + d, +$('from').value, +$('to').value);
+    preview();
+  });
+  $('print').addEventListener('click', function () { window.print(); });
+  $('save').addEventListener('click', function () {
+    (window._shadowSheets || []).forEach(function (svg, i) {
+      var blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'shadow-animation-sheet-' + (i + 1) + '.svg'; a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    });
+  });
+  build();
+})();
+</script>
+<script>if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('../sw.js').catch(function(){});</script>
+</body>
+</html>
