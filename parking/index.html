@@ -65,7 +65,7 @@
 
   <div class="stagewrap">
     <div class="paper" id="sheet"></div>
-    <p class="hint" id="hint" role="status" aria-live="polite"></p>
+    <p class="hint"><span id="hint" role="status" aria-live="polite"></span><span id="dry-progress" aria-hidden="true"></span></p>
   </div>
 
   <div class="controls">
@@ -180,6 +180,7 @@ function stopDryRun() {
   $('sheet').classList.remove('dry-running');
   const existing = $('sheet').querySelector('.dryrun-canvas');
   if (existing) existing.remove();
+  $('dry-progress').textContent = '';
   $('hint').innerHTML = baseHint();
 }
 
@@ -239,6 +240,34 @@ function drawPolylinePartial(ctx, pts, frac, sx, sy) {
   return pts[pts.length - 1];
 }
 
+// The one segment the carriage is on at progressCost: the last one already started
+// (same strict test as the draw loops), so a pen-up hop is never masked by the
+// end point of the pen-down stroke before it.
+function dryRunCarriage(segs, progressCost) {
+  let idx = 0;
+  for (let i = 0; i < segs.length; i++) {
+    if (segs[i].startCost < progressCost) idx = i; else break;
+  }
+  const s = segs[idx];
+  const frac = s.cost > 0 ? Math.min(1, Math.max(0, (progressCost - s.startCost) / s.cost)) : 1;
+  return { pos: pointAlong(s.pts, frac), penDown: s.type === 'down', layer: s.layer };
+}
+
+function pointAlong(pts, frac) {
+  if (pts.length < 2 || frac <= 0) return pts[0];
+  if (frac >= 1) return pts[pts.length - 1];
+  let target = len(pts) * frac;
+  for (let i = 1; i < pts.length; i++) {
+    const segLen = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    if (target <= segLen && segLen > 0) {
+      const t = target / segLen;
+      return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t];
+    }
+    target -= segLen;
+  }
+  return pts[pts.length - 1];
+}
+
 function startDryRun() {
   if (dryActive) { stopDryRun(); return; }
   const r = currentResult;
@@ -269,7 +298,6 @@ function startDryRun() {
     ctx.clearRect(0, 0, W, H);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    let penPos = [0, 0], penDown = false, activeLayer = segs[0].layer;
 
     // 1. Draw pen-up travel moves in subtle dashed blue
     ctx.save();
@@ -282,8 +310,7 @@ function startDryRun() {
       if (s.startCost >= progressCost) break;
       if (s.type !== 'up') continue;
       const frac = s.cost > 0 ? Math.min(1, (progressCost - s.startCost) / s.cost) : 1;
-      const end = drawPolylinePartial(ctx, s.pts, frac, sx, sy);
-      if (frac < 1) { penPos = end; penDown = false; activeLayer = s.layer; }
+      drawPolylinePartial(ctx, s.pts, frac, sx, sy);
     }
     ctx.stroke();
     ctx.restore();
@@ -302,12 +329,12 @@ function startDryRun() {
         ctx.lineWidth = Math.max(1, s.w * pxScale);
         lastColor = s.color; lastW = s.w; openPath = true;
       }
-      const end = drawPolylinePartial(ctx, s.pts, frac, sx, sy);
-      penPos = end; penDown = frac < 1; activeLayer = s.layer;
+      drawPolylinePartial(ctx, s.pts, frac, sx, sy);
     }
     if (openPath) ctx.stroke();
 
     // 3. Draw plotter carriage marker while running
+    const { pos: penPos, penDown, layer: activeLayer } = dryRunCarriage(segs, progressCost);
     if (progressCost < totalCost) {
       const px = penPos[0] * sx, py = penPos[1] * sy, rad = Math.max(3, 1.4 * pxScale);
       ctx.beginPath();
@@ -333,15 +360,17 @@ function startDryRun() {
 
   const duration = Math.min(6500, Math.max(2400, totalCost * .28));
   const t0 = performance.now();
+  $('hint').textContent = 'Dry-run started · dashed lines show optimized pen-up travel';
   const tick = now => {
     if (!dryActive) return;
     const t = Math.min(1, (now - t0) / duration);
     const layerName = paintProgress(totalCost * t);
     if (t < 1) {
-      $('hint').textContent = `Dry-run · ${layerName} · ${Math.round(t * 100)}% · dashed lines show optimized pen-up travel`;
+      $('dry-progress').textContent = ` · ${layerName} · ${Math.round(t * 100)}%`;
       dryRaf = requestAnimationFrame(tick);
     } else {
       dryRaf = 0;
+      $('dry-progress').textContent = '';
       $('hint').textContent = `Dry-run complete · pen-up −${opt.savedPct.toFixed(0)}% (${(opt.after / 1000).toFixed(1)} m) · click Dry-run to clear`;
     }
   };
