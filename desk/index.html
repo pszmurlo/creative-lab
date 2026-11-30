@@ -227,11 +227,11 @@ function tickShared() {
   if (s.current) {
     $('s-big').textContent = s.partial ? `${s.bestCount}/${s.total} awake` : 'Shared now';
     $('s-big').className = 'big hot';
-    $('s-sub').textContent = `${dur(s.left)} left · ${hhmm(s.current[0])}–${hhmm(s.current[1])} · ${s.names.join(', ')}`;
+    $('s-sub').textContent = `${dur(s.left)} left · ${hhmm(s.current[0])}–${hhmm(s.current[1])} · ${s.awakeAt(s.nowMin).join(', ')}`;
   } else if (s.next) {
     $('s-big').textContent = `In ${dur(s.wait)}`;
     $('s-big').className = 'big';
-    $('s-sub').textContent = `${s.partial ? `${s.bestCount}/${s.total} awake · ` : ''}${hhmm(s.next[0])}–${hhmm(s.next[1])} · ${s.names.join(', ')}`;
+    $('s-sub').textContent = `${s.partial ? `${s.bestCount}/${s.total} awake · ` : ''}${hhmm(s.next[0])}–${hhmm(s.next[1])} · ${s.windowNames[s.windows.indexOf(s.next)].join(', ')}`;
   } else {
     $('s-big').textContent = 'No overlap';
     $('s-big').className = 'big';

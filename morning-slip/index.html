@@ -283,15 +283,17 @@ function draw(data) {
     if (!s) wrap('Add friends in Shared Hour to see when you\'re all awake.', 14);
     else if (!s.windows.length) wrap(`No hour today when ${s.names.join(', ')} overlap.`, 14);
     else if (s.partial) {
+      // Name only who is up in each window; different windows can wake different people
       const list = s.windows.map(([a, b]) => `${hhmm(a)}–${hhmm(b)}`);
+      const who = s.windowNames.map(n => n.join(', '));
       if (list.length === 1) {
         const line = `${s.bestCount}/${s.total} AWAKE · ${list[0]}`;
         text(line, fitBig(line, 30), { fam: 'Anton', lh: 1.15 });
+        wrap(`${who[0]}.`, 14);
       } else {
         text(`${s.bestCount}/${s.total} AWAKE`, 30, { fam: 'Anton', lh: 1.1 });
-        wrap(list.join(' · '), 16);
+        list.forEach((w, i) => wrap(`${w}: ${who[i]}.`, 14));
       }
-      wrap(`${s.names.join(', ')}.`, 14);
     } else {
       const list = s.windows.map(([a, b]) => `${hhmm(a)}–${hhmm(b)}`);
       const wins = list.join('  ');

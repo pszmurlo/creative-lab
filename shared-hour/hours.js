@@ -9,7 +9,9 @@
   }
   const awake = (p, m) => { const h = ((m % 1440) + 1440) % 1440 / 60; return p.s > p.w ? h >= p.w && h < p.s : h >= p.w || h < p.s; };
 
-  // { names, windows: [[startMin, endMin], ...] in your local day (end may pass 1440), nowMin, current, left, next, wait, bestCount, total, partial } or null
+  // { names, windows: [[startMin, endMin], ...] in your local day (end may pass 1440), windowNames, awakeAt, nowMin, current, left, next, wait, bestCount, total, partial } or null
+  // windows hold the most people awake at once; when that is fewer than everyone, partial is true and
+  // windowNames[i] lists who is awake at the start of windows[i] (awakeAt(min) answers for any local minute)
   window.sharedHours = function (people) {
     if (!people) { try { people = JSON.parse(localStorage.getItem('shared-hour')) || []; } catch { people = []; } }
     if (!Array.isArray(people)) return null;
@@ -40,6 +42,8 @@
         windows.at(-1)[1] = 1440 + f[1];
       }
     }
+    const awakeAt = min => people.filter((p, i) => awake(p, min + rel[i])).map(p => p.n);
+    const windowNames = windows.map(w => awakeAt(w[0]));
     const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes();
     const inside = w => (nowMin >= w[0] && nowMin < w[1]) || (nowMin + 1440 >= w[0] && nowMin + 1440 < w[1]);
     const current = windows.find(inside) || null;
@@ -48,6 +52,8 @@
     return {
       names: people.map(p => p.n),
       windows,
+      windowNames,
+      awakeAt,
       nowMin,
       current,
       left: current ? (current[1] - nowMin + 1440) % 1440 || 1440 : 0,
