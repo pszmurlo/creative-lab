@@ -1329,7 +1329,10 @@
     font(ctx, 16, F.mono);
     ctx.fillText(`BEST OVERLAP (${HERE.split('/').pop().replace(/_/g, ' ').toUpperCase()} TIME)`, M, y + 20);
 
-    const wins = sh?.windows || [];
+    // sharedHours() splits a window where the people awake change; this page names nobody, so join touching windows back up
+    const wins = [];
+    for (const [a, b] of sh?.windows || []) { const last = wins.at(-1); if (last && last[1] === a) last[1] = b; else wins.push([a, b]); }
+    if (wins.length > 1 && wins[0][0] === 0 && wins.at(-1)[1] === 1440) wins.at(-1)[1] = 1440 + wins.shift()[1];
     const totalOverlapMin = wins.reduce((s, [a, b]) => s + (b - a), 0);
     if (wins.length) {
       const winStr = wins.map(([a, b]) => `${hhmm(a)}–${hhmm(b)}`).join('  /  ');
