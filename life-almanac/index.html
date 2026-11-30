@@ -603,7 +603,7 @@
     let samplePeople = candidates[0];
     if (typeof window.sharedHours === 'function') {
       const check = window.sharedHours(samplePeople);
-      if (!check || !check.windows.length) samplePeople = candidates[1];
+      if (!check || !check.windows.length || check.partial) samplePeople = candidates[1];
     }
 
     return { daily: { days, handled: {} }, tapLog: sampleLog, tapTags: sampleTags, people: samplePeople };
@@ -1340,7 +1340,10 @@
       ctx.fillText(winStr, M, y + 108);
       ctx.fillStyle = th.acc;
       font(ctx, 18, F.mono);
-      ctx.fillText(`${fmtDur(totalOverlapMin)} ALL ${people.length} AWAKE TOGETHER`, M, y + 140);
+      // sharedHours() falls back to the best partial overlap when no hour has everyone up
+      ctx.fillText(sh.partial
+        ? `${fmtDur(totalOverlapMin)} · ${sh.bestCount} OF ${sh.total} AWAKE · NO FULL OVERLAP`
+        : `${fmtDur(totalOverlapMin)} ALL ${sh.total} AWAKE TOGETHER`, M, y + 140);
     } else {
       ctx.fillStyle = th.ink;
       font(ctx, 64, F.display);
