@@ -1,0 +1,9 @@
+{
+  "number": 7,
+  "dir": "tap",
+  "name": "Tap Log",
+  "desc": "NFC stickers around the house: tap to log a habit and open a playlist. Streaks, heatmaps, QR fallback.",
+  "tag": "nfc · habits",
+  "thumb": "thumbs/tap.webp",
+  "recipe": {}
+}

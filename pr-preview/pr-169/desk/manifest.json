@@ -1,0 +1,9 @@
+{
+  "number": 14,
+  "dir": "desk",
+  "name": "Desk Display",
+  "desc": "A kiosk for an old phone or e-reader: clock, weather, shared hour and tap-to-log habits. Dims at night.",
+  "tag": "kiosk · ambient",
+  "thumb": "thumbs/desk.webp",
+  "recipe": {}
+}
