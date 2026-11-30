@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>A Day, Reissued</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2311100f'/%3E%3Ccircle cx='24' cy='24' r='5' fill='%23c2210b'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  :root {
+    --edition-red: #c2210b;
+    --edition-paper: #fffefa;
+    --edition-ink: #11100f;
+    --edition-muted: #5b5853;
+    --edition-rule: #11100f;
+    --display: Impact, Haettenschweiler, "Arial Narrow Bold", "Arial Narrow", sans-serif;
+    --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 15px/1.55 var(--mono);
+    overflow-wrap: anywhere;
+  }
+  button, select, input { font: inherit; border-radius: 0; }
+  .wrap {
+    width: min(1220px, calc(100% - 40px));
+    margin: 0 auto;
+    padding: 28px 0 72px;
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+    gap: clamp(28px, 5vw, 72px);
+    align-items: start;
+  }
+  .controls { position: sticky; top: 20px; min-width: 0; }
+  .controls h1 {
+    max-width: none;
+    margin: 26px 0 14px;
+    font: 400 clamp(52px, 6.5vw, 70px)/.86 var(--display);
+    letter-spacing: -.025em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .controls h1 span { color: var(--acc); }
+  .lede { max-width: 45ch; margin: 0 0 24px; color: var(--dim); }
+  .control-block {
+    display: grid;
+    gap: 9px;
+    padding: 16px 0;
+    border-top: 1px solid var(--line);
+  }
+  .control-block label,
+  .control-block legend {
+    padding: 0;
+    color: var(--dim);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  fieldset.control-block { margin: 0; border-right: 0; border-bottom: 0; border-left: 0; }
+  .date-row {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    gap: 6px;
+  }
+  .date-row input {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    border: 2px solid var(--line);
+    background: var(--field);
+    color: var(--fg);
+    padding: 8px 10px;
+  }
+  .date-row button, .today {
+    min-width: 0;
+    padding-inline: 9px;
+  }
+  .control-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .control-row .today { margin-left: auto; }
+  select {
+    min-width: 0;
+    width: 100%;
+    border: 2px solid var(--line);
+    background: var(--field);
+    color: var(--fg);
+    padding: 9px 10px;
+  }
+  .source-status, .notice {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--dim);
+  }
+  .notice.warning { color: var(--acc-text); font-weight: 700; }
+  .links { display: flex; gap: 8px 18px; flex-wrap: wrap; align-items: center; }
+  .links a { font-size: 13px; text-underline-offset: 3px; }
+  .privacy {
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+  .privacy summary {
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .privacy p {
+    margin: 10px 0 0;
+    color: var(--dim);
+    font-size: 13px;
+  }
+  .stage { min-width: 0; }
+  .stage-bar {
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+    align-items: baseline;
+    margin: 0 0 10px;
+    color: var(--dim);
+    font-size: 13px;
+  }
+  .stage-bar strong { color: var(--fg); }
+  .edition {
+    width: 100%;
+    min-height: 860px;
+    box-sizing: border-box;
+    margin: 0 auto;
+    padding: clamp(28px, 5vw, 64px);
+    background: var(--edition-paper);
+    color: var(--edition-ink);
+    box-shadow: 0 22px 45px -28px rgb(0 0 0 / .65);
+    font-size: 14px;
+    line-height: 1.55;
+    color-scheme: light;
+  }
+  .edition a { color: var(--edition-red); text-underline-offset: 2px; }
+  .edition-head {
+    position: relative;
+    padding-bottom: 18px;
+    border-top: 10px solid var(--edition-ink);
+    border-bottom: 3px solid var(--edition-ink);
+  }
+  .edition-name {
+    margin: 8px 0 4px;
+    font: 400 clamp(54px, 8vw, 112px)/.82 var(--display);
+    letter-spacing: -.035em;
+    text-transform: uppercase;
+  }
+  .edition-name span { color: var(--edition-red); }
+  .date-lockup {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px 24px;
+    align-items: baseline;
+    flex-wrap: wrap;
+    margin-top: 10px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .date-lockup time { text-transform: uppercase; }
+  .issue-no { color: var(--edition-muted); font-weight: 400; }
+  .edition-counts {
+    margin: 12px 0 0;
+    padding-top: 8px;
+    border-top: 1px solid var(--edition-rule);
+    color: var(--edition-muted);
+    font-size: 13px;
+  }
+  .quiet {
+    margin: 22px 0;
+    padding: 18px 0;
+    border-top: 1px solid var(--edition-rule);
+    border-bottom: 1px solid var(--edition-rule);
+  }
+  .quiet h2 {
+    margin: 0 0 5px;
+    font: 400 38px/1 var(--display);
+    letter-spacing: -.02em;
+    text-transform: uppercase;
+  }
+  .quiet p { max-width: 58ch; margin: 0; color: var(--edition-muted); }
+  .edition-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(220px, .8fr);
+    gap: clamp(24px, 5vw, 56px);
+    align-items: start;
+    margin-top: 26px;
+  }
+  .edition-section { min-width: 0; }
+  .edition-section + .edition-section { margin-top: 28px; }
+  .edition-section h2 {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 0 10px;
+    padding-bottom: 7px;
+    border-bottom: 3px solid var(--edition-rule);
+    font-size: 13px;
+    line-height: 1.2;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+  }
+  .edition-section h2 span {
+    color: var(--edition-muted);
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .page-copy {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: clamp(16px, 1.5vw, 19px);
+    line-height: 1.65;
+  }
+  .page-copy.empty-copy, .section-empty {
+    color: var(--edition-muted);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .task-list, .tap-list { list-style: none; margin: 0; padding: 0; }
+  .task-item {
+    display: grid;
+    grid-template-columns: 1.2em minmax(0, 1fr);
+    gap: 7px;
+    padding: 8px 0;
+    border-bottom: 1px solid rgb(17 16 15 / .35);
+  }
+  .task-item.done .task-text { color: var(--edition-muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  .task-mark { font-weight: 700; color: var(--edition-ink); }
+  .task-item.done .task-mark { color: var(--edition-red); }
+  .task-text { min-width: 0; overflow-wrap: anywhere; }
+  .task-from { display: block; margin-top: 2px; color: var(--edition-muted); font-size: 12px; }
+  .tap-group { padding: 9px 0 11px; border-bottom: 1px solid rgb(17 16 15 / .35); }
+  .tap-title {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 7px;
+    align-items: baseline;
+  }
+  .tap-emoji { min-width: 1.3em; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+  .tap-count { color: var(--edition-muted); font-size: 12px; white-space: nowrap; }
+  .tap-times { display: flex; flex-wrap: wrap; gap: 3px 12px; margin: 4px 0 0 1.75em; color: var(--edition-muted); font-size: 12px; }
+  .edition-foot {
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
+    margin-top: 32px;
+    padding-top: 8px;
+    border-top: 3px solid var(--edition-rule);
+    color: var(--edition-muted);
+    font-size: 12px;
+  }
+  .edition-foot span:last-child { text-align: right; }
+  body[data-format="58"] .edition, body[data-format="80"] .edition {
+    min-height: 0;
+    padding: 34px 28px;
+  }
+  body[data-format="58"] .edition { max-width: 384px; }
+  body[data-format="80"] .edition { max-width: 520px; }
+  body:is([data-format="58"], [data-format="80"]) .edition-name { font-size: clamp(44px, 13vw, 66px); }
+  body:is([data-format="58"], [data-format="80"]) .edition-body { display: block; }
+  body:is([data-format="58"], [data-format="80"]) .edition-section + .edition-section { margin-top: 24px; }
+  body:is([data-format="58"], [data-format="80"]) .page-copy { font-size: 14px; line-height: 1.55; }
+  body:is([data-format="58"], [data-format="80"]) .edition-foot { display: block; }
+  body:is([data-format="58"], [data-format="80"]) .edition-foot span { display: block; text-align: left; }
+  .edition.print-measure {
+    position: absolute !important;
+    left: -10000px !important;
+    top: 0 !important;
+    visibility: hidden !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    font-size: 9pt !important;
+  }
+  body[data-format="58"] .edition.print-measure { width: 48mm !important; }
+  body[data-format="80"] .edition.print-measure { width: 72mm !important; }
+  .edition.print-measure .edition-head { border-top-width: 5pt; }
+  .edition.print-measure .edition-name { font-size: 31pt !important; }
+  .edition.print-measure .edition-body { display: block; margin-top: 5mm; }
+  .edition.print-measure .page-copy { font-size: 9pt !important; line-height: 1.55; }
+  .edition.print-measure .edition-foot { display: block; margin-top: 7mm; }
+  .edition.print-measure .edition-foot span { display: block; text-align: left; }
+
+  @media (max-width: 900px) {
+    .wrap { width: min(100% - 32px, 720px); }
+    .layout { grid-template-columns: 1fr; gap: 28px; }
+    .controls { position: static; }
+    .controls h1 { margin-top: 20px; font-size: clamp(54px, 12vw, 76px); }
+    .lede { margin-bottom: 18px; }
+    .controls-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; }
+    .privacy { grid-column: 1 / -1; }
+  }
+  @media (max-width: 560px) {
+    .wrap { width: min(100% - 24px, 480px); padding-top: 16px; }
+    .controls h1 { font-size: clamp(46px, 14vw, 62px); }
+    .controls-grid { display: block; }
+    .edition { min-height: 0; padding: 26px 22px; }
+    .edition-body { display: block; margin-top: 22px; }
+    .edition-section + .edition-section { margin-top: 26px; }
+    .edition-name { font-size: clamp(45px, 16vw, 66px); }
+    .date-lockup { display: grid; gap: 3px; }
+    .edition-foot { display: block; }
+    .edition-foot span { display: block; text-align: left; }
+    .edition-counts { margin-top: 9px; }
+    .quiet h2 { font-size: 32px; }
+  }
+  @media print {
+    @page { size: A4 portrait; margin: 12mm; }
+    html, body { margin: 0; padding: 0; width: auto; height: auto; background: #fff; }
+    .wrap { width: auto; max-width: none; padding: 0; }
+    .controls, .stage-bar { display: none !important; }
+    .layout, .stage { display: block; margin: 0; }
+    .edition {
+      width: auto;
+      max-width: none;
+      min-height: 0;
+      margin: 0;
+      padding: 0;
+      box-shadow: none;
+      color: #000;
+      background: #fff;
+      font-size: 10.5pt;
+    }
+    body:is([data-format="58"], [data-format="80"]) .edition {
+      width: auto;
+      max-width: none;
+      padding: 0;
+      font-size: 9pt;
+    }
+    body[data-format="58"] .edition { width: 48mm; }
+    body[data-format="80"] .edition { width: 72mm; }
+    .edition-head { border-top-width: 7pt; }
+    .edition-name { font-size: 56pt; }
+    body:is([data-format="58"], [data-format="80"]) .edition-head { border-top-width: 5pt; }
+    body:is([data-format="58"], [data-format="80"]) .edition-name { font-size: 31pt; }
+    .edition-body {
+      display: block;
+      columns: 2;
+      column-gap: 9mm;
+      margin-top: 7mm;
+    }
+    body:is([data-format="a4"], [data-format="letter"]) .edition-body > section:first-child { break-after: column; }
+    body:is([data-format="58"], [data-format="80"]) .edition-body { columns: 1; margin-top: 5mm; }
+    .edition-section, .task-item, .tap-group { break-inside: auto; }
+    .edition-section h2, .quiet h2 { break-after: avoid; }
+    .task-item, .tap-group { break-inside: avoid-page; }
+    .page-copy { font-size: 10.5pt; line-height: 1.55; }
+    body:is([data-format="58"], [data-format="80"]) .page-copy { font-size: 9pt; }
+    .quiet, .edition-foot { break-inside: avoid; }
+    .edition-foot { margin-top: 7mm; }
+    a { color: #000; text-decoration: none; }
+  }
+</style>
+<style id="page-size">@page { size: A4 portrait; margin: 12mm; }</style>
+</head>
+<body data-format="a4">
+<main class="wrap">
+  <div class="layout">
+    <aside class="controls" aria-label="Edition controls">
+      <a class="back" href="../">← Creative Lab</a>
+      <h1>A Day,<br>Reissued<span>.</span></h1>
+      <p class="lede">One local day, set in type. Your Daily Page notes, tasks and Tap Log moments become a printable edition that never leaves this browser.</p>
+
+      <div class="controls-grid">
+        <div class="control-block">
+          <label for="date">Choose a day</label>
+          <div class="date-row">
+            <button type="button" id="previous" aria-label="Previous day">←</button>
+            <input type="date" id="date" required>
+            <button type="button" id="next" aria-label="Next day">→</button>
+          </div>
+          <div class="control-row">
+            <span class="source-status" id="date-status"></span>
+            <button type="button" class="today" id="today">Today</button>
+          </div>
+        </div>
+
+        <fieldset class="control-block">
+          <legend>Paper</legend>
+          <label class="sr" for="format">Print format</label>
+          <select id="format">
+            <option value="a4">A4 portrait</option>
+            <option value="letter">US Letter portrait</option>
+            <option value="58">58 mm receipt</option>
+            <option value="80">80 mm receipt</option>
+          </select>
+          <div class="control-row">
+            <button type="button" class="primary" id="print">Print / PDF</button>
+          </div>
+        </fieldset>
+
+        <div class="control-block">
+          <p class="source-status" id="source-status"></p>
+          <p class="notice" id="warning" role="status" aria-live="polite" hidden></p>
+          <div class="links">
+            <a id="daily-link" href="../daily/">Write in Daily Page</a>
+            <a href="../tap/">Open Tap Log</a>
+            <a href="../morning-slip/">Morning Slip</a>
+          </div>
+        </div>
+
+        <details class="privacy">
+          <summary>Private by construction</summary>
+          <p>This page reads local storage and sends no Daily Page or Tap Log records anywhere. It makes no weather, location, analytics, or remote data requests.</p>
+          <p>Other ports, protocols, and hosts have separate storage. Use the same exact address, browser, and profile as Daily Page and Tap Log to see their records.</p>
+          <p id="origin-note"></p>
+        </details>
+      </div>
+      <p class="sr" id="status" role="status" aria-live="polite"></p>
+    </aside>
+
+    <section class="stage" aria-label="Daily edition preview">
+      <div class="stage-bar">
+        <strong id="preview-label">A4 preview</strong>
+        <span>Screen and print, generated locally</span>
+      </div>
+
+      <article class="edition" id="edition" aria-labelledby="edition-name">
+        <header class="edition-head">
+          <h2 class="edition-name" id="edition-name">A Day, Reissued<span>.</span></h2>
+          <div class="date-lockup">
+            <span id="weekday"></span>
+            <time id="full-date"></time>
+            <span class="issue-no" id="issue-no"></span>
+          </div>
+          <p class="edition-counts" id="edition-counts"></p>
+        </header>
+
+        <section class="quiet" id="quiet">
+          <h2>A quiet edition</h2>
+          <p id="quiet-copy"></p>
+        </section>
+
+        <div class="edition-body">
+          <section class="edition-section">
+            <h2>The page <span id="word-count"></span></h2>
+            <p class="page-copy" id="page-copy"></p>
+          </section>
+
+          <div>
+            <section class="edition-section">
+              <h2>The list <span id="task-count"></span></h2>
+              <ul class="task-list" id="task-list"></ul>
+              <p class="section-empty" id="task-empty">No tasks on the Daily Page for this date.</p>
+            </section>
+
+            <section class="edition-section">
+              <h2>Tap log <span id="tap-count"></span></h2>
+              <ol class="tap-list" id="tap-list"></ol>
+              <p class="section-empty" id="tap-empty">No taps were logged for this date.</p>
+            </section>
+          </div>
+        </div>
+
+        <footer class="edition-foot">
+          <span>Compiled in this browser.</span>
+          <span>No weather, location, or network data used.</span>
+        </footer>
+      </article>
+    </section>
+  </div>
+</main>
+
+<script src="model.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  const $ = id => document.getElementById(id);
+  const modelApi = window.DayReissued;
+  const dateFormat = new Intl.DateTimeFormat(navigator.language || 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  const weekdayFormat = new Intl.DateTimeFormat(navigator.language || 'en-GB', { weekday: 'long' });
+  const timeFormat = new Intl.DateTimeFormat(navigator.language || 'en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const todayKey = () => modelApi.dayKey(new Date());
+  const state = { key: todayKey(), format: 'a4', invalidHash: false };
+
+  const hash = location.hash.slice(1);
+  if (modelApi.parseDayKey(hash)) state.key = hash;
+  else if (hash) state.invalidHash = true;
+
+  function append(parent, tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    parent.append(node);
+    return node;
+  }
+
+  function getStorage() {
+    try { return window.localStorage; }
+    catch { return null; }
+  }
+
+  function formatFrom(model) {
+    return model.storageBlocked ? 'Local storage is blocked on this origin.' :
+      `${model.daily.hasPage ? 'Daily Page found' : 'No Daily Page'} · ${model.counts.taps} tap${model.counts.taps === 1 ? '' : 's'} from Tap Log.`;
+  }
+
+  function renderTasks(model) {
+    $('task-list').replaceChildren();
+    for (const task of model.tasks) {
+      const item = append($('task-list'), 'li', 'task-item' + (task.done ? ' done' : ''));
+      append(item, 'span', 'task-mark', task.done ? '✓' : '□').setAttribute('aria-hidden', 'true');
+      append(item, 'span', 'sr', task.done ? 'Completed task: ' : 'Open task: ');
+      const text = append(item, 'span', 'task-text', task.text);
+      if (task.from) append(text, 'small', 'task-from', `carried from ${task.from}`);
+    }
+    $('task-empty').hidden = model.tasks.length > 0;
+    $('task-count').textContent = model.counts.tasks
+      ? `${model.counts.done} done · ${model.counts.open} open`
+      : 'none';
+  }
+
+  function renderTaps(model) {
+    $('tap-list').replaceChildren();
+    for (const group of model.groups) {
+      const item = append($('tap-list'), 'li', 'tap-group');
+      const title = append(item, 'div', 'tap-title');
+      append(title, 'span', 'tap-emoji', group.emoji).setAttribute('aria-hidden', 'true');
+      append(title, 'strong', '', group.name);
+      append(title, 'span', 'tap-count', `${group.taps.length}×`);
+      const times = append(item, 'p', 'tap-times');
+      for (const timestamp of group.taps) {
+        const time = append(times, 'time', '', timeFormat.format(new Date(timestamp)));
+        time.dateTime = new Date(timestamp).toISOString();
+      }
+    }
+    $('tap-empty').hidden = model.groups.length > 0;
+    $('tap-count').textContent = model.counts.taps
+      ? `${model.counts.taps} tap${model.counts.taps === 1 ? '' : 's'}`
+      : 'none';
+  }
+
+  function renderEdition(model) {
+    const date = modelApi.parseDayKey(state.key);
+    const yearLength = new Date(date.getFullYear(), 1, 29).getDate() === 29 ? 366 : 365;
+    const wordCount = (model.notes.match(/\S+/g) || []).length;
+
+    $('weekday').textContent = weekdayFormat.format(date);
+    $('full-date').dateTime = state.key;
+    $('full-date').textContent = dateFormat.format(date);
+    $('issue-no').textContent = `No. ${modelApi.dayOfYear(state.key)} / ${yearLength}`;
+    document.title = `${dateFormat.format(date)} · A Day, Reissued`;
+
+    const parts = [];
+    if (wordCount) parts.push(`${wordCount} word${wordCount === 1 ? '' : 's'}`);
+    if (model.tasks.length) parts.push(`${model.tasks.length} task${model.tasks.length === 1 ? '' : 's'}`);
+    if (model.counts.taps) parts.push(`${model.counts.taps} tap${model.counts.taps === 1 ? '' : 's'}`);
+    $('edition-counts').textContent = parts.length ? parts.join(' · ') : 'No recorded entries';
+    $('word-count').textContent = wordCount ? `${wordCount} word${wordCount === 1 ? '' : 's'}` : 'no note';
+    $('page-copy').textContent = model.notes.trim()
+      ? model.notes
+      : model.daily.hasPage ? 'No note on this Daily Page.' : 'No Daily Page was written for this date.';
+    $('page-copy').classList.toggle('empty-copy', !model.notes.trim());
+
+    $('quiet').hidden = model.hasContent;
+    $('quiet-copy').textContent = `Nothing was recorded in Daily Page or Tap Log for ${weekdayFormat.format(date)}, ${dateFormat.format(date)}. The empty space is part of the record.`;
+
+    renderTasks(model);
+    renderTaps(model);
+    $('source-status').textContent = formatFrom(model);
+    $('warning').hidden = !model.warnings.length;
+    $('warning').textContent = model.warnings.length
+      ? `${model.warnings.length} stored source${model.warnings.length === 1 ? '' : 's'} contained unreadable entries; those entries were left out.`
+      : '';
+
+    $('date').value = state.key;
+    $('date-status').textContent = state.key === todayKey() ? 'Today on your local calendar' : 'Local calendar date';
+    $('daily-link').href = `../daily/#${state.key}`;
+    $('daily-link').textContent = 'Open this Daily Page';
+    $('status').textContent = `Edition updated for ${dateFormat.format(date)}. ${parts.length ? parts.join(', ') : 'No recorded entries'}.`;
+  }
+
+  function render() {
+    const model = modelApi.buildDay(getStorage(), state.key);
+    renderEdition(model);
+    updatePrintPage();
+  }
+
+  function replaceHash() {
+    const next = `#${state.key}`;
+    if (location.hash !== next) history.replaceState(null, '', `${location.pathname}${location.search}${next}`);
+  }
+
+  function go(key) {
+    if (!modelApi.parseDayKey(key)) return;
+    state.key = key;
+    replaceHash();
+    render();
+  }
+
+  function updateFormat() {
+    state.format = $('format').value;
+    document.body.dataset.format = state.format;
+    $('preview-label').textContent = {
+      a4: 'A4 preview',
+      letter: 'Letter preview',
+      58: '58 mm receipt preview',
+      80: '80 mm receipt preview',
+    }[state.format];
+    updatePrintPage();
+  }
+
+  function updatePrintPage() {
+    const style = $('page-size');
+    if (state.format === 'a4') {
+      style.textContent = '@page { size: A4 portrait; margin: 12mm; }';
+      return;
+    }
+    if (state.format === 'letter') {
+      style.textContent = '@page { size: Letter portrait; margin: 12mm; }';
+      return;
+    }
+
+    const clone = $('edition').cloneNode(true);
+    clone.removeAttribute('id');
+    clone.classList.add('print-measure');
+    for (const node of clone.querySelectorAll('[id]')) node.removeAttribute('id');
+    clone.setAttribute('aria-hidden', 'true');
+    document.body.append(clone);
+    const millimetres = clone.getBoundingClientRect().height / (96 / 25.4);
+    clone.remove();
+    const paper = Number(state.format);
+    const height = Math.max(40, Math.ceil(millimetres + 18));
+    style.textContent = `@page { size: ${paper}mm ${height}mm; margin: 3mm 5mm; }`;
+  }
+
+  $('previous').onclick = () => go(modelApi.shiftDay(state.key, -1));
+  $('next').onclick = () => go(modelApi.shiftDay(state.key, 1));
+  $('today').onclick = () => go(todayKey());
+  $('date').onchange = event => {
+    if (modelApi.parseDayKey(event.target.value)) go(event.target.value);
+  };
+  $('format').onchange = updateFormat;
+  $('print').onclick = () => {
+    updatePrintPage();
+    requestAnimationFrame(() => window.print());
+  };
+  addEventListener('beforeprint', updatePrintPage);
+  addEventListener('hashchange', () => {
+    const key = location.hash.slice(1);
+    if (!modelApi.parseDayKey(key) || key === state.key) return;
+    state.key = key;
+    render();
+  });
+  addEventListener('storage', event => {
+    if (event.key === null || ['daily-page', 'tap-log', 'tap-tags'].includes(event.key)) render();
+  });
+
+  if (location.protocol === 'file:') {
+    $('origin-note').textContent = 'This copy is open as a local file. Serve it over the same origin as Daily Page for shared browser storage.';
+  } else {
+    $('origin-note').textContent = `The records visible here belong to ${location.origin}.`;
+  }
+  replaceHash();
+  updateFormat();
+  render();
+  if (state.invalidHash) $('status').textContent = 'That date link was not valid, so today is shown.';
+})();
+</script>
+</body>
+</html>

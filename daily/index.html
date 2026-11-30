@@ -104,6 +104,7 @@
 
   <div class="foot">
     <span class="stats" id="stats"></span>
+    <a class="btn" id="reissue" href="../day-reissued/">Reissue this day</a>
     <button type="button" id="md">Export Markdown</button>
     <button type="button" id="json">Export JSON</button>
     <label class="btn">Import<input type="file" id="import" accept="application/json" class="sr"></label>
@@ -139,6 +140,7 @@ function render() {
   $('date').textContent = (current === today ? 'Today · ' : current === shift(today, 1) ? 'Tomorrow · ' : current === shift(today, -1) ? 'Yesterday · ' : '')
     + new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long', year: 'numeric' }).format(d);
   document.title = `${$('date').textContent} · Daily Page`;
+  $('reissue').href = `../day-reissued/#${current}`;
   const page = db.days[current] || { notes: '', tasks: [] };
   if (document.activeElement !== $('notes')) $('notes').value = page.notes;
   words();
