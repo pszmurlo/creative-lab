@@ -184,7 +184,7 @@
     </div>
 
     <p class="stats" id="stats"></p>
-    <p class="credit">6-layer Inkscape / AxiDraw SVG in millimetres (<code>1 roads</code>, <code>2 shadows</code>, <code>3 buildings</code>, <code>4 frame</code>, <code>5 accent</code>, <code>6 labels</code>) with single-stroke vector typography. Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, tiles from <a href="https://openfreemap.org">OpenFreeMap</a>, search by <a href="https://nominatim.org">Nominatim</a>.</p>
+    <p class="credit">6-layer Inkscape / AxiDraw SVG in millimetres (<code>1 roads</code>, <code>2 shadows</code>, <code>3 buildings</code>, <code>4 frame</code>, <code>5 accent</code>, <code>6 labels</code>) with single-stroke vector typography. Low-sun shadows are capped at 0.72× the block radius (e.g. 144 m for a 200 m block) so they don’t black out the sheet; the cap is noted on the sheet when it fits. Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, tiles from <a href="https://openfreemap.org">OpenFreeMap</a>, search by <a href="https://nominatim.org">Nominatim</a>.</p>
   </div>
 </main>
 
@@ -379,7 +379,7 @@ function fallbackBlock(R) {
 }
 
 /* ---------- Scanline Shadow Engine & Cross-Hatching ---------- */
-const _xsBuf = new Float64Array(256);
+let _xsBuf = new Float64Array(256);
 let _sLo = new Float64Array(1024), _sHi = new Float64Array(1024);
 let _rLo = new Float64Array(1024), _rHi = new Float64Array(1024);
 let _mLo = new Float64Array(1024), _mHi = new Float64Array(1024);
@@ -398,6 +398,14 @@ function _ensureBuf(need, isRoof) {
   }
 }
 
+function _pushXs(cnt, x) {
+  if (cnt >= _xsBuf.length) {
+    const nb = new Float64Array(_xsBuf.length * 2);
+    nb.set(_xsBuf); _xsBuf = nb;
+  }
+  _xsBuf[cnt] = x;
+}
+
 function scanlineAppendFlat(flatRing, v, clipLo, clipHi, isRoof, count) {
   const len = flatRing.length;
   if (len < 6) return count;
@@ -406,7 +414,7 @@ function scanlineAppendFlat(flatRing, v, clipLo, clipHi, isRoof, count) {
   for (let i = 0; i < len; i += 2) {
     const bu = flatRing[i], bv = flatRing[i + 1];
     if ((av <= v && bv > v) || (bv <= v && av > v)) {
-      _xsBuf[cnt++] = au + ((v - av) / (bv - av)) * (bu - au);
+      _pushXs(cnt++, au + ((v - av) / (bv - av)) * (bu - au));
     }
     au = bu; av = bv;
   }
@@ -450,7 +458,7 @@ function scanlineAppendMulti(flatRings, v, clipLo, clipHi, isRoof, count) {
     for (let i = 0; i < len; i += 2) {
       const bu = flatRing[i], bv = flatRing[i + 1];
       if ((av <= v && bv > v) || (bv <= v && av > v)) {
-        _xsBuf[cnt++] = au + ((v - av) / (bv - av)) * (bu - au);
+        _pushXs(cnt++, au + ((v - av) / (bv - av)) * (bu - au));
       }
       au = bu; av = bv;
     }
@@ -565,10 +573,17 @@ function rectScanlineClip(v, cosA, sinA, rx, ry) {
   return lo < hi ? [lo, hi] : null;
 }
 
+// Solar-hour window the page plots: the 5-19h sweep, widened to the day's daylight (sun >= 5 deg)
+// where that runs longer (high-latitude summer), so every plotted hour gets its own angle.
+function hourWindow(bounds) {
+  if (bounds.rise === null) return { lo: 5, hi: 19 };
+  return { lo: Math.min(5, bounds.rise), hi: Math.max(19, bounds.set) };
+}
+
 // Consistent architectural hatch angle per solar hour (degrees): sweeps cleanly across the day
 // so morning, noon, and afternoon overlaps naturally create crisp cross-hatching.
-function hourHatchAngle(hour) {
-  const norm = Math.max(0, Math.min(1, (hour - 5) / 14));
+function hourHatchAngle(hour, win) {
+  const norm = Math.max(0, Math.min(1, (hour - win.lo) / (win.hi - win.lo)));
   return 12 + norm * 156; // 12 deg -> 168 deg
 }
 
@@ -1173,15 +1188,17 @@ function buildPlot(st, { optimize = false } = {}) {
 
   // Active solar hours for the chosen date & mode
   const bounds = daylightBounds(plotLat, plotLon, st.doy);
+  const win = hourWindow(bounds);
   const activeHours = [];
   if (st.stepMode === 'single') {
     const p = solarPosition(plotLat, plotLon, st.doy, st.hour);
-    if (p.altDeg >= 5) activeHours.push({ hour: st.hour, sun: p, angle: hourHatchAngle(st.hour) });
-  } else {
+    if (p.altDeg >= 5) activeHours.push({ hour: st.hour, sun: p, angle: hourHatchAngle(st.hour, win) });
+  } else if (bounds.rise !== null) {
+    // Full day = every whole hour (2h: even hours) with the sun >= 5 deg; h < 24 since 24h == 0h
     const step = st.stepMode === '2h' ? 2 : 1;
-    for (let h = 4; h <= 20; h += step) {
+    for (let h = Math.ceil(bounds.rise / step) * step; h <= bounds.set && h < 24; h += step) {
       const p = solarPosition(plotLat, plotLon, st.doy, h);
-      if (p.altDeg >= 5) activeHours.push({ hour: h, sun: p, angle: hourHatchAngle(h) });
+      if (p.altDeg >= 5) activeHours.push({ hour: h, sun: p, angle: hourHatchAngle(h, win) });
     }
   }
 
@@ -1336,8 +1353,11 @@ function buildPlot(st, { optimize = false } = {}) {
     ...vectorTextStrokes(`${latStr}  ${lonStr}  ·  ${dateStr}`, bx0, metaY1, metaCapH, 'left'),
     ...vectorTextStrokes('N', roseCx, roseCy - roseR - 3.2, cardCapH, 'center'),
   ];
+  let fineLine = `${modeStr}  ·  HATCH ${st.spacing.toFixed(1)} MM`;
+  const capNote = `  ·  SHADOWS CAPPED AT ${Math.round(maxShadowLen)} M`;
+  if (measureVectorText(fineLine + capNote, tinyCapH) <= maxTitleW) fineLine += capNote;
   const fineStrokes = [
-    ...vectorTextStrokes(`${modeStr}  ·  HATCH ${st.spacing.toFixed(1)} MM`, bx0, metaY2, tinyCapH, 'left'),
+    ...vectorTextStrokes(fineLine, bx0, metaY2, tinyCapH, 'left'),
     ...vectorTextStrokes(`${scaleM} M · ${isDemo ? 'DEMO BLOCK' : '© OSM'}`, bx0 + scaleW + 2.2, scaleLineY + tinyCapH * 0.45, tinyCapH, 'left'),
     ...vectorTextStrokes('E', roseCx + roseR + 2.4, roseCy + cardCapH * 0.45, cardCapH, 'left'),
     ...vectorTextStrokes('S', roseCx, roseCy + roseR + cardCapH + 1.8, cardCapH, 'center'),
@@ -1466,7 +1486,7 @@ function setBusy(on) {
 function updateHash() {
   if (state.data?.fallback) return;
   const stepToken = state.stepMode === 'single' ? `s${state.hour.toFixed(2).replace(/\.?0+$/, '')}` : state.stepMode;
-  const hash = `#${state.lat.toFixed(5)},${state.lon.toFixed(5)},${state.R},${state.doy},${stepToken},${state.paper},${encodeURIComponent(state.name)}`;
+  const hash = `#${state.lat.toFixed(5)},${state.lon.toFixed(5)},${state.R},${state.doy},${stepToken},${state.paper},${encodeURIComponent(state.name)},${state.spacing.toFixed(1)},${state.ink}`;
   history.replaceState(null, '', hash);
   $('diorama-link').href = `../diorama/index.html#${state.lat.toFixed(5)},${state.lon.toFixed(5)},${state.R},${encodeURIComponent(state.name)}`;
 }
@@ -1493,6 +1513,9 @@ function syncControls() {
   });
   $('single-wrap').hidden = state.stepMode !== 'single';
   const sp = solarPosition(state.lat, state.lon, state.doy, state.hour);
+  const win = hourWindow(daylightBounds(state.lat, state.lon, state.doy));
+  $('hour').min = win.lo;
+  $('hour').max = win.hi;
   $('hour').value = state.hour;
   $('hour-out').textContent = `${fmtHour(state.hour)} · alt ${sp.altDeg.toFixed(1)}° · az ${Math.round(sp.azDeg)}°`;
 
@@ -1754,7 +1777,7 @@ $('dl-png').onclick = () => {
 
 $('do-print').onclick = () => window.print();
 
-/* ---------- Parse URL Hash (#lat,lon,R,doy,step,paper,name) & Boot ---------- */
+/* ---------- Parse URL Hash (#lat,lon,R,doy,step,paper,name[,spacing,ink]) & Boot ---------- */
 function parseNum(s) {
   if (typeof s !== 'string' || s.trim() === '') return null;
   const n = Number(s);
@@ -1782,14 +1805,24 @@ function parseHash() {
       const hr = parseNum(parts[4].slice(1));
       if (hr !== null) {
         out.stepMode = 'single';
-        out.hour = Math.max(5, Math.min(19, hr));
+        out.hour = Math.max(0, Math.min(24, hr));
       }
     }
   }
   if (parts[5] && PAPERS[parts[5]]) out.paper = parts[5];
-  if (parts.length >= 7) {
+  // Trailing spacing,ink (newer links) follow the encoded name; older 7-part links lack them
+  let nameEnd = parts.length;
+  if (parts.length >= 9 && Object.hasOwn(INKS, parts[nameEnd - 1])) {
+    const sp = parseNum(parts[nameEnd - 2]);
+    if (sp !== null && sp >= 0.8 && sp <= 3.2) {
+      out.ink = parts[nameEnd - 1];
+      out.spacing = Math.round(sp * 10) / 10;
+      nameEnd -= 2;
+    }
+  }
+  if (nameEnd >= 7) {
     try {
-      const decoded = decodeURIComponent(parts.slice(6).join(','));
+      const decoded = decodeURIComponent(parts.slice(6, nameEnd).join(','));
       if (decoded) out.name = decoded;
     } catch {}
   }
@@ -1803,6 +1836,8 @@ function boot() {
     if (h.stepMode !== undefined) state.stepMode = h.stepMode;
     if (h.hour !== undefined) state.hour = h.hour;
     if (h.paper !== undefined) state.paper = h.paper;
+    if (h.spacing !== undefined) state.spacing = h.spacing;
+    if (h.ink !== undefined) state.ink = h.ink;
   }
   syncControls();
   loadPlace(
@@ -1820,6 +1855,8 @@ window.addEventListener('hashchange', () => {
   if (h.stepMode !== undefined) state.stepMode = h.stepMode;
   if (h.hour !== undefined) state.hour = h.hour;
   if (h.paper !== undefined) state.paper = h.paper;
+  if (h.spacing !== undefined) state.spacing = h.spacing;
+  if (h.ink !== undefined) state.ink = h.ink;
   const cur = pendingTarget ?? state;
   const nextR = h.R ?? cur.R;
   const nextName = h.name ?? cur.name;
