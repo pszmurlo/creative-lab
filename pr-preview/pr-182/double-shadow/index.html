@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<link rel="icon" href="data:,">
+<title>Double Shadow</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../lab.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="exhibit">
+  <header>
+    <div><a class="back" href="../">← Creative Lab</a>
+      <h1>Double<br>Shadow<span>.</span></h1></div>
+    <p class="lede">One brick sculpture casts two silhouettes. Turn the light a quarter turn to change a cat into a teapot.</p>
+  </header>
+  <div class="bench">
+    <section class="object well">
+      <div class="panel-title"><h2>Sculpture</h2><span>Isometric view</span></div>
+      <canvas id="sculpture" width="680" height="460" role="img" aria-label="Isometric view of the brick sculpture on a 16 by 16 stud plate"></canvas>
+      <div class="panel-foot"><span id="build-count"></span><span>16 × 16 studs</span></div>
+    </section>
+    <section class="screen well">
+      <div class="panel-title"><h2>Projection</h2><span id="shadow-name"></span></div>
+      <svg id="projection" viewBox="-14 -12 28 24" role="img" aria-label="Shadow cast by the sculpture">
+        <defs><radialGradient id="beam"><stop stop-color="#f7ffb8"/><stop offset="0.9" stop-color="#e1ec94"/><stop offset="1" stop-color="#cfdd83"/></radialGradient></defs>
+        <circle r="10.8" fill="url(#beam)"/><circle r="11.3" fill="none" stroke="#808971" stroke-width=".035" stroke-dasharray=".12 .24"/>
+        <path d="M-13 0h1.1M11.9 0H13M0-12v.45M0 11.55V12" stroke="#a4ad97" stroke-width=".06"/>
+        <path id="silhouette" fill="#283028"/>
+      </svg>
+      <div class="panel-foot"><span>Parallel light</span><span id="screen-angle"></span></div>
+    </section>
+  </div>
+  <section class="control light">
+    <h2><label for="angle">Light angle</label></h2>
+    <div class="presets"><button type="button" data-angle="0">Cat · 0°</button><button type="button" data-angle="90">Teapot · 90°</button></div>
+    <input type="range" id="angle" min="0" max="360" value="0" aria-label="Light angle in degrees">
+    <output id="degrees" for="angle"></output>
+  </section>
+  <section class="workshop">
+    <div><h2>Build layers</h2><p>Move through the stack from the base up. Each outline on the plan is one brick, viewed from above.</p>
+      <div class="step"><button type="button" id="prev" aria-label="Previous layer">−</button><label for="layer" id="layer-label">Layer</label><button type="button" id="next" aria-label="Next layer">+</button></div>
+      <input type="range" id="layer" min="1" value="12" aria-labelledby="layer-label">
+    </div>
+    <figure><div id="plan"></div><figcaption>Front edge · cat lamp</figcaption></figure>
+    <div class="paper"><h2>Make it on paper</h2><p>Print the parts list, all twelve layer plans and a full-size baseplate mat with both lamp directions.</p>
+      <button type="button" class="primary" id="print">Print build pack <span aria-hidden="true">↗</span></button></div>
+  </section>
+</main>
+<div id="print-pack"></div>
+<script type="module" src="exhibit.mjs"></script>
+</body>
+</html>
