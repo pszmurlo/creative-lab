@@ -392,15 +392,17 @@ function optimizePlot(r) {
 const len = l => { let s = 0; for (let i = 1; i < l.length; i++) s += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); return s; };
 const d = l => 'M' + l.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L');
 // extra: more SVG (e.g. a calendar layer) placed before the closing tag
-// opts.optimize: when true, applies greedy nearest-neighbor + stroke reversal to all layers
+// opts.optimized (or opts.optimize): the plotter file. Strokes are ordered nearest-neighbour and the
+// labels become single-stroke paths. Without it (screen and print) the labels stay <text> in Space Mono.
 function svg(r, o, extra = '', opts = {}) {
   const ink2 = o.pens === 1 ? '#111' : '#e8341c';
   const opt = opts.optimized || (opts.optimize ? optimizePlot(r) : null);
   const pen1 = opt ? opt.pen1 : r.pen1;
   const pen2 = opt ? opt.pen2 : r.pen2;
-  const labels = opt ? opt.labels : labelPaths(r);
   const layer = (id, name, color, lines, w) => `<g id="${id}" inkscape:groupmode="layer" inkscape:label="${name}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${lines.map(l => `<path d="${d(l)}"/>`).join('')}</g>`;
-  const text = labels.length ? layer('labels', '3 labels', '#111', labels, .22) : '';
+  const text = !r.labels.length ? ''
+    : opt ? layer('labels', '3 labels', '#111', opt.labels, .22)
+    : `<g id="labels" inkscape:groupmode="layer" inkscape:label="3 labels" fill="#111" font-family="Space Mono, monospace" font-size="2.6">${r.labels.map(t => `<text x="${t.x.toFixed(1)}" y="${t.y.toFixed(1)}">${t.t}</text>`).join('')}</g>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${r.PW}mm" height="${r.PH}mm" viewBox="0 0 ${r.PW} ${r.PH}" role="img" aria-label="Plot of ${r.events.length} parallel parking manoeuvres">`
     + layer('pen1', '1 cars', '#111', pen1, .25) + layer('pen2', '2 traces', ink2, pen2, .3) + text + extra + '</svg>';
 }
