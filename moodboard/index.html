@@ -251,8 +251,10 @@ async function renderBoard() {
   $('share').innerHTML = pal.map(c => `<i style="flex:${c.w};background:${c.hex}"></i>`).join('');
   $('words').innerHTML = w.map(x => `<span>${x}</span>`).join('');
   const palName = cap(w.slice(0, 2).join(' '));
-  $('toPoster').href = `../poster-machine/index.html#palette=${r.bg.slice(1)},${r.ink.slice(1)},${r.acc.slice(1)},${encodeURIComponent(palName)}`;
-  $('toPosterChips').replaceChildren(...[r.bg, r.ink, r.acc].map(hex => { const i = document.createElement('i'); i.style.background = hex; return i; }));
+  // Posters set text in the accent on the background, so send ink instead when the accent can't be read there
+  const posterAcc = contrast(r.acc, r.bg) >= 3 ? r.acc : r.ink;
+  $('toPoster').href = `../poster-machine/index.html#palette=${r.bg.slice(1)},${r.ink.slice(1)},${posterAcc.slice(1)},${encodeURIComponent(palName)}`;
+  $('toPosterChips').replaceChildren(...[r.bg, r.ink, posterAcc].map(hex => { const i = document.createElement('i'); i.style.background = hex; return i; }));
   $('spec').style.background = r.bg; $('spec').style.color = r.ink;
   const specAcc = contrast(r.acc, r.bg) >= 4.5 ? r.acc : r.ink;
   $('spec').innerHTML = `<small style="color:${specAcc}"></small><p class="h"></p><p class="b"></p>`;

@@ -241,8 +241,11 @@ function parsePaletteHash() {
     if (!raw) return null;
     const parts = raw.split(',');
     if (parts.length < 3) return null;
-    const bg = parseHexColor(parts[0]), ink = parseHexColor(parts[1]), acc = parseHexColor(parts[2]);
+    const bg = parseHexColor(parts[0]), ink = parseHexColor(parts[1]);
+    let acc = parseHexColor(parts[2]);
     if (!bg || !ink || !acc) return null;
+    // Posters set text in the accent on the background (stack rule, numbers) — fall back to ink when it can't be read
+    if (hexContrast(acc, bg) < 3) acc = ink;
     const name = parts.slice(3).join(',').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 32);
     return { bg, ink, acc, on: contrastOn(acc), name };
   } catch { return null; }
@@ -327,16 +330,23 @@ function deleteCustomItem(id) {
 
 // ---------- lightbox ----------
 const lb = document.getElementById('lightbox'), big = document.getElementById('big');
-let current = -1;
+let current = -1, lbItem = null;
+// Items are rebuilt when notes change (here or in another tab); find an item again by identity
+function indexOfItem(it) {
+  return it.custom ? items.findIndex(x => x.custom && x.id === it.id) : items.indexOf(it);
+}
 function drawBig() {
   big.width = 1400; big.height = Math.round(1400 * H / W);
   const c = render(big, items[current], current, 1400 / W);
-  const it = items[current];
+  const it = lbItem = items[current];
   document.getElementById('lbMeta').textContent = `${it.name} (@${it.handle}) · ${c.layout} · ${c.inkName}`;
   const safeUrl = typeof it.url === 'string' && /^https?:\/\//i.test(it.url) ? it.url : '';
   document.getElementById('lbLink').href = safeUrl || '#';
   document.getElementById('lbLink').hidden = !safeUrl;
-  document.getElementById('lbDelete').hidden = !it.custom;
+  const del = document.getElementById('lbDelete');
+  // Hiding the focused button would drop focus to <body> and stop the dialog's shortcuts
+  if (!it.custom && document.activeElement === del) document.getElementById('lbNext').focus();
+  del.hidden = !it.custom;
   return c;
 }
 function openLb(i) { current = i; drawBig(); lb.showModal(); }
@@ -355,9 +365,9 @@ document.getElementById('lbPrev').onclick = () => step(-1);
 document.getElementById('lbNext').onclick = () => step(1);
 document.getElementById('lbReroll').onclick = () => { items[current].seed++; items[current].layout = null; items[current].ink = null; drawBig(); refreshThumb(); };
 document.getElementById('lbDelete').onclick = () => {
-  const it = items[current];
+  const it = lbItem;
   if (!it?.custom) return;
-  const idx = current;
+  const idx = Math.max(0, indexOfItem(it));
   deleteCustomItem(it.id);
   document.getElementById('lbStatus').textContent = 'Deleted saved note';
   if (lb.open) lb.close();
@@ -471,9 +481,18 @@ document.getElementById('bulkForm').onsubmit = e => {
 };
 addEventListener('storage', e => {
   if (e.key !== LAB_BOOKMARKS_KEY) return;
+  const open = lb.open ? lbItem : null;
   customBookmarks = loadLabBookmarks();
   rebuildItems();
   renderWall();
+  if (!open) return;
+  const i = indexOfItem(open);
+  if (i >= 0) { current = i; drawBig(); return; }
+  // The open note was deleted elsewhere
+  const idx = current;
+  lb.close();
+  const target = wall.children[Math.min(idx, wall.children.length - 1)]?.querySelector('.poster') || document.getElementById('ownText');
+  target?.focus();
 });
 
 // Save feedback lives on the button: a toast outside the modal would sit under its backdrop and be inert

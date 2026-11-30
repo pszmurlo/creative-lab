@@ -74,7 +74,7 @@ function choose(item, idx, o) {
   const gi = o.ink || 'auto';
   let inkName = (item.ink && Object.prototype.hasOwnProperty.call(INKS, item.ink))
     ? item.ink
-    : (gi !== 'auto' && Object.prototype.hasOwnProperty.call(INKS, gi) ? gi : pick(r, Object.keys(INKS)));
+    : (gi !== 'auto' && Object.prototype.hasOwnProperty.call(INKS, gi) ? gi : pick(r, Object.keys(INKS).filter(k => k !== 'moodboard')));
   if (!Object.prototype.hasOwnProperty.call(INKS, inkName)) inkName = 'newsprint';
   return { r, t, layout, inkName, ink: INKS[inkName], idx, total: o.total };
 }
@@ -264,8 +264,6 @@ function renderPoster(canvas, item, idx, scale, o) {
 
 // ---------- Personal Editions & palette helpers (shared by Poster Machine and Bookmark Zine) ----------
 const LAB_BOOKMARKS_KEY = 'lab-bookmarks';
-const HTML_ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-function escHtml(s) { return String(s ?? '').replace(/[&<>"']/g, ch => HTML_ESC[ch]); }
 function parseHexColor(s) {
   if (typeof s !== 'string') return null;
   const m = /^#?([0-9a-f]{6})$/i.exec(s.trim());
@@ -275,6 +273,10 @@ function hexLuminance(hex) {
   const n = parseInt(hex.slice(1), 16);
   const lin = c => { c /= 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; };
   return .2126 * lin(n >> 16) + .7152 * lin((n >> 8) & 255) + .0722 * lin(n & 255);
+}
+function hexContrast(a, b) {
+  const x = hexLuminance(a), y = hexLuminance(b);
+  return (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
 }
 function contrastOn(hex) {
   const L = hexLuminance(hex);
