@@ -124,8 +124,14 @@ const defaults = () => [
   { n: 'Singapore', z: 'Asia/Singapore', w: 8, s: 24 },
 ];
 const safeDecode = s => { try { return decodeURIComponent(s); } catch { return s; } };
+// Intl.supportedValuesOf lists canonical names only, so also accept your own zone and any alias Intl can format
+// (e.g. Asia/Calcutta), or a shared link from another browser would silently drop that person
+function validZone(z) {
+  if (ZONES.includes(z) || z === 'UTC' || z === HERE) return true;
+  try { new Intl.DateTimeFormat(undefined, { timeZone: z }); return true; } catch { return false; }
+}
 function sanitizePerson(raw) {
-  if (!raw || typeof raw.z !== 'string' || !(ZONES.includes(raw.z) || raw.z === 'UTC')) return null;
+  if (!raw || typeof raw.z !== 'string' || !raw.z || !validZone(raw.z)) return null;
   const w = Number(raw.w), s = Number(raw.s);
   if (!Number.isFinite(w) || !Number.isFinite(s)) return null;
   const n = (typeof raw.n === 'string' ? raw.n.trim() : '').slice(0, 24) || 'Someone';
@@ -374,12 +380,15 @@ function dayTag(min) {
   const d = Math.floor(min / 1440);
   return d > 0 ? ' (+1d)' : d < 0 ? ' (-1d)' : '';
 }
+// The local day the slot falls on: tomorrow when it is already over, or when a previewed minute is before now
 function slotDate(r, slot) {
   const base = new Date();
   base.setHours(0, 0, 0, 0);
-  if (!slot.preview && !slot.inside && slot.b <= r.nowMin) base.setDate(base.getDate() + 1);
+  if (slot.preview ? slot.a < r.nowMin : !slot.inside && slot.b <= r.nowMin) base.setDate(base.getDate() + 1);
   return base;
 }
+// Wall-clock minute `min` of that day (may pass 1440); built from parts so a DST change that day lands right
+const slotTime = (base, min) => new Date(base.getFullYear(), base.getMonth(), base.getDate(), 0, min);
 function formatMeetingTimes(r, slot) {
   const base = slotDate(r, slot);
   const dateLabel = new Intl.DateTimeFormat(navigator.language || 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).format(base);
@@ -399,10 +408,23 @@ function escIcs(s) {
 function utcStamp(d) {
   return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 }
+// RFC 5545: lines longer than 75 octets fold onto continuation lines that start with a space.
+// Counted in UTF-8 bytes and split between code points (the text has –, — and ·)
+function foldIcs(line) {
+  const enc = new TextEncoder(), out = [];
+  let cur = '', bytes = 0;
+  for (const ch of line) {
+    const n = enc.encode(ch).length;
+    if (bytes + n > 75) { out.push(cur); cur = ' '; bytes = 1; }
+    cur += ch; bytes += n;
+  }
+  out.push(cur);
+  return out.join('\r\n');
+}
 function buildIcs(r, slot) {
   const base = slotDate(r, slot);
-  const start = new Date(base.getTime() + slot.a * 60000);
-  const end = new Date(base.getTime() + slot.b * 60000);
+  const start = slotTime(base, slot.a);
+  const end = slotTime(base, slot.b);
   const descText = formatMeetingTimes(r, slot);
   const names = people.map(p => p.n).join(', ');
   const stamp = utcStamp(new Date());
@@ -420,8 +442,7 @@ function buildIcs(r, slot) {
     `DESCRIPTION:${escIcs(descText)}`,
     'END:VEVENT',
     'END:VCALENDAR',
-    '',
-  ].join('\r\n');
+  ].map(foldIcs).join('\r\n') + '\r\n';
 }
 
 /* ---------- People list ---------- */
