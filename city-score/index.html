@@ -344,7 +344,8 @@ function midiBlob(sc, o) {
   evs.sort((a, b) => a.t - b.t || a.p - b.p);
   const trk = []; let prev = 0;
   for (const e of evs) { trk.push(...vlq(e.t - prev), ...e.b); prev = e.t; }
-  trk.push(0x00, 0xff, 0x2f, 0x00);
+  // End-of-Track at the full piece length, so trailing silence survives (notes ringing past it still end first)
+  trk.push(...vlq(Math.max(0, toTick(o.len) - prev)), 0xff, 0x2f, 0x00);
   const hdr = [0x4d, 0x54, 0x68, 0x64, ...u32(6), ...u16(0), ...u16(1), ...u16(PPQ)];
   return new Blob([new Uint8Array([...hdr, 0x4d, 0x54, 0x72, 0x6b, ...u32(trk.length), ...trk])], { type: 'audio/midi' });
 }
