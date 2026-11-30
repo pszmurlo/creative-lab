@@ -48,7 +48,8 @@
 <main class="wrap">
   <h1>Creative<br>Lab<span>.</span></h1>
   <p class="lede">Small and bigger experiments for the fun of making things. Ideas start from posts I bookmark on X.</p>
-<div class="lab-tools" role="search">
+<!-- hidden until the script below wires it up: without JS the page is just the gallery -->
+<div class="lab-tools" role="search" hidden>
   <label class="sr" for="q">Search experiments</label>
   <input id="q" type="search" placeholder="Search…  ( press / )" autocomplete="off">
   <button id="surprise" type="button">Surprise me</button>
@@ -259,6 +260,7 @@
   });
 
   apply();
+  q.closest('.lab-tools').hidden = false;
 })();
 </script>
 </body>
