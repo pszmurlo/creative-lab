@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
-<title>Street Diorama</title>
+<title>Street Diorama · Time Machine</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
 <link rel="stylesheet" href="../lab.css">
 <style>
@@ -24,15 +24,25 @@
   }
   h1 { font: 400 clamp(52px, 7vw, 92px)/.85 var(--display); text-transform: uppercase; margin: 14px 0 12px; }
   h1 span { color: var(--acc); }
+  .product-label { margin: 16px 0 0; color: var(--acc-text); font: 700 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; }
   .lede { color: var(--dim); margin: 0 0 24px; }
   form, fieldset { display: grid; gap: 8px; margin: 0 0 18px; border: 0; padding: 0; }
   label, legend { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 0; }
   .row { display: flex; gap: 8px; }
-  input[type=search], select { flex: 1; min-width: 0; font: 14px var(--mono); color: var(--fg); background: var(--field);
+  input[type=search], input[type=number], select { flex: 1; min-width: 0; font: 14px var(--mono); color: var(--fg); background: var(--field);
           border: 2px solid var(--line); padding: 8px 10px; border-radius: 0; }
   input[type=range] { width: 100%; accent-color: var(--acc); }
   .presets { display: flex; flex-wrap: wrap; gap: 6px; }
   .presets button { padding: 6px 8px; font-size: 11px; }
+  .scenario-controls { border: 2px solid var(--line); padding: 14px; }
+  .scenario-controls > legend { padding: 0 6px; margin-left: -6px; }
+  .scenario-description, .scenario-note, .scenario-feedback { color: var(--dim); font-size: 11px; margin: 0; }
+  .scenario-description { min-height: 3em; }
+  .scenario-seed { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+  .scenario-seed > label { display: grid; gap: 6px; }
+  .scenario-note { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; }
+  .scenario-note strong { color: var(--fg); }
+  .scenario-feedback { min-height: 1.5em; }
   .stagewrap { position: sticky; top: 16px; }
   .stage { position: relative; }
   /* Status lives with the picture: a line under the canvas when idle, a chip over it while loading,
@@ -60,8 +70,9 @@
 <main class="wrap stage-first">
   <header class="intro">
     <a class="back" href="../">← Creative Lab</a>
+    <p class="product-label">Street Time Machine</p>
     <h1>Street<br>Diorama<span>.</span></h1>
-    <p class="lede">Any place on Earth as a little isometric block, cut out of the city with every building at its mapped height. Find a place, turn it, pick a style, save the print.</p>
+    <p class="lede">Any place on Earth as a little isometric block, cut from today’s mapped geometry. Turn it, change the light or season, and share a reproducible visual interpretation.</p>
   </header>
 
   <div class="stagewrap">
@@ -94,6 +105,23 @@
       <legend>Style</legend>
       <select id="style" aria-label="Drawing style"></select>
     </fieldset>
+    <fieldset class="scenario-controls">
+      <legend>Time machine</legend>
+      <label for="scenario">Visual scenario</label>
+      <select id="scenario" aria-describedby="scenario-description scenario-note"></select>
+      <p class="scenario-description" id="scenario-description"></p>
+      <div class="scenario-seed">
+        <label for="scenario-seed">Seed
+          <input id="scenario-seed" type="number" min="0" max="4294967295" step="1" inputmode="numeric" value="271828">
+        </label>
+        <button type="button" id="new-seed">New seed</button>
+      </div>
+      <div class="row">
+        <button type="button" id="copy-view">Copy view link</button>
+      </div>
+      <p class="scenario-note" id="scenario-note"><strong>Procedural interpretation.</strong> Scenario effects are invented visual treatments—not verified historical conditions. OSM geometry stays unchanged.</p>
+      <p class="scenario-feedback" id="scenario-feedback" role="status"></p>
+    </fieldset>
     <fieldset>
       <label for="rot">Rotation <span id="rotv"></span></label>
       <input id="rot" type="range" min="0" max="359" step="1" value="30">
@@ -109,6 +137,7 @@
   </div>
 </main>
 
+<script src="scenario.js"></script>
 <script src="osm.js"></script>
 <script>
 /* ---------- Styles ---------- */
@@ -122,18 +151,135 @@ const ROAD_W = { motorway: 16, trunk: 14, primary: 12, secondary: 10, tertiary: 
 
 /* ---------- Renderer ---------- */
 const W = 1200, H = 1500, CAP = 250;
+const TM = StreetTimeMachine;
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
-const state = { lat: 52.2497, lon: 21.0122, name: 'Warsaw Old Town', R: 200, rot: 30, hx: 1.4, style: 'outline', data: null };
+const DEFAULT_VIEW = Object.freeze({ lat: 52.2497, lon: 21.0122, name: 'Warsaw Old Town', R: 200, rot: 30, hx: 1.4, style: 'outline', scenario: 'current', seed: TM.DEFAULT_SEED });
+const state = { ...DEFAULT_VIEW, data: null };
 
 function sizeCanvas() {
   const dpr = Math.min(2, devicePixelRatio || 1);
   cv.width = W * dpr; cv.height = H * dpr;
 }
 
+function scenarioBackdrop(c, S, key) {
+  if (key === 'current') return;
+  c.save();
+  if (key === 'golden' || key === 'garden') {
+    const glow = c.createRadialGradient(W * .78, H * .14, 10, W * .78, H * .14, W * .8);
+    glow.addColorStop(0, S.accent); glow.addColorStop(1, S.bg);
+    c.globalAlpha = .36; c.fillStyle = glow; c.fillRect(0, 0, W, H - CAP);
+  } else if (key === 'rain') {
+    const wash = c.createLinearGradient(0, 0, W, H - CAP);
+    wash.addColorStop(0, S.accent); wash.addColorStop(1, S.bg);
+    c.globalAlpha = .1; c.fillStyle = wash; c.fillRect(0, 0, W, H - CAP);
+  }
+  c.restore();
+}
+
+function scenarioGround(c, S, key, d, project, scale) {
+  if (key === 'current') return;
+  c.save();
+  if (key === 'golden') {
+    const angle = -1.08 + (TM.unit(state.seed, 'sun-angle') - .5) * .44;
+    const dx = Math.cos(angle), dy = Math.sin(angle);
+    c.fillStyle = S.shadow;
+    d.buildings.forEach((b, i) => {
+      const length = b.h * (.75 + TM.unit(state.seed, `shadow:${i}`) * .25);
+      c.beginPath();
+      b.rings[0].forEach((p, j) => {
+        const [x, y] = project([p[0] + dx * length, p[1] + dy * length], 0);
+        j ? c.lineTo(x, y) : c.moveTo(x, y);
+      });
+      c.closePath(); c.fill();
+    });
+  } else if (key === 'rain') {
+    c.lineCap = 'round'; c.strokeStyle = S.detail;
+    d.roads.forEach((r, i) => {
+      if (TM.unit(state.seed, `reflection:${i}`) < .42) return;
+      const [ax, ay] = project(r.a, 0), [bx, by] = project(r.b, 0);
+      c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by);
+      c.lineWidth = Math.max(.45, (ROAD_W[r.cls] ?? 5) * scale * .16); c.stroke();
+    });
+  } else if (key === 'winter') {
+    const values = TM.samples(state.seed, 'ground-snow', 180);
+    c.fillStyle = S.accent;
+    values.forEach((u, i) => {
+      const v = TM.unit(state.seed, `ground-snow-y:${i}`);
+      const [x, y] = project([-d.R + u * d.R * 2, -d.R + v * d.R * 2], 0);
+      c.globalAlpha = .24 + TM.unit(state.seed, `ground-snow-a:${i}`) * .46;
+      c.beginPath(); c.arc(x, y, .8 + u * 1.2, 0, Math.PI * 2); c.fill();
+    });
+  }
+  c.restore();
+}
+
+function scenarioRoofs(c, S, key, d, project, scale) {
+  if (key === 'current') return;
+  c.save();
+  d.buildings.forEach((b, i) => {
+    const choose = TM.unit(state.seed, `roof-choice:${i}`);
+    let size = Infinity;
+    const outer = b.rings[0];
+    for (let j = 0; j < outer.length; j++) {
+      const dx = outer[j][0] - b.cx, dy = outer[j][1] - b.cy;
+      size = Math.min(size, Math.hypot(dx, dy));
+    }
+    size = Math.max(1.8, Math.min(7, size * .38));
+    if (key === 'winter') {
+      if (choose < .58) {
+        const pts = [[-size, -size * .3], [0, -size], [size, -size * .3], [0, size * .64]];
+        c.globalAlpha = .5 + choose * .35; c.fillStyle = S.accent;
+        c.beginPath(); pts.forEach(([dx, dy], j) => {
+          const [x, y] = project([b.cx + dx, b.cy + dy], b.h);
+          j ? c.lineTo(x, y) : c.moveTo(x, y);
+        }); c.closePath(); c.fill();
+      }
+    } else if (key === 'garden' && choose > .32) {
+      const pts = [[-size, -size * .45], [0, -size], [size, -.45 * size], [0, size]];
+      c.globalAlpha = .72; c.fillStyle = choose > .7 ? S.detail : S.accent;
+      c.beginPath(); pts.forEach(([dx, dy], j) => {
+        const [x, y] = project([b.cx + dx, b.cy + dy], b.h);
+        j ? c.lineTo(x, y) : c.moveTo(x, y);
+      }); c.closePath(); c.fill();
+      c.globalAlpha = .65; c.strokeStyle = S.line; c.lineWidth = Math.max(.7, .6 * scale);
+      c.stroke();
+    } else if (key === 'rain' && choose > .72) {
+      c.globalAlpha = .62; c.strokeStyle = S.detail; c.lineWidth = Math.max(.6, scale);
+      const [x1, y1] = project([b.cx - size, b.cy], b.h), [x2, y2] = project([b.cx + size, b.cy], b.h);
+      c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
+    } else if (key === 'golden' && choose > .78) {
+      c.globalAlpha = .55; c.strokeStyle = S.accent; c.lineWidth = Math.max(1, scale);
+      const [x1, y1] = project([b.cx - size, b.cy], b.h), [x2, y2] = project([b.cx + size, b.cy], b.h);
+      c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
+    }
+  });
+  c.restore();
+}
+
+function scenarioWeather(c, S, key) {
+  if (key !== 'rain' && key !== 'winter') return;
+  const values = TM.samples(state.seed, `${key}-weather`, key === 'rain' ? 95 : 58);
+  c.save();
+  c.beginPath(); c.rect(60, 60, W - 120, H - CAP - 100); c.clip();
+  values.forEach((u, i) => {
+    const v = TM.unit(state.seed, `${key}-weather-y:${i}`);
+    const x = 60 + u * (W - 120), y = 60 + v * (H - CAP - 100);
+    c.globalAlpha = .18 + TM.unit(state.seed, `${key}-weather-a:${i}`) * .34;
+    if (key === 'rain') {
+      c.strokeStyle = S.detail; c.lineWidth = 1 + u;
+      c.beginPath(); c.moveTo(x, y); c.lineTo(x - 5 - u * 5, y + 14 + v * 12); c.stroke();
+    } else {
+      c.fillStyle = S.accent; c.beginPath(); c.arc(x, y, 1 + u * 1.7, 0, Math.PI * 2); c.fill();
+    }
+  });
+  c.restore();
+}
+
 function draw(target = ctx, scaleTo = cv.width / W) {
-  const S = STYLES[state.style], d = state.data, c = target;
+  const S = TM.paletteFor(STYLES[state.style], state.scenario), d = state.data, c = target;
   c.setTransform(scaleTo, 0, 0, scaleTo, 0, 0);
   c.fillStyle = S.bg; c.fillRect(0, 0, W, H);
+  scenarioBackdrop(c, S, state.scenario);
   caption(c, S);
   if (!d) return;
 
@@ -187,6 +333,7 @@ function draw(target = ctx, scaleTo = cv.width / W) {
     c.stroke();
   }
   c.setLineDash([]);
+  scenarioGround(c, S, state.scenario, d, Pg, s);
 
   // Buildings, far to near
   const seamEdge = (b, p, q) => b.seams.x.some(x => Math.abs(p[0] - x) < .01 && Math.abs(q[0] - x) < .01)
@@ -214,6 +361,8 @@ function draw(target = ctx, scaleTo = cv.width / W) {
     }
     c.strokeStyle = S.line; c.lineWidth = S.lw; c.stroke();
   }
+  scenarioRoofs(c, S, state.scenario, d, P, s);
+  scenarioWeather(c, S, state.scenario);
 }
 
 function caption(c, S) {
@@ -229,6 +378,10 @@ function caption(c, S) {
   c.fillText(`${lat}  ${lon}  ·  ${state.R * 2} M`, 60, H - 56);
   c.fillStyle = S.dim; c.font = '400 15px "Space Mono", monospace'; c.textAlign = 'right';
   c.fillText('© OpenStreetMap contributors', W - 60, H - 56); c.textAlign = 'left';
+  if (state.scenario !== 'current') {
+    c.fillStyle = S.text; c.font = '700 14px "Space Mono", monospace';
+    c.fillText(`PROCEDURAL INTERPRETATION · ${TM.SCENARIOS[state.scenario].label.toUpperCase()} · SEED ${state.seed}`, 60, H - 24);
+  }
 }
 
 /* ---------- UI ---------- */
@@ -257,9 +410,32 @@ for (const [n, la, lo] of PRESETS) {
   b.onclick = () => go(la, lo, n); $('presets').append(b);
 }
 for (const [k, v] of Object.entries(STYLES)) $('style').add(new Option(v.label, k));
+for (const [k, v] of Object.entries(TM.SCENARIOS)) $('scenario').add(new Option(v.label, k));
 
 let loadId = 0, raf = 0;
 const redraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => draw()); };
+const updateShareURL = () => history.replaceState(null, '', TM.shareHash(state));
+function updateCanvasLabel() {
+  const count = state.data?.buildings.length;
+  const treatment = state.scenario === 'current' ? '' : ` ${TM.SCENARIOS[state.scenario].label}, procedural interpretation, seed ${state.seed}.`;
+  cv.setAttribute('aria-label', `Isometric diorama of ${state.name}, ${state.R * 2} metres across${count == null ? '' : `, with ${count} buildings`}.${treatment}`);
+}
+function setScenario(value, announce = false) {
+  state.scenario = Object.hasOwn(TM.SCENARIOS, value) ? value : 'current';
+  $('scenario').value = state.scenario;
+  $('scenario-description').textContent = TM.SCENARIOS[state.scenario].description;
+  $('scenario-seed').value = state.seed;
+  if (announce) $('scenario-feedback').textContent = state.scenario === 'current'
+    ? 'Original presentation selected.'
+    : `${TM.SCENARIOS[state.scenario].label} selected. Procedural interpretation, seed ${state.seed}.`;
+  updateCanvasLabel(); updateShareURL(); redraw();
+}
+function setSeed(value, announce = false) {
+  state.seed = TM.normalizeSeed(value);
+  $('scenario-seed').value = state.seed;
+  if (announce) $('scenario-feedback').textContent = `Seed ${state.seed} applied. The same seed reproduces this interpretation.`;
+  updateCanvasLabel(); updateShareURL(); redraw();
+}
 async function go(lat, lon, name) {
   Object.assign(state, { lat, lon, name });
   const id = ++loadId;
@@ -270,8 +446,8 @@ async function go(lat, lon, name) {
     if (id !== loadId) return;
     state.data = data;
     status(`${data.buildings.length} building pieces, ${data.roads.length} road segments.`);
-    cv.setAttribute('aria-label', `Isometric diorama of ${name}, ${state.R * 2} metres across, with ${data.buildings.length} buildings.`);
-    history.replaceState(null, '', `#${lat.toFixed(5)},${lon.toFixed(5)},${state.R},${encodeURIComponent(name)}`);
+    updateCanvasLabel();
+    updateShareURL();
     redraw();
   } catch (e) { if (id === loadId) status(`Couldn’t load ${name}. ${why(e)}`, 'error', () => go(lat, lon, name)); }
   finally { if (id === loadId) busy(false); }
@@ -300,12 +476,34 @@ $('search').addEventListener('submit', e => {
   e.preventDefault();
   const q = $('q').value.trim(); if (q) search(q);
 });
-$('radius').onchange = e => { state.R = +e.target.value; go(state.lat, state.lon, state.name); };
-$('style').onchange = e => { state.style = e.target.value; redraw(); };
-const setRot = v => { state.rot = ((Math.round(v) % 360) + 360) % 360; $('rot').value = state.rot; $('rotv').textContent = `${state.rot}°`; redraw(); };
+$('radius').onchange = e => { state.R = +e.target.value; updateShareURL(); go(state.lat, state.lon, state.name); };
+$('style').onchange = e => { state.style = e.target.value; updateShareURL(); redraw(); };
+const setRot = v => { state.rot = ((Math.round(v) % 360) + 360) % 360; $('rot').value = state.rot; $('rotv').textContent = `${state.rot}°`; updateShareURL(); redraw(); };
 $('rot').oninput = e => setRot(+e.target.value);
-const setHx = v => { state.hx = v; $('hxv').textContent = `×${v.toFixed(1)}`; redraw(); };
+const setHx = v => { state.hx = v; $('hxv').textContent = `×${v.toFixed(1)}`; updateShareURL(); redraw(); };
 $('hx').oninput = e => setHx(+e.target.value);
+$('scenario').onchange = e => setScenario(e.target.value, true);
+$('scenario-seed').onchange = e => setSeed(e.target.value, true);
+$('new-seed').onclick = () => {
+  const value = new Uint32Array(1);
+  crypto.getRandomValues(value);
+  setSeed(value[0], true);
+};
+$('copy-view').onclick = async () => {
+  updateShareURL();
+  const url = location.href;
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(url);
+    copied = true;
+  } catch {
+    const input = document.createElement('textarea');
+    input.value = url; input.setAttribute('readonly', ''); input.style.position = 'fixed'; input.style.opacity = 0;
+    document.body.append(input); input.select();
+    try { copied = document.execCommand('copy'); } finally { input.remove(); }
+  }
+  $('scenario-feedback').textContent = copied ? 'View link copied, including scenario and seed.' : 'The view link is in the address bar; copy it from there.';
+};
 
 // Drag to rotate (horizontal), keyboard arrows on the focused canvas
 let drag = null;
@@ -323,17 +521,24 @@ $('save').onclick = () => {
   const out = document.createElement('canvas'); out.width = W * 2; out.height = H * 2;
   draw(out.getContext('2d'), 2);
   const a = document.createElement('a');
-  a.download = `diorama-${(state.name || 'place').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
+  const place = (state.name || 'place').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const treatment = state.scenario === 'current' ? '' : `-${state.scenario}-seed-${state.seed}`;
+  a.download = `diorama-${place}${treatment}.png`;
   out.toBlob(b => { a.href = URL.createObjectURL(b); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
 };
 
-// Start: place from the URL hash if there is one, otherwise the first preset
-sizeCanvas(); setRot(state.rot); setHx(state.hx);
-const h = location.hash.slice(1).split(',');
-if (h.length >= 3 && isFinite(h[0]) && isFinite(h[1])) {
-  state.R = [120, 200, 320].includes(+h[2]) ? +h[2] : 200; $('radius').value = state.R;
-  go(+h[0], +h[1], decodeURIComponent(h.slice(3).join(',') || 'Somewhere'));
-} else go(state.lat, state.lon, state.name);
+function restoreViewFromHash() {
+  const next = TM.parseShareHash(location.hash, DEFAULT_VIEW, { styles: Object.keys(STYLES) });
+  const reload = !state.data || next.lat !== state.lat || next.lon !== state.lon || next.R !== state.R;
+  Object.assign(state, next);
+  $('radius').value = state.R; $('style').value = state.style;
+  setRot(state.rot); setHx(state.hx); setScenario(state.scenario);
+  if (reload) go(state.lat, state.lon, state.name); else { updateCanvasLabel(); redraw(); }
+}
+
+sizeCanvas();
+restoreViewFromHash();
+window.addEventListener('hashchange', restoreViewFromHash);
 document.fonts.ready.then(redraw);
 </script>
 </body>
