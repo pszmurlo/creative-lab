@@ -1,6 +1,6 @@
 /* Creative Lab: shared tokens and baseline for every experiment.
    Linked before each page's own <style>, so any page rule of equal specificity wins.
-   ASCII Mirror and Desk Display keep their own look and don't link this file. */
+   Desk Display keeps its own look and doesn't link this file. */
 
 /* ---------- Tokens ---------- */
 :root {
