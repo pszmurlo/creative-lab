@@ -103,7 +103,7 @@
     :root { --bg: #fff; --fg: #000; --dim: #444; --line: #000; --field: #fff; --acc: #000; --acc-text: #000; color-scheme: light; }
     html, body { background: #fff !important; color: #000 !important; font-size: 10.5pt; line-height: 1.45; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .wrap { max-width: none; padding: 0; margin: 0; }
-    .back, .nav, .strip, .banner, form.add, .task .acts, .task::after, .foot, .note, dialog, #todo-h span, textarea#notes { display: none !important; }
+    .back, .retired, .nav, .strip, .banner, form.add, .task .acts, .task::after, .foot, .note, dialog, #todo-h span, textarea#notes { display: none !important; }
     header { margin: 0 0 12pt; padding-bottom: 8pt; border-bottom: 2px solid #000; }
     h1 { font-size: 34pt; line-height: .92; color: #000; }
     h1 span { color: #000; }
@@ -119,11 +119,14 @@
     .task input[type=checkbox] { width: 11pt; height: 11pt; accent-color: #000; }
     .task.done label { color: #555; }
   }
+  /* Off the gallery list, still reachable: Morning Slip (slip and Screen views) and Life Almanac read this page's notes */
+  .retired { margin: 4px 0 0; color: var(--dim); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
 </style>
 </head>
 <body>
 <main class="wrap">
   <a class="back" href="../">← Creative Lab</a>
+  <p class="retired">Retired from the gallery · still works</p>
   <header>
     <div class="top">
       <div><h1 id="day"></h1><div class="date" id="date"></div></div>

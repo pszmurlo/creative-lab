@@ -31,6 +31,8 @@
   :where(.wrap) .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   :where(.wrap) :is(input[type=search], select) { flex: 1; min-width: 0; font: 14px var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 8px 10px; border-radius: 0; }
   .checks label { display: flex; gap: 8px; align-items: center; font-weight: 400; text-transform: none; letter-spacing: 0; font-size: 14px; }
+  /* Where the tasks come from: Daily Page is off the gallery list, so this link is the way back to it */
+  .checks .src { margin: -4px 0 4px 21px; color: var(--dim); font-size: 12px; }
   .checks input { accent-color: var(--acc); width: 18px; height: 18px; }
   :where(.wrap) button { font: 700 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg); background: none;
            border: 2px solid var(--line); padding: 8px 12px; cursor: pointer; }
@@ -79,6 +81,7 @@
       <legend>On the slip</legend>
       <label><input type="checkbox" data-s="weather" checked> Weather</label>
       <label><input type="checkbox" data-s="tasks" checked> Today's tasks</label>
+      <p class="src" id="tasksrc"><a href="../daily/">Add today's tasks in Daily Page</a></p>
       <label><input type="checkbox" data-s="habits" checked> Tap Log streaks</label>
       <label><input type="checkbox" data-s="shared" checked> Shared hour</label>
       <label><input type="checkbox" data-s="prompt" checked> Prompt of the day</label>
@@ -362,6 +365,8 @@ async function paint(data) {
     ? `, shared hour ${sh.partial ? `${sh.bestCount}/${sh.total} awake ` : ''}${sh.windows.map(([a, b]) => `${hhmm(a)}–${hhmm(b)}`).join(', ')}`
     : '';
   const tasksAlt = data.tasks.length ? `, ${data.tasks.length} task${data.tasks.length === 1 ? '' : 's'}` : '';
+  const n = data.tasks.length;
+  $('tasksrc').firstElementChild.textContent = n ? `${n} task${n === 1 ? '' : 's'} from Daily Page · edit` : "Add today's tasks in Daily Page";
   $('out').alt = `Receipt for ${new Date().toDateString()}${data.weather ? `, ${Math.round(data.weather.min)} to ${Math.round(data.weather.max)} degrees in ${data.place.name}` : ''}${tasksAlt}, ${data.habits.length} habits${sharedAlt}.`;
   const mm = cfg.paper == 80 ? 72 : 48; // printable width
   document.documentElement.style.setProperty('--print-w', mm + 'mm');
