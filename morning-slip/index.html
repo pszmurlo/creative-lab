@@ -50,7 +50,7 @@
   <div>
     <a class="back" href="../">← Creative Lab</a>
     <h1>Morning<br>slip<span>.</span></h1>
-    <p class="lede">A receipt for the day: weather, your Tap Log streaks, today's shared hour with friends and a prompt to make something. Drawn in pure black and white at thermal-printer width.</p>
+    <p class="lede">A receipt for the day: weather, today's Daily Page tasks, your Tap Log streaks, today's shared hour with friends and a prompt to make something. Drawn in pure black and white at thermal-printer width.</p>
 
     <form id="search" novalidate>
       <label for="q">Weather for</label>
@@ -71,6 +71,7 @@
     <fieldset class="checks">
       <legend>On the slip</legend>
       <label><input type="checkbox" data-s="weather" checked> Weather</label>
+      <label><input type="checkbox" data-s="tasks" checked> Today's tasks</label>
       <label><input type="checkbox" data-s="habits" checked> Tap Log streaks</label>
       <label><input type="checkbox" data-s="shared" checked> Shared hour</label>
       <label><input type="checkbox" data-s="prompt" checked> Prompt of the day</label>
@@ -79,7 +80,7 @@
       <button type="button" class="primary" id="print">Print</button>
       <button type="button" id="png">Save PNG</button>
     </div>
-    <p class="note">Most USB and Bluetooth receipt printers show up as normal printers: Print sends the slip at true width. For printers driven by a phone app, save the PNG; it's already 1-bit at the printer's 203 dpi. Streaks and the shared hour come from <a href="../tap/">Tap Log</a> and <a href="../shared-hour/">Shared Hour</a> in this browser. Weather by <a href="https://open-meteo.com">Open-Meteo</a>.</p>
+    <p class="note">Most USB and Bluetooth receipt printers show up as normal printers: Print sends the slip at true width. For printers driven by a phone app, save the PNG; it's already 1-bit at the printer's 203 dpi. Tasks, streaks and the shared hour come from <a href="../daily/">Daily Page</a>, <a href="../tap/">Tap Log</a> and <a href="../shared-hour/">Shared Hour</a> in this browser. Weather by <a href="https://open-meteo.com">Open-Meteo</a>.</p>
   </div>
   <div class="slip"><img id="out" alt=""></div>
 </main>
@@ -88,7 +89,10 @@
 <script>
 const $ = id => document.getElementById(id);
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-const cfg = Object.assign({ paper: 58, place: null, sections: { weather: true, habits: true, shared: true, prompt: true } }, store.get('morning-slip', {}));
+const savedCfg = store.get('morning-slip', {});
+const cfg = Object.assign({ paper: 58, place: null }, savedCfg, {
+  sections: Object.assign({ weather: true, tasks: true, habits: true, shared: true, prompt: true }, savedCfg.sections),
+});
 const save = () => store.set('morning-slip', cfg);
 const status = (m, err = false, invalid = false) => {
   const el = $('status'), q = $('q');
@@ -129,6 +133,13 @@ function habits() {
     return { name: t.n, week, streak };
   });
 }
+function todayTasks() {
+  const dp = store.get('daily-page', {});
+  const list = dp?.days?.[dayKey(new Date())]?.tasks;
+  if (!Array.isArray(list)) return [];
+  return list.filter(t => t && typeof t.text === 'string' && t.text.trim())
+    .map(t => ({ text: t.text.trim(), done: t.done === true }));
+}
 // Original prompts, one per day
 const PROMPTS = [
   'Draw your street from memory, then check it on a map.', 'Make a poster using only the letters in your name.', 'Photograph ten things that are the same red.',
@@ -161,8 +172,21 @@ const fontsReady = document.fonts?.load
   : Promise.resolve();
 
 function draw(data) {
-  const W = cfg.paper == 80 ? 576 : 384, M = Math.round(W * .05), k = W / 384;
-  const c = document.createElement('canvas'); c.width = W; c.height = 4000;
+  // Lay the slip out once on a 1px canvas to measure it, then again on a canvas exactly that tall,
+  // so a long task list never runs off the bottom (resizing the canvas clears it)
+  const c = document.createElement('canvas'); c.width = cfg.paper == 80 ? 576 : 384; c.height = 1;
+  c.height = layout(data, c);
+  layout(data, c);
+
+  // Convert to pure black and white
+  const x = c.getContext('2d'), img = x.getImageData(0, 0, c.width, c.height), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const v = (d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114) < 150 ? 0 : 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+  x.putImageData(img, 0, 0);
+  return c;
+}
+// Draws the slip onto c and returns the height it needs
+function layout(data, c) {
+  const W = c.width, M = Math.round(W * .05), k = W / 384;
   const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, c.height); x.fillStyle = '#000'; x.strokeStyle = '#000';
   let y = M;
   const font = (sz, fam = 'Space Mono', wt = 400) => x.font = `${wt} ${Math.round(sz * k)}px ${FONTS[fam] || fam}`;
@@ -171,9 +195,24 @@ function draw(data) {
     const tx = opts.align === 'center' ? W / 2 : opts.align === 'right' ? W - M : M;
     y += sz * k * (opts.lh || 1.25); x.fillText(t, tx, y); x.textAlign = 'left';
   };
-  const wrap = (t, sz) => { font(sz); const words = t.split(' '); let line = ''; for (const w of words) { if (x.measureText(line + w).width > W - 2 * M && line) { text(line.trim(), sz); line = ''; } line += w + ' '; } if (line.trim()) text(line.trim(), sz); };
+  const wrap = (t, sz, x0 = M) => {
+    font(sz); const maxW = W - M - x0;
+    const words = String(t).split(/\s+/); let line = '';
+    const flush = l => { y += sz * k * 1.25; x.fillText(l, x0, y); };
+    for (const raw of words) {
+      let w = raw;
+      if (line && x.measureText(line + w).width > maxW) { flush(line.trim()); line = ''; }
+      while (x.measureText(w).width > maxW && w.length > 1) {
+        let cut = w.length - 1;
+        while (cut > 1 && x.measureText(w.slice(0, cut)).width > maxW) cut--;
+        flush(w.slice(0, cut)); w = w.slice(cut);
+      }
+      line += w + ' ';
+    }
+    if (line.trim()) flush(line.trim());
+  };
   const rule = (dash = true) => { y += 14 * k; x.lineWidth = 2 * k; x.setLineDash(dash ? [6 * k, 5 * k] : []); x.beginPath(); x.moveTo(M, y); x.lineTo(W - M, y); x.stroke(); x.setLineDash([]); y += 6 * k; };
-  const fitBig = (t, max, fam = 'Anton') => { let sz = max; font(sz, fam); while (x.measureText(t).width > W - 2 * M && sz > 20) font(--sz, fam); return sz; };
+  const fitBig = (t, max, fam = 'Anton', min = 14) => { let sz = max; font(sz, fam); while (x.measureText(t).width > W - 2 * M && sz > min) font(--sz, fam); return sz; };
 
   // Header
   const now = new Date(), lang = navigator.language || 'en-GB';
@@ -207,6 +246,35 @@ function draw(data) {
     } else text(data.weatherErr || 'Set a city for the weather.', 14);
   }
 
+  // Today's tasks from Daily Page (1-bit tear-off checkbox block; skipped gracefully if none)
+  if (cfg.sections.tasks && data.tasks.length) {
+    rule();
+    const done = data.tasks.filter(t => t.done).length;
+    text("TODAY'S TASKS", 15, { wt: 700 });
+    font(13, 'Space Mono', 700);
+    x.textAlign = 'right';
+    x.fillText(`${done}/${data.tasks.length}`, W - M, y);
+    x.textAlign = 'left';
+    const box = 16 * k, gap = 10 * k;
+    for (const t of data.tasks) {
+      y += 6 * k;
+      const boxY = y + 4 * k;
+      x.lineWidth = 2 * k;
+      x.strokeRect(M, boxY, box, box);
+      if (t.done) {
+        x.lineWidth = 2.5 * k;
+        x.beginPath();
+        x.moveTo(M + box * .2, boxY + box * .55);
+        x.lineTo(M + box * .44, boxY + box * .78);
+        x.lineTo(M + box * .84, boxY + box * .22);
+        x.stroke();
+      }
+      const startY = y;
+      wrap(t.text, 15, M + box + gap);
+      y = Math.max(y, startY + box + 4 * k);
+    }
+  }
+
   // Habits
   if (cfg.sections.habits) {
     rule(); text('STREAKS', 15, { wt: 700 });
@@ -226,9 +294,24 @@ function draw(data) {
     rule(); text('SHARED HOUR', 15, { wt: 700 });
     const s = data.shared;
     if (!s) wrap('Add friends in Shared Hour to see when you\'re all awake.', 14);
-    else if (!s.windows.length) wrap(`No hour today when ${s.names.join(', ')} are all awake.`, 14);
-    else {
-      text(s.windows.map(([a, b]) => `${hhmm(a)}–${hhmm(b)}`).join('  '), 34, { fam: 'Anton', lh: 1.1 });
+    else if (!s.windows.length) wrap(`No hour today when ${s.names.join(', ')} overlap.`, 14);
+    else if (s.partial) {
+      // Name only who is up in each window; different windows can wake different people
+      const list = s.windows.map(([a, b]) => `${hhmm(a)}–${hhmm(b)}`);
+      const who = s.windowNames.map(n => n.join(', '));
+      if (list.length === 1) {
+        const line = `${s.bestCount}/${s.total} AWAKE · ${list[0]}`;
+        text(line, fitBig(line, 30), { fam: 'Anton', lh: 1.15 });
+        wrap(`${who[0]}.`, 14);
+      } else {
+        text(`${s.bestCount}/${s.total} AWAKE`, 30, { fam: 'Anton', lh: 1.1 });
+        list.forEach((w, i) => wrap(`${w}: ${who[i]}.`, 14));
+      }
+    } else {
+      const list = s.windows.map(([a, b]) => `${hhmm(a)}–${hhmm(b)}`);
+      const wins = list.join('  ');
+      if (list.length === 1) text(wins, fitBig(wins, 34), { fam: 'Anton', lh: 1.1 });
+      else { text(list[0], fitBig(list[0], 34), { fam: 'Anton', lh: 1.1 }); wrap(list.slice(1).join(' · '), 16); }
       wrap(`Everyone awake: ${s.names.join(', ')}.`, 14);
     }
   }
@@ -238,14 +321,7 @@ function draw(data) {
 
   rule(false); text(`creative lab · ${hhmm(now.getHours() * 60 + now.getMinutes())}`, 12, { align: 'center' });
   y += M;
-
-  // Crop and convert to pure black and white
-  const out = document.createElement('canvas'); out.width = W; out.height = Math.ceil(y);
-  const o = out.getContext('2d'); o.drawImage(c, 0, 0);
-  const img = o.getImageData(0, 0, W, out.height), d = img.data;
-  for (let i = 0; i < d.length; i += 4) { const v = (d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114) < 150 ? 0 : 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
-  o.putImageData(img, 0, 0);
-  return out;
+  return Math.ceil(y);
 }
 function drawIcon(x, kind, ox, oy, s, k) {
   x.save(); x.translate(ox, oy); x.lineWidth = 4 * k; x.lineCap = 'round'; x.lineJoin = 'round';
@@ -263,24 +339,40 @@ function drawIcon(x, kind, ox, oy, s, k) {
 
 /* ---------- Page ---------- */
 let canvas = null, renderSeq = 0;
-// Draw at once with what is local (habits, shared hour, prompt), then again when the weather arrives or fails
-async function render() {
-  const seq = ++renderSeq;
-  const data = { habits: habits(), shared: sharedHours(), weather: null, weatherErr: '' };
-  const wantWeather = cfg.sections.weather && cfg.place;
-  if (wantWeather) data.weatherErr = 'Weather loading…';
-  await paint(data);
-  if (!wantWeather || seq !== renderSeq) return;
-  try { data.weather = await weather(cfg.place); data.weatherErr = ''; }
+// One forecast per place and day. Repaints for another tab's writes reuse it (or wait on the fetch already
+// running) instead of asking Open-Meteo again, so an offline repaint can't swap a good forecast for an error
+let wx = null; // { key, weather, err, pending }
+const weatherErrText = e => `Weather unavailable (${e.name === 'TimeoutError' ? 'timed out' : e instanceof TypeError || !navigator.onLine ? 'offline' : 'no forecast'})`;
+function forecast(place, { retry = true } = {}) {
+  const key = `${place.lat},${place.lon},${dayKey(new Date())}`;
+  // A failed forecast is kept for repaints but retried when you change something on this page
+  if (wx && wx.key === key && (wx.weather || wx.pending || !retry)) return wx;
+  const entry = { key, weather: null, err: '', pending: null };
   // Plain words on the paper, never a raw "Failed to fetch"; kept under ~40 characters to fit one line at 58 mm
-  catch (e) { data.weatherErr = `Weather unavailable (${e.name === 'TimeoutError' ? 'timed out' : e instanceof TypeError || !navigator.onLine ? 'offline' : 'no forecast'})`; }
-  if (seq === renderSeq) await paint(data);
+  entry.pending = weather(place).then(w => { entry.weather = w; }, e => { entry.err = weatherErrText(e); }).finally(() => { entry.pending = null; });
+  return wx = entry;
+}
+// Draw at once with what is local (tasks, habits, shared hour, prompt), then again when the weather arrives or fails
+async function render({ refetch = true } = {}) {
+  const seq = ++renderSeq;
+  const data = { tasks: todayTasks(), habits: habits(), shared: sharedHours(), weather: null, weatherErr: '' };
+  const f = cfg.sections.weather && cfg.place ? forecast(cfg.place, { retry: refetch }) : null;
+  if (f) { data.weather = f.weather; data.weatherErr = f.pending ? 'Weather loading…' : f.err; }
+  await paint(data);
+  if (!f?.pending || seq !== renderSeq) return;
+  await f.pending;
+  if (seq === renderSeq) { data.weather = f.weather; data.weatherErr = f.err; await paint(data); }
 }
 async function paint(data) {
   await fontsReady;
   canvas = draw(data);
   $('out').src = canvas.toDataURL('image/png');
-  $('out').alt = `Receipt for ${new Date().toDateString()}${data.weather ? `, ${Math.round(data.weather.min)} to ${Math.round(data.weather.max)} degrees in ${cfg.place.name}` : ''}, ${data.habits.length} habits.`;
+  const sh = data.shared;
+  const sharedAlt = sh && sh.windows.length
+    ? `, shared hour ${sh.partial ? `${sh.bestCount}/${sh.total} awake ` : ''}${sh.windows.map(([a, b]) => `${hhmm(a)}–${hhmm(b)}`).join(', ')}`
+    : '';
+  const tasksAlt = data.tasks.length ? `, ${data.tasks.length} task${data.tasks.length === 1 ? '' : 's'}` : '';
+  $('out').alt = `Receipt for ${new Date().toDateString()}${data.weather ? `, ${Math.round(data.weather.min)} to ${Math.round(data.weather.max)} degrees in ${cfg.place.name}` : ''}${tasksAlt}, ${data.habits.length} habits${sharedAlt}.`;
   const mm = cfg.paper == 80 ? 72 : 48; // printable width
   document.documentElement.style.setProperty('--print-w', mm + 'mm');
   $('pagesize').textContent = `@page { size: ${cfg.paper}mm ${Math.ceil(canvas.height / canvas.width * mm) + 10}mm; margin: 0 ${(cfg.paper - mm) / 2}mm; }`;
@@ -337,6 +429,7 @@ $('paper').value = cfg.paper; $('paper').onchange = e => { cfg.paper = +e.target
 document.querySelectorAll('[data-s]').forEach(cb => { cb.checked = cfg.sections[cb.dataset.s] !== false; cb.onchange = () => { cfg.sections[cb.dataset.s] = cb.checked; save(); render(); }; });
 $('print').onclick = () => print();
 $('png').onclick = () => canvas?.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `morning-slip-${dayKey(new Date())}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
+addEventListener('storage', e => { if (['daily-page', 'tap-log', 'tap-tags', 'shared-hour'].includes(e.key)) render({ refetch: false }); });
 
 (async () => {
   // First visit: guess the city from the browser's time zone (Europe/Warsaw -> Warsaw); nothing is sent until then

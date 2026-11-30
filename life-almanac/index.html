@@ -602,7 +602,7 @@
     let samplePeople = candidates[0];
     if (typeof window.sharedHours === 'function') {
       const check = window.sharedHours(samplePeople);
-      if (!check || !check.windows.length) samplePeople = candidates[1];
+      if (!check || !check.windows.length || check.partial) samplePeople = candidates[1];
     }
 
     return { daily: { days, handled: {} }, tapLog: sampleLog, tapTags: sampleTags, people: samplePeople };
@@ -1333,7 +1333,10 @@
     font(ctx, 16, F.mono);
     ctx.fillText(`BEST OVERLAP (${HERE.split('/').pop().replace(/_/g, ' ').toUpperCase()} TIME)`, M, y + 20);
 
-    const wins = sh?.windows || [];
+    // sharedHours() splits a window where the people awake change; this page names nobody, so join touching windows back up
+    const wins = [];
+    for (const [a, b] of sh?.windows || []) { const last = wins.at(-1); if (last && last[1] === a) last[1] = b; else wins.push([a, b]); }
+    if (wins.length > 1 && wins[0][0] === 0 && wins.at(-1)[1] === 1440) wins.at(-1)[1] = 1440 + wins.shift()[1];
     const totalOverlapMin = wins.reduce((s, [a, b]) => s + (b - a), 0);
     if (wins.length) {
       const winStr = wins.map(([a, b]) => `${hhmm(a)}–${hhmm(b)}`).join('  /  ');
@@ -1344,7 +1347,10 @@
       ctx.fillText(winStr, M, y + 108);
       ctx.fillStyle = th.accText;
       font(ctx, 18, F.mono);
-      ctx.fillText(`${fmtDur(totalOverlapMin)} ALL ${people.length} AWAKE TOGETHER`, M, y + 140);
+      // sharedHours() falls back to the best partial overlap when no hour has everyone up
+      ctx.fillText(sh.partial
+        ? `${fmtDur(totalOverlapMin)} · ${sh.bestCount} OF ${sh.total} AWAKE · NO FULL OVERLAP`
+        : `${fmtDur(totalOverlapMin)} ALL ${sh.total} AWAKE TOGETHER`, M, y + 140);
     } else {
       ctx.fillStyle = th.ink;
       font(ctx, 64, F.display);
