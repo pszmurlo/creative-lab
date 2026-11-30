@@ -233,7 +233,8 @@
   q.addEventListener('input', apply);
   q.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') { q.value = ''; apply(); }
-    if (e.key === 'ArrowDown') { e.preventDefault(); var v = visibleLinks(); if (v.length) v[0].focus(); }
+    // stopPropagation: otherwise the document handler below sees the first link focused and moves on to the second
+    if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); var v = visibleLinks(); if (v.length) v[0].focus(); }
   });
 
   document.addEventListener('keydown', function (e) {
