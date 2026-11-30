@@ -48,6 +48,7 @@
 
   .stagewrap { position: sticky; top: 16px; min-width: 0; }
   .stage { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; }
+  .stage:has(.paper:empty) { width: min(100%, 540px); }
   .paper {
     background: #fbfaf6; color: #111;
     width: fit-content; max-width: 100%;
@@ -55,6 +56,7 @@
     border: 1px solid rgb(0 0 0 / .22);
     transition: opacity 220ms cubic-bezier(.23, 1, .32, 1);
   }
+  .paper:empty { width: 100%; aspect-ratio: 210 / 297; max-height: calc(100svh - 76px); min-height: 280px; }
   .paper.loading { opacity: .5; transition-delay: 200ms; }
   .paper svg { display: block; width: auto; height: auto; max-width: 100%; max-height: calc(100svh - 76px); }
   @media (max-width: 860px) {
@@ -106,7 +108,13 @@
   <div class="stagewrap">
     <div class="stage">
       <div class="paper" id="sheet" aria-live="polite"></div>
-      <div class="msg" id="msg"><p id="status" role="status"></p><button type="button" id="retry" hidden>Retry live map</button></div>
+      <div class="msg" id="msg">
+        <p id="status" role="status"></p>
+        <div class="row" id="msg-actions" hidden>
+          <button type="button" id="retry" hidden>Retry live map</button>
+          <button type="button" id="load-demo" hidden>Load Demo Block</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -176,7 +184,7 @@
     </div>
 
     <p class="stats" id="stats"></p>
-    <p class="credit">4-layer Inkscape / AxiDraw SVG in millimetres (<code>1 roads</code>, <code>2 shadows</code>, <code>3 buildings</code>, <code>4 frame</code>). Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, tiles from <a href="https://openfreemap.org">OpenFreeMap</a>, search by <a href="https://nominatim.org">Nominatim</a>.</p>
+    <p class="credit">6-layer Inkscape / AxiDraw SVG in millimetres (<code>1 roads</code>, <code>2 shadows</code>, <code>3 buildings</code>, <code>4 frame</code>, <code>5 accent</code>, <code>6 labels</code>) with single-stroke vector typography. Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, tiles from <a href="https://openfreemap.org">OpenFreeMap</a>, search by <a href="https://nominatim.org">Nominatim</a>.</p>
   </div>
 </main>
 
@@ -198,6 +206,13 @@ const PRESETS = [
   ['Shibuya, Tokyo', 35.6595, 139.7005],
   ['City of London', 51.5134, -0.0890],
 ];
+
+const DEMO_PLACE = {
+  name: 'Demo Block · Sample City',
+  lat: 40.7500,
+  lon: -74.0000,
+  slug: 'demo-block',
+};
 
 const PAPERS = {
   A4: { w: 210, h: 297, label: 'A4' },
@@ -364,66 +379,167 @@ function fallbackBlock(R) {
 }
 
 /* ---------- Scanline Shadow Engine & Cross-Hatching ---------- */
-function scanlineIntervals(rings, v, cosA, sinA) {
-  const xs = [];
-  for (let r = 0; r < rings.length; r++) {
-    const ring = rings[r];
-    const n = ring.length;
-    if (n < 3) continue;
-    let ax = ring[n - 1][0], ay = ring[n - 1][1];
-    let av = -ax * sinA + ay * cosA;
-    let au = ax * cosA + ay * sinA;
-    for (let i = 0; i < n; i++) {
-      const bx = ring[i][0], by = ring[i][1];
-      const bv = -bx * sinA + by * cosA;
-      const bu = bx * cosA + by * sinA;
+const _xsBuf = new Float64Array(256);
+let _sLo = new Float64Array(1024), _sHi = new Float64Array(1024);
+let _rLo = new Float64Array(1024), _rHi = new Float64Array(1024);
+let _mLo = new Float64Array(1024), _mHi = new Float64Array(1024);
+
+function _ensureBuf(need, isRoof) {
+  const cur = isRoof ? _rLo.length : _sLo.length;
+  if (need <= cur) return;
+  const next = Math.max(cur * 2, need + 64);
+  if (isRoof) {
+    const nl = new Float64Array(next), nh = new Float64Array(next);
+    nl.set(_rLo); nh.set(_rHi); _rLo = nl; _rHi = nh;
+  } else {
+    const nl = new Float64Array(next), nh = new Float64Array(next);
+    nl.set(_sLo); nh.set(_sHi); _sLo = nl; _sHi = nh;
+    if (_mLo.length < next) { _mLo = new Float64Array(next); _mHi = new Float64Array(next); }
+  }
+}
+
+function scanlineAppendFlat(flatRing, v, clipLo, clipHi, isRoof, count) {
+  const len = flatRing.length;
+  if (len < 6) return count;
+  let au = flatRing[len - 2], av = flatRing[len - 1];
+  let cnt = 0;
+  for (let i = 0; i < len; i += 2) {
+    const bu = flatRing[i], bv = flatRing[i + 1];
+    if ((av <= v && bv > v) || (bv <= v && av > v)) {
+      _xsBuf[cnt++] = au + ((v - av) / (bv - av)) * (bu - au);
+    }
+    au = bu; av = bv;
+  }
+  if (cnt < 2) return count;
+  if (cnt === 2) {
+    let a = _xsBuf[0], b = _xsBuf[1];
+    if (a > b) { const t = a; a = b; b = t; }
+    if (a < clipLo) a = clipLo;
+    if (b > clipHi) b = clipHi;
+    if (b - a > 1e-3) {
+      _ensureBuf(count + 1, isRoof);
+      if (isRoof) { _rLo[count] = a; _rHi[count] = b; } else { _sLo[count] = a; _sHi[count] = b; }
+      return count + 1;
+    }
+    return count;
+  }
+  for (let i = 1; i < cnt; i++) {
+    const val = _xsBuf[i];
+    let j = i - 1;
+    while (j >= 0 && _xsBuf[j] > val) { _xsBuf[j + 1] = _xsBuf[j]; j--; }
+    _xsBuf[j + 1] = val;
+  }
+  _ensureBuf(count + (cnt >> 1), isRoof);
+  const loArr = isRoof ? _rLo : _sLo, hiArr = isRoof ? _rHi : _sHi;
+  for (let i = 0; i + 1 < cnt; i += 2) {
+    let a = _xsBuf[i], b = _xsBuf[i + 1];
+    if (a < clipLo) a = clipLo;
+    if (b > clipHi) b = clipHi;
+    if (b - a > 1e-3) { loArr[count] = a; hiArr[count] = b; count++; }
+  }
+  return count;
+}
+
+function scanlineAppendMulti(flatRings, v, clipLo, clipHi, isRoof, count) {
+  let cnt = 0;
+  for (let r = 0; r < flatRings.length; r++) {
+    const flatRing = flatRings[r];
+    const len = flatRing.length;
+    if (len < 6) continue;
+    let au = flatRing[len - 2], av = flatRing[len - 1];
+    for (let i = 0; i < len; i += 2) {
+      const bu = flatRing[i], bv = flatRing[i + 1];
       if ((av <= v && bv > v) || (bv <= v && av > v)) {
-        const t = (v - av) / (bv - av);
-        xs.push(au + t * (bu - au));
+        _xsBuf[cnt++] = au + ((v - av) / (bv - av)) * (bu - au);
       }
-      ax = bx; ay = by; av = bv; au = bu;
+      au = bu; av = bv;
     }
   }
-  if (xs.length < 2) return null;
-  xs.sort((a, b) => a - b);
-  const out = [];
-  for (let i = 0; i + 1 < xs.length; i += 2) {
-    if (xs[i + 1] - xs[i] > 1e-4) out.push([xs[i], xs[i + 1]]);
+  if (cnt < 2) return count;
+  for (let i = 1; i < cnt; i++) {
+    const val = _xsBuf[i];
+    let j = i - 1;
+    while (j >= 0 && _xsBuf[j] > val) { _xsBuf[j + 1] = _xsBuf[j]; j--; }
+    _xsBuf[j + 1] = val;
   }
-  return out;
+  _ensureBuf(count + (cnt >> 1), isRoof);
+  const loArr = isRoof ? _rLo : _sLo, hiArr = isRoof ? _rHi : _sHi;
+  for (let i = 0; i + 1 < cnt; i += 2) {
+    let a = _xsBuf[i], b = _xsBuf[i + 1];
+    if (a < clipLo) a = clipLo;
+    if (b > clipHi) b = clipHi;
+    if (b - a > 1e-3) { loArr[count] = a; hiArr[count] = b; count++; }
+  }
+  return count;
 }
 
-function mergeIntervals(list) {
-  if (list.length <= 1) return list;
-  list.sort((a, b) => a[0] - b[0]);
-  const out = [list[0]];
-  for (let i = 1; i < list.length; i++) {
-    const cur = list[i], last = out[out.length - 1];
-    if (cur[0] <= last[1] + 1e-4) {
-      if (cur[1] > last[1]) last[1] = cur[1];
+function sortAndMergeFlat(lo, hi, n) {
+  if (n <= 1) return n;
+  // In-place insertion sort for small n, iterative quicksort for larger n
+  const sortRange = (l, r) => {
+    while (r - l > 16) {
+      const mid = (l + r) >> 1;
+      const pv = lo[mid];
+      let i = l, j = r;
+      while (i <= j) {
+        while (lo[i] < pv) i++;
+        while (lo[j] > pv) j--;
+        if (i <= j) {
+          let t = lo[i]; lo[i] = lo[j]; lo[j] = t;
+          t = hi[i]; hi[i] = hi[j]; hi[j] = t;
+          i++; j--;
+        }
+      }
+      if (j - l < r - i) { if (l < j) sortRange(l, j); l = i; }
+      else { if (i < r) sortRange(i, r); r = j; }
+    }
+    for (let i = l + 1; i <= r; i++) {
+      const kl = lo[i], kh = hi[i];
+      let j = i - 1;
+      while (j >= l && lo[j] > kl) { lo[j + 1] = lo[j]; hi[j + 1] = hi[j]; j--; }
+      lo[j + 1] = kl; hi[j + 1] = kh;
+    }
+  };
+  sortRange(0, n - 1);
+  let out = 0;
+  for (let i = 1; i < n; i++) {
+    if (lo[i] <= hi[out] + 1e-4) {
+      if (hi[i] > hi[out]) hi[out] = hi[i];
     } else {
-      out.push(cur);
+      out++;
+      lo[out] = lo[i];
+      hi[out] = hi[i];
     }
   }
-  return out;
+  return out + 1;
 }
 
-// Subtract sorted disjoint intervals B from sorted disjoint intervals A
-function subtractIntervals(A, B) {
-  if (!A.length || !B.length) return A;
-  const out = [];
-  let j = 0;
-  for (let i = 0; i < A.length; i++) {
-    let lo = A[i][0], hi = A[i][1];
-    while (j < B.length && B[j][1] <= lo) j++;
+// Subtract sorted disjoint intervals B (_rLo/_rHi, nB) from A (_sLo/_sHi, nA) into _mLo/_mHi
+function subtractFlat(nA, nB) {
+  let out = 0, j = 0;
+  for (let i = 0; i < nA; i++) {
+    let lo = _sLo[i], hi = _sHi[i];
+    while (j < nB && _rHi[j] <= lo) j++;
     let k = j;
-    while (k < B.length && B[k][0] < hi) {
-      if (B[k][0] > lo) out.push([lo, B[k][0]]);
-      lo = Math.max(lo, B[k][1]);
+    while (k < nB && _rLo[k] < hi) {
+      if (_rLo[k] > lo) {
+        if (out >= _mLo.length) {
+          const nl = new Float64Array(_mLo.length * 2), nh = new Float64Array(_mHi.length * 2);
+          nl.set(_mLo); nh.set(_mHi); _mLo = nl; _mHi = nh;
+        }
+        _mLo[out] = lo; _mHi[out] = _rLo[k]; out++;
+      }
+      if (_rHi[k] > lo) lo = _rHi[k];
       if (lo >= hi) break;
       k++;
     }
-    if (lo < hi) out.push([lo, hi]);
+    if (lo < hi) {
+      if (out >= _mLo.length) {
+        const nl = new Float64Array(_mLo.length * 2), nh = new Float64Array(_mHi.length * 2);
+        nl.set(_mLo); nh.set(_mHi); _mLo = nl; _mHi = nh;
+      }
+      _mLo[out] = lo; _mHi[out] = hi; out++;
+    }
   }
   return out;
 }
@@ -456,46 +572,60 @@ function hourHatchAngle(hour) {
   return 12 + norm * 156; // 12 deg -> 168 deg
 }
 
-function buildHourHatches(buildings, sun, hatchAngleDeg, stepWorld, rx, ry, maxShadowLen) {
+function buildHourHatches(buildings, sun, hatchAngleDeg, stepWorld, rx, ry, maxShadowLen, outPaper, mapCx, mapCy, mmPerM, minLenMm, inkAcc) {
+  if (!buildings.length) return;
   const angle = hatchAngleDeg * DEG;
   const cosA = Math.cos(angle), sinA = Math.sin(angle);
   const tanAlt = Math.tan(sun.alt);
   const dirX = -Math.sin(sun.az), dirY = -Math.cos(sun.az);
 
   // Bounding v-range of the clipped map frame
-  const corners = [[-rx, -ry], [rx, -ry], [rx, ry], [-rx, ry]];
-  let frameVMin = Infinity, frameVMax = -Infinity;
-  for (const [cx, cy] of corners) {
-    const cv = -cx * sinA + cy * cosA;
-    if (cv < frameVMin) frameVMin = cv;
-    if (cv > frameVMax) frameVMax = cv;
-  }
+  const v0 = rx * sinA - ry * cosA;
+  const v1 = -rx * sinA - ry * cosA;
+  const v2 = -rx * sinA + ry * cosA;
+  const v3 = rx * sinA + ry * cosA;
+  const frameVMin = Math.min(v0, v1, v2, v3);
+  const frameVMax = Math.max(v0, v1, v2, v3);
   const nLines = Math.ceil((frameVMax - frameVMin) / stepWorld) + 2;
   const vStart = Math.floor(frameVMin / stepWorld) * stepWorld;
+  const invStep = 1 / stepWorld;
+  const minWorldLen = minLenMm / mmPerM;
 
-  const shadowBuckets = Array.from({ length: nLines }, () => []);
-  const roofBuckets = Array.from({ length: nLines }, () => []);
+  const shadowSingle = Array.from({ length: nLines }, () => []);
+  const shadowMulti = Array.from({ length: nLines }, () => []);
+  const roofSingle = Array.from({ length: nLines }, () => []);
+  const roofMulti = Array.from({ length: nLines }, () => []);
 
-  const bucketRings = (buckets, rings) => {
-    let vLo = Infinity, vHi = -Infinity;
-    for (let r = 0; r < rings.length; r++) {
-      const ring = rings[r];
-      for (let i = 0; i < ring.length; i++) {
-        const v = -ring[i][0] * sinA + ring[i][1] * cosA;
-        if (v < vLo) vLo = v;
-        if (v > vHi) vHi = v;
-      }
-    }
+  const bucketItem = (buckets, item, vLo, vHi) => {
     if (vHi < frameVMin || vLo > frameVMax) return;
-    const i0 = Math.max(0, Math.floor((vLo - vStart) / stepWorld));
-    const i1 = Math.min(nLines - 1, Math.ceil((vHi - vStart) / stepWorld));
-    for (let idx = i0; idx <= i1; idx++) buckets[idx].push(rings);
+    const i0 = Math.max(0, Math.floor((vLo - vStart) * invStep));
+    const i1 = Math.min(nLines - 1, Math.ceil((vHi - vStart) * invStep));
+    for (let idx = i0; idx <= i1; idx++) buckets[idx].push(item);
   };
 
   for (let bi = 0; bi < buildings.length; bi++) {
     const b = buildings[bi];
-    // Roof mask so buildings sit crisp and white above shadows
-    bucketRings(roofBuckets, b.rings);
+    const rc = b.rings.length;
+    // Project building rings into flat [u0, v0, u1, v1, ...] once per hour
+    const flatRings = new Array(rc);
+    let rVLo = Infinity, rVHi = -Infinity;
+    for (let r = 0; r < rc; r++) {
+      const ring = b.rings[r];
+      const n = ring.length;
+      const flat = new Array(n * 2);
+      for (let i = 0; i < n; i++) {
+        const x = ring[i][0], y = ring[i][1];
+        const u = x * cosA + y * sinA;
+        const v = -x * sinA + y * cosA;
+        flat[i * 2] = u;
+        flat[i * 2 + 1] = v;
+        if (v < rVLo) rVLo = v;
+        if (v > rVHi) rVHi = v;
+      }
+      flatRings[r] = flat;
+    }
+    if (rc === 1) bucketItem(roofSingle, flatRings[0], rVLo, rVHi);
+    else bucketItem(roofMulti, flatRings, rVLo, rVHi);
 
     const h = Math.max(3, b.h);
     const mh = Math.max(0, Math.min(b.mh || 0, h - 0.5));
@@ -504,77 +634,113 @@ function buildHourHatches(buildings, sun, hatchAngleDeg, stepWorld, rx, ry, maxS
     const lenBot = mh > 0 ? lenTop * (mh / h) : 0;
     const dxTop = dirX * lenTop, dyTop = dirY * lenTop;
     const dxBot = dirX * lenBot, dyBot = dirY * lenBot;
-    const vx = dxTop - dxBot, vy = dyTop - dyBot;
+    const duTop = dxTop * cosA + dyTop * sinA;
+    const dvTop = -dxTop * sinA + dyTop * cosA;
+    const duBot = dxBot * cosA + dyBot * sinA;
+    const dvBot = -dxBot * sinA + dyBot * cosA;
+    const ddu = duTop - duBot, ddv = dvTop - dvBot;
+    const dvMin = dvBot < dvTop ? dvBot : dvTop;
+    const dvMax = dvBot > dvTop ? dvBot : dvTop;
 
     // Shifted top polygon (with courtyard holes intact)
-    const topRings = b.rings.map(ring => ring.map(([x, y]) => [x + dxTop, y + dyTop]));
-    bucketRings(shadowBuckets, topRings);
+    if (rc === 1) {
+      const src = flatRings[0], flen = src.length;
+      const topFlat = new Array(flen);
+      for (let i = 0; i < flen; i += 2) {
+        topFlat[i] = src[i] + duTop;
+        topFlat[i + 1] = src[i + 1] + dvTop;
+      }
+      bucketItem(shadowSingle, topFlat, rVLo + dvTop, rVHi + dvTop);
+    } else {
+      const topRings = new Array(rc);
+      for (let r = 0; r < rc; r++) {
+        const src = flatRings[r], flen = src.length;
+        const tf = new Array(flen);
+        for (let i = 0; i < flen; i += 2) {
+          tf[i] = src[i] + duTop;
+          tf[i + 1] = src[i + 1] + dvTop;
+        }
+        topRings[r] = tf;
+      }
+      bucketItem(shadowMulti, topRings, rVLo + dvTop, rVHi + dvTop);
+    }
 
     // Extruded shadow quads for every wall edge (outer + inner courtyard walls)
-    for (let r = 0; r < b.rings.length; r++) {
-      const ring = b.rings[r];
-      const n = ring.length;
-      for (let i = 0; i < n; i++) {
-        const p = ring[i], q = ring[(i + 1) % n];
-        const ex = q[0] - p[0], ey = q[1] - p[1];
-        // Skip edges nearly parallel to the shadow ray (zero-area quad)
-        if (Math.abs(ex * vy - ey * vx) < 0.05) continue;
+    for (let r = 0; r < rc; r++) {
+      const flat = flatRings[r];
+      const flen = flat.length;
+      for (let i = 0; i < flen; i += 2) {
+        const ni = i + 2 < flen ? i + 2 : 0;
+        const pu = flat[i], pv = flat[i + 1];
+        const qu = flat[ni], qv = flat[ni + 1];
+        const eu = qu - pu, ev = qv - pv;
+        const cross = eu * ddv - ev * ddu;
+        // For grounded buildings (mh === 0), only shadow-facing walls extend outside footprint + top
+        if (mh === 0 ? cross > -0.05 : Math.abs(cross) < 0.05) continue;
+        const qVLo = (pv < qv ? pv : qv) + dvMin;
+        const qVHi = (pv > qv ? pv : qv) + dvMax;
+        if (qVHi < frameVMin || qVLo > frameVMax) continue;
         const quad = [
-          [p[0] + dxBot, p[1] + dyBot],
-          [q[0] + dxBot, q[1] + dyBot],
-          [q[0] + dxTop, q[1] + dyTop],
-          [p[0] + dxTop, p[1] + dyTop],
+          pu + duBot, pv + dvBot,
+          qu + duBot, qv + dvBot,
+          qu + duTop, qv + dvTop,
+          pu + duTop, pv + dvTop,
         ];
-        bucketRings(shadowBuckets, [quad]);
+        bucketItem(shadowSingle, quad, qVLo, qVHi);
       }
     }
   }
 
-  const segments = [];
+  const cPaper = cosA * mmPerM;
+  const sPaper = sinA * mmPerM;
   for (let idx = 0; idx < nLines; idx++) {
-    const sList = shadowBuckets[idx];
-    if (!sList.length) continue;
+    const sList = shadowSingle[idx], smList = shadowMulti[idx];
+    if (!sList.length && !smList.length) continue;
     const v = vStart + idx * stepWorld;
     const clip = rectScanlineClip(v, cosA, sinA, rx, ry);
     if (!clip) continue;
+    const cLo = clip[0], cHi = clip[1];
 
-    const rawShadow = [];
-    for (let k = 0; k < sList.length; k++) {
-      const ivs = scanlineIntervals(sList[k], v, cosA, sinA);
-      if (ivs) for (let m = 0; m < ivs.length; m++) {
-        const a = Math.max(clip[0], ivs[m][0]), b = Math.min(clip[1], ivs[m][1]);
-        if (b - a > 1e-3) rawShadow.push([a, b]);
-      }
-    }
-    if (!rawShadow.length) continue;
-    let merged = mergeIntervals(rawShadow);
+    let sCnt = 0;
+    for (let k = 0; k < sList.length; k++) sCnt = scanlineAppendFlat(sList[k], v, cLo, cHi, false, sCnt);
+    for (let k = 0; k < smList.length; k++) sCnt = scanlineAppendMulti(smList[k], v, cLo, cHi, false, sCnt);
+    if (!sCnt) continue;
+    let mCnt = sortAndMergeFlat(_sLo, _sHi, sCnt);
+    let outLo = _sLo, outHi = _sHi;
 
-    const rList = roofBuckets[idx];
-    if (rList.length) {
-      const rawRoofs = [];
-      for (let k = 0; k < rList.length; k++) {
-        const ivs = scanlineIntervals(rList[k], v, cosA, sinA);
-        if (ivs) for (let m = 0; m < ivs.length; m++) rawRoofs.push(ivs[m]);
-      }
-      if (rawRoofs.length) {
-        merged = subtractIntervals(merged, mergeIntervals(rawRoofs));
+    const rList = roofSingle[idx], rmList = roofMulti[idx];
+    if (rList.length || rmList.length) {
+      let rCnt = 0;
+      for (let k = 0; k < rList.length; k++) rCnt = scanlineAppendFlat(rList[k], v, -Infinity, Infinity, true, rCnt);
+      for (let k = 0; k < rmList.length; k++) rCnt = scanlineAppendMulti(rmList[k], v, -Infinity, Infinity, true, rCnt);
+      if (rCnt) {
+        rCnt = sortAndMergeFlat(_rLo, _rHi, rCnt);
+        mCnt = subtractFlat(mCnt, rCnt);
+        outLo = _mLo; outHi = _mHi;
       }
     }
 
-    for (let k = 0; k < merged.length; k++) {
-      const u0 = merged[k][0], u1 = merged[k][1];
-      const x0 = u0 * cosA - v * sinA, y0 = u0 * sinA + v * cosA;
-      const x1 = u1 * cosA - v * sinA, y1 = u1 * sinA + v * cosA;
-      segments.push([[x0, y0], [x1, y1]]);
+    const baseX = mapCx - v * sPaper;
+    const baseY = mapCy - v * cPaper;
+    for (let k = 0; k < mCnt; k++) {
+      const u0 = outLo[k], u1 = outHi[k];
+      if (u1 - u0 < minWorldLen) continue;
+      outPaper.push(
+        baseX + u0 * cPaper, baseY - u0 * sPaper,
+        baseX + u1 * cPaper, baseY - u1 * sPaper,
+      );
+      inkAcc.mm += (u1 - u0) * mmPerM;
     }
   }
-  return segments;
 }
 
 /* ---------- Plotter Path Chaining & Nearest-Neighbor Optimization ---------- */
 function polylineLength(pts) {
   let s = 0;
-  for (let i = 1; i < pts.length; i++) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  for (let i = 1; i < pts.length; i++) {
+    const dx = pts[i][0] - pts[i - 1][0], dy = pts[i][1] - pts[i - 1][1];
+    s += Math.sqrt(dx * dx + dy * dy);
+  }
   return s;
 }
 
@@ -583,7 +749,8 @@ function penUpLength(lines) {
   let d = 0, px = 0, py = 0;
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
-    d += Math.hypot(l[0][0] - px, l[0][1] - py);
+    const dx = l[0][0] - px, dy = l[0][1] - py;
+    d += Math.sqrt(dx * dx + dy * dy);
     const last = l[l.length - 1];
     px = last[0]; py = last[1];
   }
@@ -657,7 +824,7 @@ function chainSegments(lines, eps = 0.06) {
   return out;
 }
 
-// Greedy nearest-neighbor with stroke reversal (fast spatial grid + fallback scan)
+// Greedy nearest-neighbor with stroke reversal (swap-pop spatial grid, O(1) bucket removal)
 function optimizeStrokes(lines) {
   const n = lines.length;
   if (n <= 1) return lines;
@@ -675,7 +842,7 @@ function optimizeStrokes(lines) {
     if (b[1] < minY) minY = b[1]; if (b[1] > maxY) maxY = b[1];
   }
 
-  const G = 16;
+  const G = Math.max(16, Math.min(48, Math.round(Math.sqrt(n / 8))));
   const invW = G / Math.max(1e-3, maxX - minX + 1e-3);
   const invH = G / Math.max(1e-3, maxY - minY + 1e-3);
   const cellOf = (x, y) => {
@@ -684,13 +851,32 @@ function optimizeStrokes(lines) {
     return cy * G + cx;
   };
   const grid = Array.from({ length: G * G }, () => []);
+  const c1 = new Int32Array(n), c2 = new Int32Array(n);
+  const pos1 = new Int32Array(n), pos2 = new Int32Array(n).fill(-1);
   for (let i = 0; i < n; i++) {
-    const c1 = cellOf(sx[i], sy[i]), c2 = cellOf(ex[i], ey[i]);
-    grid[c1].push(i);
-    if (c2 !== c1) grid[c2].push(i);
+    const aCell = cellOf(sx[i], sy[i]), bCell = cellOf(ex[i], ey[i]);
+    c1[i] = aCell;
+    c2[i] = bCell;
+    pos1[i] = grid[aCell].length;
+    grid[aCell].push(i);
+    if (bCell !== aCell) {
+      pos2[i] = grid[bCell].length;
+      grid[bCell].push(i);
+    }
   }
 
-  const used = new Uint8Array(n);
+  const removeFromBucket = (cell, pos) => {
+    const bucket = grid[cell];
+    const lastIdx = bucket.length - 1;
+    const moved = bucket[lastIdx];
+    bucket.pop();
+    if (pos !== lastIdx) {
+      bucket[pos] = moved;
+      if (c1[moved] === cell) pos1[moved] = pos;
+      else pos2[moved] = pos;
+    }
+  };
+
   const out = new Array(n);
   let px = minX, py = minY;
 
@@ -699,8 +885,9 @@ function optimizeStrokes(lines) {
     const cx0 = Math.max(0, Math.min(G - 1, Math.floor((px - minX) * invW)));
     const cy0 = Math.max(0, Math.min(G - 1, Math.floor((py - minY) * invH)));
 
-    // Expand square rings around current pen cell until we find a guaranteed best
-    for (let rad = 0; rad < G; rad++) {
+    // Expand square rings around current pen cell; check one extra ring after first hit
+    let foundRad = G;
+    for (let rad = 0; rad < G && rad <= foundRad + 1; rad++) {
       const x0 = Math.max(0, cx0 - rad), x1 = Math.min(G - 1, cx0 + rad);
       const y0 = Math.max(0, cy0 - rad), y1 = Math.min(G - 1, cy0 + rad);
       for (let cy = y0; cy <= y1; cy++) {
@@ -709,7 +896,6 @@ function optimizeStrokes(lines) {
           const bucket = grid[cy * G + cx];
           for (let k = 0; k < bucket.length; k++) {
             const i = bucket[k];
-            if (used[i]) continue;
             const d0 = (sx[i] - px) ** 2 + (sy[i] - py) ** 2;
             if (d0 < bestDist) { bestDist = d0; best = i; rev = false; }
             const d1 = (ex[i] - px) ** 2 + (ey[i] - py) ** 2;
@@ -717,20 +903,14 @@ function optimizeStrokes(lines) {
           }
         }
       }
-      if (best !== -1 && rad >= 1) break;
+      if (best !== -1 && foundRad === G) foundRad = rad;
+      if (bestDist === 0) break;
     }
 
-    if (best === -1) {
-      for (let i = 0; i < n; i++) {
-        if (used[i]) continue;
-        const d0 = (sx[i] - px) ** 2 + (sy[i] - py) ** 2;
-        if (d0 < bestDist) { bestDist = d0; best = i; rev = false; }
-        const d1 = (ex[i] - px) ** 2 + (ey[i] - py) ** 2;
-        if (d1 < bestDist) { bestDist = d1; best = i; rev = true; }
-      }
-    }
+    // Swap-pop consumed stroke from its bucket(s) in O(1)
+    removeFromBucket(c1[best], pos1[best]);
+    if (pos2[best] !== -1) removeFromBucket(c2[best], pos2[best]);
 
-    used[best] = 1;
     const seg = lines[best];
     if (rev) {
       const rseg = seg.slice().reverse();
@@ -744,21 +924,226 @@ function optimizeStrokes(lines) {
   return out;
 }
 
-/* ---------- Plot Geometry & 4-Layer Inkscape SVG Builder ---------- */
-function buildPlot(st) {
-  const paper = PAPERS[st.paper] || PAPERS.A4;
+/* ---------- Single-Stroke Vector Font (Hershey-like drafting glyphs, 0..4 x 0..8) ---------- */
+const GLYPH_RAW = {
+  A: '08 20 48,15 35', B: '08 00 30 41 43 34 04,34 45 47 38 08', C: '41 30 10 01 07 18 38 47',
+  D: '08 00 20 42 46 28 08', E: '40 00 08 48,04 34', F: '40 00 08,04 34',
+  G: '41 30 10 01 07 18 38 47 44 24', H: '00 08,40 48,04 44', I: '00 20,10 18,08 28',
+  J: '10 40,30 37 28 18 07', K: '00 08,40 04 48', L: '00 08 48',
+  M: '08 00 35 60 68', N: '08 00 48 40', O: '10 30 41 47 38 18 07 01 10',
+  P: '08 00 30 41 43 34 04', Q: '10 30 41 47 38 18 07 01 10,26 48', R: '08 00 30 41 43 34 04,24 48',
+  S: '41 30 10 01 03 14 34 45 47 38 18 07', T: '00 40,20 28', U: '00 07 18 38 47 40',
+  V: '00 28 40', W: '00 18 33 58 60', X: '00 48,40 08', Y: '00 24 40,24 28', Z: '00 40 08 48',
+  0: '10 30 41 47 38 18 07 01 10', 1: '12 20 28,08 48', 2: '02 10 30 41 43 08 48',
+  3: '01 10 30 41 43 34 14,34 45 47 38 18 07', 4: '38 30 05 45', 5: '40 00 03 33 44 47 38 18 07',
+  6: '30 10 02 07 18 38 47 45 34 04', 7: '00 40 18', 8: '14 03 01 10 30 41 43 34 14 05 07 18 38 47 45 34',
+  9: '44 14 03 01 10 30 41 46 38 18', h: '00 08,04 13 33 44 48',
+  '.': '07 17 18 08 07', ',': '17 18 09', ':': '02 12 13 03 02,06 16 17 07 06',
+  '-': '04 34', '–': '04 44', '·': '13 23 24 14 13', '°': '00 10 21 12 01 00',
+  '/': '08 40', '+': '22 26,04 44', '(': '20 12 16 28', ')': '00 12 16 08',
+  "'": '10 12', '&': '48 03 01 10 20 31 32 05 07 18 28 45',
+  '©': '20 40 62 66 48 28 06 02 20,42 32 23 25 36 46',
+};
+const GLYPHS = {};
+for (const [ch, spec] of Object.entries(GLYPH_RAW)) {
+  let maxX = 0;
+  const strokes = spec.split(',').map(part =>
+    part.trim().split(' ').map(tok => {
+      const gx = +tok[0], gy = +tok[1];
+      if (gx > maxX) maxX = gx;
+      return [gx, gy];
+    }),
+  );
+  GLYPHS[ch] = { adv: maxX + 1.8, strokes };
+}
+const EXTRA_ASCII = { Ł: 'L', ł: 'L', Ø: 'O', ø: 'O', Đ: 'D', đ: 'D', ß: 'SS', Æ: 'AE', æ: 'AE', Œ: 'OE', œ: 'OE' };
+function normPlotText(str) {
+  return String(str)
+    .replace(/[ŁłØøĐđßÆæŒœ]/g, c => EXTRA_ASCII[c])
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/—/g, '–').replace(/[’‘]/g, "'");
+}
+function measureVectorText(str, capH, tracking = 0) {
+  const s = capH / 8;
+  const txt = normPlotText(str);
+  let units = 0;
+  for (let i = 0; i < txt.length; i++) {
+    const ch = txt[i];
+    if (ch === ' ') { units += 3.6 + tracking; continue; }
+    const g = GLYPHS[ch] || GLYPHS[ch.toUpperCase()];
+    units += (g ? g.adv : 4) + tracking;
+  }
+  return Math.max(0, (units - 1.8 - tracking) * s);
+}
+function vectorTextStrokes(str, x, baselineY, capH, align = 'left', tracking = 0) {
+  const s = capH / 8;
+  const txt = normPlotText(str);
+  const totalW = align === 'left' ? 0 : measureVectorText(txt, capH, tracking);
+  let cx = align === 'center' ? x - totalW / 2 : align === 'right' ? x - totalW : x;
+  const topY = baselineY - capH;
+  const out = [];
+  for (let i = 0; i < txt.length; i++) {
+    const ch = txt[i];
+    if (ch === ' ') { cx += (3.6 + tracking) * s; continue; }
+    const g = GLYPHS[ch] || GLYPHS[ch.toUpperCase()];
+    if (!g) { cx += (4 + tracking) * s; continue; }
+    for (let k = 0; k < g.strokes.length; k++) {
+      const st = g.strokes[k];
+      const poly = new Array(st.length);
+      for (let j = 0; j < st.length; j++) poly[j] = [cx + st[j][0] * s, topY + st[j][1] * s];
+      out.push(poly);
+    }
+    cx += (g.adv + tracking) * s;
+  }
+  return out;
+}
+
+/* ---------- Static Projected Geometry Cache per (data, paper) ---------- */
+const staticGeomCache = new WeakMap();
+function getStaticGeom(d, paperKey, rx, ry, toPaper) {
+  let byPaper = staticGeomCache.get(d);
+  if (!byPaper) staticGeomCache.set(d, (byPaper = Object.create(null)));
+  if (byPaper[paperKey]) return byPaper[paperKey];
+
+  // 1. Roads layer (clipped to mapBox world bounds)
+  const rawRoads = [];
+  for (const r of d.roads) {
+    const clipped = clipSeg(r.a, r.b, -rx, -ry, rx, ry);
+    if (!clipped) continue;
+    const p0 = toPaper(clipped[0]), p1 = toPaper(clipped[1]);
+    if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) >= 0.4) rawRoads.push([p0, p1]);
+  }
+  const roadStrokes = chainSegments(rawRoads, 0.12);
+
+  // 3. Buildings layer: crisp outlines clipped to map frame (omitting tile seams)
+  const seamEdge = (b, p, q) =>
+    (b.seams?.x?.some(x => Math.abs(p[0] - x) < 0.01 && Math.abs(q[0] - x) < 0.01)) ||
+    (b.seams?.y?.some(y => Math.abs(p[1] - y) < 0.01 && Math.abs(q[1] - y) < 0.01));
+
+  const rawBuildingEdges = [];
+  for (const b of d.buildings) {
+    for (const ring of b.rings) {
+      const cr = clipPoly(ring, -rx, -ry, rx, ry);
+      if (cr.length < 3) continue;
+      for (let i = 0; i < cr.length; i++) {
+        const p = cr[i], q = cr[(i + 1) % cr.length];
+        if (seamEdge(b, p, q)) continue;
+        const p0 = toPaper(p), p1 = toPaper(q);
+        if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) >= 0.15) {
+          rawBuildingEdges.push([p0, p1]);
+        }
+      }
+    }
+  }
+  const buildingStrokes = chainSegments(rawBuildingEdges, 0.08);
+
+  const entry = { roadStrokes, buildingStrokes, roadStrokesOpt: null, buildingStrokesOpt: null };
+  byPaper[paperKey] = entry;
+  return entry;
+}
+
+/* ---------- Plot Geometry & 6-Layer Inkscape SVG Builder ---------- */
+function dPath(l) {
+  if (l.length === 2) return `M${l[0][0].toFixed(2)} ${l[0][1].toFixed(2)}L${l[1][0].toFixed(2)} ${l[1][1].toFixed(2)}`;
+  let out = `M${l[0][0].toFixed(2)} ${l[0][1].toFixed(2)}`;
+  for (let i = 1; i < l.length; i++) out += `L${l[i][0].toFixed(2)} ${l[i][1].toFixed(2)}`;
+  return out;
+}
+
+function strokesXml(strokes, compound = false) {
+  const n = strokes.length;
+  if (!n) return '';
+  if (compound) {
+    let d = '';
+    for (let i = 0; i < n; i++) {
+      const l = strokes[i];
+      if (l.length === 2) d += `M${l[0][0].toFixed(2)} ${l[0][1].toFixed(2)}L${l[1][0].toFixed(2)} ${l[1][1].toFixed(2)}`;
+      else d += dPath(l);
+    }
+    return `<path d="${d}"/>`;
+  }
+  let out = '';
+  for (let i = 0; i < n; i++) {
+    const l = strokes[i];
+    if (l.length === 2) out += `<path d="M${l[0][0].toFixed(2)} ${l[0][1].toFixed(2)}L${l[1][0].toFixed(2)} ${l[1][1].toFixed(2)}"/>`;
+    else out += `<path d="${dPath(l)}"/>`;
+  }
+  return out;
+}
+
+function flatSegmentsXml(flat, compound = false) {
+  const n = flat.length;
+  if (!n) return '';
+  if (compound) {
+    let d = '';
+    for (let i = 0; i < n; i += 4) {
+      d += `M${flat[i].toFixed(2)} ${flat[i + 1].toFixed(2)}L${flat[i + 2].toFixed(2)} ${flat[i + 3].toFixed(2)}`;
+    }
+    return `<path d="${d}"/>`;
+  }
+  let out = '';
+  for (let i = 0; i < n; i += 4) {
+    out += `<path d="M${flat[i].toFixed(2)} ${flat[i + 1].toFixed(2)}L${flat[i + 2].toFixed(2)} ${flat[i + 3].toFixed(2)}"/>`;
+  }
+  return out;
+}
+
+function flatToLines(flat) {
+  const n = flat.length >> 2;
+  const out = new Array(n);
+  for (let i = 0, j = 0; i < n; i++, j += 4) {
+    out[i] = [[flat[j], flat[j + 1]], [flat[j + 2], flat[j + 3]]];
+  }
+  return out;
+}
+
+function assembleSvg(p, roadStrokes, shadowStrokes, buildingStrokes, previewMode = false, shadowIsFlat = false) {
+  const { PW, PH, ink, isA3, isSq, ariaLabel, framePaths, accentPaths, titleStrokes, metaStrokes, fineStrokes } = p;
+  const layerXml = (id, label, color, strokes, sw, compound = false, isFlat = false) =>
+    `<g id="${id}" inkscape:groupmode="layer" inkscape:label="${escXml(label)}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">` +
+    (isFlat ? flatSegmentsXml(strokes, compound) : strokesXml(strokes, compound)) + '</g>';
+
+  const titleSw = isA3 ? 0.50 : isSq ? 0.30 : 0.38;
+  const metaSw = isA3 ? 0.28 : isSq ? 0.20 : 0.23;
+  const fineSw = isA3 ? 0.22 : isSq ? 0.16 : 0.19;
+  const labelInner =
+    `<g stroke-width="${titleSw}">${strokesXml(titleStrokes, previewMode)}</g>` +
+    `<g stroke-width="${metaSw}">${strokesXml(metaStrokes, previewMode)}</g>` +
+    `<g stroke-width="${fineSw}">${strokesXml(fineStrokes, previewMode)}</g>`;
+
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" ` +
+    `width="${PW}mm" height="${PH}mm" viewBox="0 0 ${PW} ${PH}" role="img" ` +
+    `aria-label="${escXml(ariaLabel)}">` +
+    layerXml('layer-roads', '1 roads', ink.roads, roadStrokes, isA3 ? 0.24 : 0.18, previewMode) +
+    layerXml('layer-shadows', '2 shadows', ink.shadows, shadowStrokes, isA3 ? 0.28 : 0.22, previewMode, shadowIsFlat) +
+    layerXml('layer-buildings', '3 buildings', ink.buildings, buildingStrokes, isA3 ? 0.42 : 0.34, previewMode) +
+    layerXml('layer-frame', '4 frame', ink.frame, framePaths, isA3 ? 0.36 : 0.28, previewMode) +
+    layerXml('layer-accent', '5 accent', ink.accent, accentPaths, isA3 ? 0.52 : 0.40, previewMode) +
+    `<g id="layer-labels" inkscape:groupmode="layer" inkscape:label="6 labels" fill="none" stroke="${ink.frame}" stroke-linecap="round" stroke-linejoin="round">${labelInner}</g>` +
+    '</svg>'
+  );
+}
+
+function buildPlot(st, { optimize = false } = {}) {
+  const paperKey = PAPERS[st.paper] ? st.paper : 'A4';
+  const paper = PAPERS[paperKey];
   const ink = INKS[st.ink] || INKS.mono;
   const PW = paper.w, PH = paper.h;
   const d = st.data;
   const R = d.R;
+  const isDemo = Boolean(d.fallback);
+  const plotName = isDemo ? DEMO_PLACE.name : (st.name || 'City Block');
+  const plotLat = isDemo ? DEMO_PLACE.lat : st.lat;
+  const plotLon = isDemo ? DEMO_PLACE.lon : st.lon;
 
   // Sheet geometry (mm): balanced margins on all 4 sides
   let M, mapBox, footerY;
-  if (st.paper === 'Square') {
+  if (paperKey === 'Square') {
     M = 12;
     mapBox = { x: M, y: M, w: PW - 2 * M, h: 152 };
     footerY = mapBox.y + mapBox.h + 5;
-  } else if (st.paper === 'A3') {
+  } else if (paperKey === 'A3') {
     M = 18;
     const mapS = PW - 2 * M; // 261 mm
     mapBox = { x: M, y: M, w: mapS, h: mapS };
@@ -779,78 +1164,43 @@ function buildPlot(st) {
   const toPaper = ([x, y]) => [mapCx + x * mmPerM, mapCy - y * mmPerM];
 
   // Active solar hours for the chosen date & mode
-  const bounds = daylightBounds(st.lat, st.lon, st.doy);
+  const bounds = daylightBounds(plotLat, plotLon, st.doy);
   const activeHours = [];
   if (st.stepMode === 'single') {
-    const p = solarPosition(st.lat, st.lon, st.doy, st.hour);
+    const p = solarPosition(plotLat, plotLon, st.doy, st.hour);
     if (p.altDeg >= 5) activeHours.push({ hour: st.hour, sun: p, angle: hourHatchAngle(st.hour) });
   } else {
     const step = st.stepMode === '2h' ? 2 : 1;
     for (let h = 4; h <= 20; h += step) {
-      const p = solarPosition(st.lat, st.lon, st.doy, h);
+      const p = solarPosition(plotLat, plotLon, st.doy, h);
       if (p.altDeg >= 5) activeHours.push({ hour: h, sun: p, angle: hourHatchAngle(h) });
     }
   }
 
-  // 1. Roads layer (clipped to mapBox world bounds)
-  const rawRoads = [];
-  for (const r of d.roads) {
-    const clipped = clipSeg(r.a, r.b, -rx, -ry, rx, ry);
-    if (!clipped) continue;
-    const p0 = toPaper(clipped[0]), p1 = toPaper(clipped[1]);
-    if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) >= 0.4) rawRoads.push([p0, p1]);
-  }
-  const roadStrokes = optimizeStrokes(chainSegments(rawRoads, 0.12));
+  // Cached static roads & buildings geometry per (data, paper)
+  const staticGeom = getStaticGeom(d, paperKey, rx, ry, toPaper);
+  let roadStrokes = staticGeom.roadStrokes;
+  let buildingStrokes = staticGeom.buildingStrokes;
 
-  // 2. Shadows layer: angle-stepped cross-hatching clipped to roofs & drawing frame
+  // 2. Shadows layer: angle-stepped cross-hatching clipped to roofs & drawing frame (flat [x0,y0,x1,y1,...])
   const stepWorld = st.spacing / mmPerM;
   const maxShadowLen = R * 0.72; // keeps very low-sun shadows dramatic without blacking out the sheet
-  const rawShadowPaper = [];
+  const rawShadowFlat = [];
+  const shadowInkAcc = { mm: 0 };
   for (const entry of activeHours) {
-    const segs = buildHourHatches(d.buildings, entry.sun, entry.angle, stepWorld, rx, ry, maxShadowLen);
-    for (let i = 0; i < segs.length; i++) {
-      const p0 = toPaper(segs[i][0]), p1 = toPaper(segs[i][1]);
-      if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) >= 0.35) {
-        rawShadowPaper.push([p0, p1]);
-      }
-    }
+    buildHourHatches(d.buildings, entry.sun, entry.angle, stepWorld, rx, ry, maxShadowLen, rawShadowFlat, mapCx, mapCy, mmPerM, 0.35, shadowInkAcc);
   }
-  const unoptUp = penUpLength(rawShadowPaper);
-  const shadowStrokes = optimizeStrokes(rawShadowPaper);
-  const optUp = penUpLength(shadowStrokes);
 
-  // 3. Buildings layer: crisp outlines clipped to map frame (omitting tile seams)
-  const seamEdge = (b, p, q) =>
-    (b.seams?.x?.some(x => Math.abs(p[0] - x) < 0.01 && Math.abs(q[0] - x) < 0.01)) ||
-    (b.seams?.y?.some(y => Math.abs(p[1] - y) < 0.01 && Math.abs(q[1] - y) < 0.01));
-
-  const rawBuildingEdges = [];
-  for (const b of d.buildings) {
-    for (const ring of b.rings) {
-      const cr = clipPoly(ring, -rx, -ry, rx, ry);
-      if (cr.length < 3) continue;
-      for (let i = 0; i < cr.length; i++) {
-        const p = cr[i], q = cr[(i + 1) % cr.length];
-        if (seamEdge(b, p, q)) continue;
-        // Skip edges lying directly on the vertical crop if they are artificial clip edges?
-        // Actually keeping outer map-border cuts closed looks crisp against the frame.
-        const p0 = toPaper(p), p1 = toPaper(q);
-        if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) >= 0.15) {
-          rawBuildingEdges.push([p0, p1]);
-        }
-      }
-    }
-  }
-  const buildingStrokes = optimizeStrokes(chainSegments(rawBuildingEdges, 0.08));
-
-  // 4. Frame, registration ticks, solar-arc compass rose, scale bar & architectural caption
+  // 4. Frame (pure black/navy) & 5. Accent (pure red)
   const framePaths = [];
   const accentPaths = [];
   const bx0 = mapBox.x, by0 = mapBox.y, bx1 = mapBox.x + mapBox.w, by1 = mapBox.y + mapBox.h;
   // Crisp map border
   framePaths.push([[bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1], [bx0, by0]]);
   // Subtle outer crop / registration ticks at the 4 corners
-  const tk = st.paper === 'A3' ? 4 : 3;
+  const isSq = paperKey === 'Square';
+  const isA3 = paperKey === 'A3';
+  const tk = isA3 ? 4 : 3;
   const gp = 1.5;
   framePaths.push([[bx0 - gp - tk, by0], [bx0 - gp, by0]], [[bx0, by0 - gp - tk], [bx0, by0 - gp]]);
   framePaths.push([[bx1 + gp, by0], [bx1 + gp + tk, by0]], [[bx1, by0 - gp - tk], [bx1, by0 - gp]]);
@@ -858,8 +1208,6 @@ function buildPlot(st) {
   framePaths.push([[bx1 + gp, by1], [bx1 + gp + tk, by1]], [[bx1, by1 + gp], [bx1, by1 + gp + tk]]);
 
   // Solar-arc compass rose in the bottom-right footer
-  const isSq = st.paper === 'Square';
-  const isA3 = st.paper === 'A3';
   const roseR = isSq ? 11.5 : isA3 ? 28 : 20;
   const roseCx = bx1 - roseR - (isSq ? 2 : 4);
   const roseCy = isSq ? footerY + roseR + 2.5 : (footerY + (PH - M)) / 2;
@@ -888,26 +1236,26 @@ function buildPlot(st) {
     [roseCx + 1.3, roseCy - roseR + 1.8],
   ]);
 
-  // Exact stereographic / equidistant polar sun-path arc: r = roseR * (1 - altDeg / 90)
+  // Exact stereographic / equidistant polar sun-path arc + stroked hour-dot circles (Layer 5 Accent)
   const sunPolar = p => {
     const rr = roseR * Math.max(0, 1 - p.altDeg / 90);
     return [roseCx + Math.sin(p.az) * rr, roseCy - Math.cos(p.az) * rr];
   };
   const arcPts = [];
   for (let h = 0; h <= 24; h += 0.2) {
-    const p = solarPosition(st.lat, st.lon, st.doy, h);
+    const p = solarPosition(plotLat, plotLon, st.doy, h);
     if (p.altDeg >= 0) arcPts.push(sunPolar(p));
   }
   if (arcPts.length >= 2) accentPaths.push(arcPts);
 
-  // Hour markers along the solar arc
-  const hourDots = [];
   for (const entry of activeHours) {
     const [hx, hy] = sunPolar(entry.sun);
-    hourDots.push({ x: hx, y: hy, hour: entry.hour });
+    const r = st.stepMode === 'single' ? (isA3 ? 1.6 : 1.15) : (isA3 ? 0.9 : 0.68);
+    accentPaths.push(circlePoly(hx, hy, r, 16));
+    if (st.stepMode === 'single') accentPaths.push(circlePoly(hx, hy, r * 0.48, 12));
   }
 
-  // Hatch-angle swatch key (on A4 and A3)
+  // Hatch-angle swatch key (on A4 and A3): outer boxes in layer 4 frame, hatch lines in layer 2 shadows
   const swatchLines = [];
   const swatchLabels = [];
   if (!isSq && activeHours.length > 0) {
@@ -920,13 +1268,12 @@ function buildPlot(st) {
       const entry = activeHours[idx];
       const sx0 = bx0 + i * (swSize + swGap);
       framePaths.push([[sx0, swY], [sx0 + swSize, swY], [sx0 + swSize, swY + swSize], [sx0, swY + swSize], [sx0, swY]]);
-      // Draw 3 mini hatch lines inside swatch at exact hour angle
+      // Draw 3 mini hatch lines inside swatch at exact hour angle (placed in layer 2 shadows)
       const rad = entry.angle * DEG;
       const ca = Math.cos(rad), sa = Math.sin(rad);
       const scx = sx0 + swSize / 2, scy = swY + swSize / 2;
       const half = swSize * 0.42;
       for (const off of [-swSize * 0.24, 0, swSize * 0.24]) {
-        // World y-up to paper y-down means angle flips vertically
         const ox = -sa * off, oy = -ca * off;
         const dx = ca * half, dy = -sa * half;
         const cseg = clipSeg([scx + ox - dx, scy + oy - dy], [scx + ox + dx, scy + oy + dy], sx0 + 0.4, swY + 0.4, sx0 + swSize - 0.4, swY + swSize - 0.4);
@@ -939,25 +1286,15 @@ function buildPlot(st) {
   // Scale bar (50m or 100m depending on block radius)
   const scaleM = R <= 140 ? 50 : 100;
   const scaleW = scaleM * mmPerM;
-  const scaleY = PH - M - (isSq ? 1.5 : isA3 ? 4 : 2.5);
-  const scaleX = isSq ? roseCx - roseR - 8 - scaleW : bx0;
-  if (scaleX > bx0 + 5 || !isSq) {
-    const sx = isSq ? bx0 : bx0;
-    const sy = isSq ? PH - M - 1 : footerY + (isA3 ? 28 : 20);
-    framePaths.push([[sx, sy], [sx + scaleW, sy]]);
-    framePaths.push([[sx, sy - 1.5], [sx, sy + 1.5]]);
-    framePaths.push([[sx + scaleW / 2, sy - 1], [sx + scaleW / 2, sy + 1]]);
-    framePaths.push([[sx + scaleW, sy - 1.5], [sx + scaleW, sy + 1.5]]);
-  }
+  const scaleLineY = isSq ? PH - M - 1 : footerY + (isA3 ? 28 : 20);
+  framePaths.push([[bx0, scaleLineY], [bx0 + scaleW, scaleLineY]]);
+  framePaths.push([[bx0, scaleLineY - 1.5], [bx0, scaleLineY + 1.5]]);
+  framePaths.push([[bx0 + scaleW / 2, scaleLineY - 1], [bx0 + scaleW / 2, scaleLineY + 1]]);
+  framePaths.push([[bx0 + scaleW, scaleLineY - 1.5], [bx0 + scaleW, scaleLineY + 1.5]]);
 
-  // Build SVG string
-  const dPath = l => 'M' + l.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L');
-  const layerXml = (id, label, color, strokes, sw, extra = '') =>
-    `<g id="${id}" inkscape:groupmode="layer" inkscape:label="${escXml(label)}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">` +
-    strokes.map(l => `<path d="${dPath(l)}"/>`).join('') + extra + '</g>';
-
-  const latStr = `${Math.abs(st.lat).toFixed(4)}°${st.lat >= 0 ? 'N' : 'S'}`;
-  const lonStr = `${Math.abs(st.lon).toFixed(4)}°${st.lon >= 0 ? 'E' : 'W'}`;
+  // 6. Labels layer: single-stroke vector glyph paths (zero <text> elements)
+  const latStr = `${Math.abs(plotLat).toFixed(4)}°${plotLat >= 0 ? 'N' : 'S'}`;
+  const lonStr = `${Math.abs(plotLon).toFixed(4)}°${plotLon >= 0 ? 'E' : 'W'}`;
   const dateStr = `${doyToLabel(st.doy).toUpperCase()} · DOY ${st.doy}`;
   const modeStr = st.stepMode === 'single'
     ? (activeHours.length ? `${fmtHour(st.hour)} SOLAR · ALT ${activeHours[0].sun.altDeg.toFixed(1)}° · AZ ${Math.round(activeHours[0].sun.azDeg)}°` : `${fmtHour(st.hour)} SOLAR · BELOW 5°`)
@@ -965,79 +1302,108 @@ function buildPlot(st) {
       ? `${fmtHour(activeHours[0].hour)}–${fmtHour(activeHours[activeHours.length - 1].hour)} SOLAR · ${st.stepMode.toUpperCase()} STEP · MAX ${bounds.maxAlt.toFixed(1)}°`
       : 'SUN BELOW 5° ALL DAY');
 
-  const titleName = (st.name || 'City Block').toUpperCase();
+  const titleName = plotName.toUpperCase();
   const maxTitleW = roseCx - roseR - bx0 - (isSq ? 6 : 12);
-  let titleSize = isSq ? 6.4 : isA3 ? 12.5 : 9.2;
-  // Rough monospace char width ≈ 0.62 * fontSize
-  while (titleName.length * titleSize * 0.62 > maxTitleW && titleSize > (isSq ? 3.8 : 5.2)) titleSize -= 0.4;
-  const metaSize = isSq ? 2.4 : isA3 ? 3.4 : 2.7;
-  const tinySize = isSq ? 2.1 : isA3 ? 2.8 : 2.3;
+  let titleCapH = (isSq ? 6.4 : isA3 ? 12.5 : 9.2) * 0.72;
+  const minTitleCapH = (isSq ? 3.4 : 4.4) * 0.72;
+  while (measureVectorText(titleName, titleCapH, 0.35) > maxTitleW && titleCapH > minTitleCapH) {
+    titleCapH -= 0.25;
+  }
+  const metaCapH = (isSq ? 2.4 : isA3 ? 3.4 : 2.7) * 0.72;
+  const tinyCapH = (isSq ? 2.1 : isA3 ? 2.8 : 2.3) * 0.72;
+  const cardCapH = (isSq ? 2.2 : isA3 ? 3.2 : 2.5) * 0.72;
 
   const titleY = isSq ? footerY + 7.5 : PH - M - (isA3 ? 22 : 16);
   const metaY1 = titleY + (isSq ? 4.8 : isA3 ? 8 : 6.2);
   const metaY2 = metaY1 + (isSq ? 3.8 : isA3 ? 5.6 : 4.4);
-  const scaleLineY = isSq ? PH - M - 1 : footerY + (isA3 ? 28 : 20);
 
-  let frameExtras = '';
-  // Accent sun-path arc & dots inside layer 4
-  if (accentPaths.length) {
-    frameExtras += accentPaths.map(l => `<path d="${dPath(l)}" stroke="${ink.accent}" stroke-width="${isA3 ? 0.55 : 0.42}"/>`).join('');
-  }
-  for (const pt of hourDots) {
-    const r = st.stepMode === 'single' ? (isA3 ? 1.8 : 1.3) : (isA3 ? 0.95 : 0.72);
-    frameExtras += `<circle cx="${pt.x.toFixed(2)}" cy="${pt.y.toFixed(2)}" r="${r}" fill="${ink.accent}" stroke="none"/>`;
-  }
-  // Mini swatch hatch lines
-  if (swatchLines.length) {
-    frameExtras += swatchLines.map(l => `<path d="${dPath(l)}" stroke="${ink.shadows}" stroke-width="0.22"/>`).join('');
-  }
-
-  // Labels inside frame layer
-  const fontFam = `'Space Mono', ui-monospace, Menlo, monospace`;
-  let labelsXml = `<g fill="${ink.frame}" stroke="none" font-family="${fontFam}">`;
-  labelsXml += `<text x="${bx0.toFixed(2)}" y="${titleY.toFixed(2)}" font-size="${titleSize.toFixed(1)}" font-weight="700" letter-spacing="0.3">${escXml(titleName)}</text>`;
-  labelsXml += `<text x="${bx0.toFixed(2)}" y="${metaY1.toFixed(2)}" font-size="${metaSize.toFixed(1)}">${escXml(`${latStr}  ${lonStr}  ·  ${dateStr}`)}</text>`;
-  labelsXml += `<text x="${bx0.toFixed(2)}" y="${metaY2.toFixed(2)}" font-size="${tinySize.toFixed(1)}" opacity="0.72">${escXml(`${modeStr}  ·  HATCH ${st.spacing.toFixed(1)} MM`)}</text>`;
-  // Scale bar label
-  labelsXml += `<text x="${(bx0 + scaleW + 2.2).toFixed(2)}" y="${(scaleLineY + tinySize * 0.35).toFixed(2)}" font-size="${tinySize.toFixed(1)}" opacity="0.72">${scaleM} M · ${d.fallback ? 'FALLBACK BLOCK' : '© OSM'}</text>`;
-  // Compass cardinal letters
-  const cardSz = isSq ? 2.2 : isA3 ? 3.2 : 2.5;
-  labelsXml += `<text x="${roseCx.toFixed(2)}" y="${(roseCy - roseR - 3.6).toFixed(2)}" font-size="${cardSz}" font-weight="700" text-anchor="middle">N</text>`;
-  labelsXml += `<text x="${(roseCx + roseR + 2.4).toFixed(2)}" y="${(roseCy + cardSz * 0.35).toFixed(2)}" font-size="${cardSz}" opacity="0.7">E</text>`;
-  labelsXml += `<text x="${roseCx.toFixed(2)}" y="${(roseCy + roseR + cardSz + 1.8).toFixed(2)}" font-size="${cardSz}" text-anchor="middle" opacity="0.7">S</text>`;
-  labelsXml += `<text x="${(roseCx - roseR - 2.4).toFixed(2)}" y="${(roseCy + cardSz * 0.35).toFixed(2)}" font-size="${cardSz}" text-anchor="end" opacity="0.7">W</text>`;
+  const titleStrokes = vectorTextStrokes(titleName, bx0, titleY, titleCapH, 'left', 0.35);
+  const metaStrokes = [
+    ...vectorTextStrokes(`${latStr}  ${lonStr}  ·  ${dateStr}`, bx0, metaY1, metaCapH, 'left'),
+    ...vectorTextStrokes('N', roseCx, roseCy - roseR - 3.2, cardCapH, 'center'),
+  ];
+  const fineStrokes = [
+    ...vectorTextStrokes(`${modeStr}  ·  HATCH ${st.spacing.toFixed(1)} MM`, bx0, metaY2, tinyCapH, 'left'),
+    ...vectorTextStrokes(`${scaleM} M · ${isDemo ? 'DEMO BLOCK' : '© OSM'}`, bx0 + scaleW + 2.2, scaleLineY + tinyCapH * 0.45, tinyCapH, 'left'),
+    ...vectorTextStrokes('E', roseCx + roseR + 2.4, roseCy + cardCapH * 0.45, cardCapH, 'left'),
+    ...vectorTextStrokes('S', roseCx, roseCy + roseR + cardCapH + 1.8, cardCapH, 'center'),
+    ...vectorTextStrokes('W', roseCx - roseR - 2.4, roseCy + cardCapH * 0.45, cardCapH, 'right'),
+  ];
   for (const sl of swatchLabels) {
-    labelsXml += `<text x="${sl.x.toFixed(2)}" y="${sl.y.toFixed(2)}" font-size="${(tinySize * 0.85).toFixed(1)}" text-anchor="middle" opacity="0.72">${escXml(sl.t)}</text>`;
+    fineStrokes.push(...vectorTextStrokes(sl.t, sl.x, sl.y, tinyCapH * 0.85, 'center'));
   }
-  labelsXml += '</g>';
 
-  const svgStr =
-    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" ` +
-    `width="${PW}mm" height="${PH}mm" viewBox="0 0 ${PW} ${PH}" role="img" ` +
-    `aria-label="${escXml(`Solar shadow plotter drawing of ${st.name} on ${doyToLabel(st.doy)}`)}">` +
-    layerXml('layer-roads', '1 roads', ink.roads, roadStrokes, isA3 ? 0.24 : 0.18) +
-    layerXml('layer-shadows', '2 shadows', ink.shadows, shadowStrokes, isA3 ? 0.28 : 0.22) +
-    layerXml('layer-buildings', '3 buildings', ink.buildings, buildingStrokes, isA3 ? 0.42 : 0.34) +
-    layerXml('layer-frame', '4 frame', ink.frame, framePaths, isA3 ? 0.36 : 0.28, frameExtras + labelsXml) +
-    '</svg>';
+  // Combine shadow hatches + legend swatch hatches into layer 2 shadows
+  for (let i = 0; i < swatchLines.length; i++) {
+    const seg = swatchLines[i];
+    rawShadowFlat.push(seg[0][0], seg[0][1], seg[1][0], seg[1][1]);
+    shadowInkAcc.mm += polylineLength(seg);
+  }
+  const shadowCount = rawShadowFlat.length >> 2;
+  let shadowStrokes = rawShadowFlat;
+  let shadowIsFlat = true;
+  let savedPct = 0;
 
-  const inkMm = [...roadStrokes, ...shadowStrokes, ...buildingStrokes, ...framePaths].reduce((s, l) => s + polylineLength(l), 0);
-  const totalStrokes = roadStrokes.length + shadowStrokes.length + buildingStrokes.length + framePaths.length;
-  const savedPct = unoptUp > 1 ? Math.max(0, Math.round((1 - optUp / unoptUp) * 100)) : 0;
+  if (optimize) {
+    if (!staticGeom.roadStrokesOpt) staticGeom.roadStrokesOpt = optimizeStrokes(staticGeom.roadStrokes);
+    if (!staticGeom.buildingStrokesOpt) staticGeom.buildingStrokesOpt = optimizeStrokes(staticGeom.buildingStrokes);
+    roadStrokes = staticGeom.roadStrokesOpt;
+    buildingStrokes = staticGeom.buildingStrokesOpt;
+    const rawShadowLines = flatToLines(rawShadowFlat);
+    const unoptUp = penUpLength(rawShadowLines);
+    shadowStrokes = optimizeStrokes(rawShadowLines);
+    shadowIsFlat = false;
+    const optUp = penUpLength(shadowStrokes);
+    savedPct = unoptUp > 1 ? Math.max(0, Math.round((1 - optUp / unoptUp) * 100)) : 0;
+  }
+
+  const ariaLabel = `Solar shadow plotter drawing of ${plotName} on ${doyToLabel(st.doy)}`;
+  const parts = {
+    PW, PH, ink, isA3, isSq, ariaLabel,
+    framePaths, accentPaths, titleStrokes, metaStrokes, fineStrokes,
+    staticGeom, rawShadowFlat,
+  };
+  const svgStr = assembleSvg(parts, roadStrokes, shadowStrokes, buildingStrokes, !optimize, shadowIsFlat);
+
+  const sumInk = arr => { let s = 0; for (let i = 0; i < arr.length; i++) s += polylineLength(arr[i]); return s; };
+  const labelStrokesCount = titleStrokes.length + metaStrokes.length + fineStrokes.length;
+  const inkMm = sumInk(roadStrokes) + shadowInkAcc.mm + sumInk(buildingStrokes) +
+    sumInk(framePaths) + sumInk(accentPaths) + sumInk(titleStrokes) + sumInk(metaStrokes) + sumInk(fineStrokes);
+  const totalStrokes = roadStrokes.length + shadowCount + buildingStrokes.length +
+    framePaths.length + accentPaths.length + labelStrokesCount;
 
   return {
     svg: svgStr,
+    optimizedSvg: optimize ? svgStr : null,
     PW, PH,
+    parts,
     stats: {
       hours: activeHours.length,
       maxAlt: bounds.maxAlt,
       strokes: totalStrokes,
-      shadowStrokes: shadowStrokes.length,
+      shadowStrokes: shadowCount,
       inkM: inkMm / 1000,
       savedPct,
+      optimized: optimize,
       buildings: d.buildings.length,
     },
   };
+}
+
+function optimizePlotForExport(plot) {
+  if (!plot) return null;
+  if (plot.optimizedSvg) return plot;
+  const { staticGeom, rawShadowFlat } = plot.parts;
+  if (!staticGeom.roadStrokesOpt) staticGeom.roadStrokesOpt = optimizeStrokes(staticGeom.roadStrokes);
+  if (!staticGeom.buildingStrokesOpt) staticGeom.buildingStrokesOpt = optimizeStrokes(staticGeom.buildingStrokes);
+  const rawShadowLines = flatToLines(rawShadowFlat);
+  const unoptUp = penUpLength(rawShadowLines);
+  const optShadows = optimizeStrokes(rawShadowLines);
+  const optUp = penUpLength(optShadows);
+  plot.stats.savedPct = unoptUp > 1 ? Math.max(0, Math.round((1 - optUp / unoptUp) * 100)) : 0;
+  plot.stats.optimized = true;
+  plot.optimizedSvg = assembleSvg(plot.parts, staticGeom.roadStrokesOpt, optShadows, staticGeom.buildingStrokesOpt, false, false);
+  return plot;
 }
 
 /* ---------- State & UI ---------- */
@@ -1058,16 +1424,23 @@ const state = {
 
 let lastPlot = null;
 let loadId = 0;
+let pendingRadius = null;
 let retryWith = null;
+let loadDemoWith = null;
 let renderRaf = 0;
+let renderTimer = 0;
 
-function setStatus(msg, mode = '', retry = null) {
+function setStatus(msg, mode = '', retry = null, loadDemo = null) {
   $('status').textContent = msg;
   if (mode) $('msg').dataset.state = mode; else delete $('msg').dataset.state;
   retryWith = retry;
+  loadDemoWith = loadDemo;
   $('retry').hidden = !retry;
+  $('load-demo').hidden = !loadDemo;
+  $('msg-actions').hidden = !retry && !loadDemo;
 }
 $('retry').onclick = () => retryWith?.();
+$('load-demo').onclick = () => loadDemoWith?.();
 
 function setBusy(on) {
   $('search').setAttribute('aria-busy', String(on));
@@ -1076,10 +1449,20 @@ function setBusy(on) {
 }
 
 function updateHash() {
+  if (state.data?.fallback) return;
   const stepToken = state.stepMode === 'single' ? `s${state.hour.toFixed(2).replace(/\.?0+$/, '')}` : state.stepMode;
   const hash = `#${state.lat.toFixed(5)},${state.lon.toFixed(5)},${state.R},${state.doy},${stepToken},${state.paper},${encodeURIComponent(state.name)}`;
   history.replaceState(null, '', hash);
   $('diorama-link').href = `../diorama/index.html#${state.lat.toFixed(5)},${state.lon.toFixed(5)},${state.R},${encodeURIComponent(state.name)}`;
+}
+
+function renderStats(s) {
+  const hourText = state.stepMode === 'single'
+    ? (s.hours ? `<b>${fmtHour(state.hour)}</b> solar` : `<b>below 5°</b>`)
+    : `<b>${s.hours}</b> solar hrs (max ${s.maxAlt.toFixed(1)}°)`;
+  $('stats').innerHTML =
+    `${hourText} · <b>${s.strokes.toLocaleString()}</b> strokes · <b>${s.inkM.toFixed(1)} m</b> ink` +
+    (s.savedPct > 0 ? ` · <b>${s.savedPct}%</b> pen-up saved` : '');
 }
 
 function syncControls() {
@@ -1108,9 +1491,9 @@ function syncControls() {
     b.setAttribute('aria-pressed', String(b.dataset.v === state.ink));
   });
   $('presets').querySelectorAll('button').forEach(b => {
-    b.setAttribute('aria-pressed', String(b.textContent === state.name));
+    b.setAttribute('aria-pressed', String(Boolean(state.data) && !state.data.fallback && b.textContent === state.name));
   });
-  $('radius').value = String(state.R);
+  $('radius').value = String(pendingRadius ?? state.R);
 }
 
 function renderNow() {
@@ -1121,63 +1504,97 @@ function renderNow() {
   document.documentElement.style.setProperty('--pw', `${paper.w}mm`);
   document.documentElement.style.setProperty('--ph', `${paper.h}mm`);
 
-  lastPlot = buildPlot(state);
+  // Skip stroke travel optimization during interactive preview; optimize lazily on SVG download
+  lastPlot = buildPlot(state, { optimize: false });
   $('sheet').innerHTML = lastPlot.svg;
-
-  const s = lastPlot.stats;
-  const hourText = state.stepMode === 'single'
-    ? (s.hours ? `<b>${fmtHour(state.hour)}</b> solar` : `<b>below 5°</b>`)
-    : `<b>${s.hours}</b> solar hrs (max ${s.maxAlt.toFixed(1)}°)`;
-  $('stats').innerHTML =
-    `${hourText} · <b>${s.strokes.toLocaleString()}</b> strokes · <b>${s.inkM.toFixed(1)} m</b> ink` +
-    (s.savedPct > 0 ? ` · <b>${s.savedPct}%</b> pen-up saved` : '');
+  renderStats(lastPlot.stats);
   updateHash();
 }
 
-function scheduleRender() {
+function scheduleRender(debounceMs = 0) {
+  clearTimeout(renderTimer);
   cancelAnimationFrame(renderRaf);
-  renderRaf = requestAnimationFrame(renderNow);
+  if (debounceMs > 0) {
+    renderTimer = setTimeout(() => {
+      renderTimer = 0;
+      renderRaf = requestAnimationFrame(renderNow);
+    }, debounceMs);
+  } else {
+    renderRaf = requestAnimationFrame(renderNow);
+  }
 }
 
-async function loadPlace(lat, lon, name) {
-  Object.assign(state, { lat, lon, name });
+function loadDemoBlock(R = state.R, retryTarget = null) {
+  ++loadId;
+  pendingRadius = null;
+  setBusy(false);
+  const data = fallbackBlock(R);
+  Object.assign(state, {
+    lat: DEMO_PLACE.lat,
+    lon: DEMO_PLACE.lon,
+    name: DEMO_PLACE.name,
+    R,
+    data,
+  });
+  const retryFn = retryTarget
+    ? () => loadPlace(retryTarget.lat, retryTarget.lon, retryTarget.name, retryTarget.R)
+    : null;
+  setStatus(`Showing ${DEMO_PLACE.name} (offline preview).`, 'warn', retryFn);
+  renderNow();
+}
+
+async function loadPlace(lat, lon, name, R = state.R) {
   const id = ++loadId;
+  pendingRadius = R;
   setBusy(true);
   setStatus(`Loading ${name}…`, 'loading');
   try {
     const data = await Promise.race([
-      loadArea(lat, lon, state.R),
+      loadArea(lat, lon, R),
       new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('Timeout'), { name: 'TimeoutError' })), 12000)),
     ]);
     if (id !== loadId) return;
-    if (!data.buildings.length) throw new Error('No buildings mapped here');
-    state.data = data;
-    setStatus(`${data.buildings.length} buildings, ${data.roads.length} road segments.`);
+    pendingRadius = null;
+    // Commit fetched place atomically after loadId guard
+    Object.assign(state, { lat, lon, name, R, data });
+    if (data.buildings.length === 0) {
+      setStatus(`No mapped buildings at ${name}. Try another place or wider radius.`, 'warn');
+    } else {
+      setStatus(`${data.buildings.length} buildings, ${data.roads.length} road segments.`);
+    }
     renderNow();
   } catch (err) {
     if (id !== loadId) return;
-    state.data = fallbackBlock(state.R);
-    setStatus(`Live map unavailable for ${name} — showing built-in architectural fallback block.`, 'warn', () => loadPlace(lat, lon, name));
-    renderNow();
+    pendingRadius = null;
+    syncControls();
+    setStatus(
+      `Live map unavailable for ${name}. Retry or load the built-in Demo Block.`,
+      'error',
+      () => loadPlace(lat, lon, name, R),
+      () => loadDemoBlock(R, { lat, lon, name, R }),
+    );
   } finally {
     if (id === loadId) setBusy(false);
   }
 }
 
 async function geocode(q) {
-  ++loadId;
+  const id = ++loadId;
   setBusy(true);
   setStatus(`Searching for “${q}”…`, 'loading');
   try {
     const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(q)}`, {
       signal: AbortSignal.timeout(10000),
     });
+    if (id !== loadId) return;
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const [hit] = await r.json();
+    if (id !== loadId) return;
     setBusy(false);
     if (!hit) return setStatus(`Nothing found for “${q}”. Try a street with its city.`, 'warn');
-    loadPlace(+hit.lat, +hit.lon, hit.name || hit.display_name.split(',')[0]);
+    loadPlace(+hit.lat, +hit.lon, hit.name || hit.display_name.split(',')[0], state.R);
   } catch (e) {
+    if (id !== loadId) return;
     setBusy(false);
     setStatus(`Place search unreachable — try a preset or retry.`, 'warn', () => geocode(q));
   }
@@ -1188,7 +1605,7 @@ for (const [name, lat, lon] of PRESETS) {
   const b = document.createElement('button');
   b.type = 'button';
   b.textContent = name;
-  b.onclick = () => loadPlace(lat, lon, name);
+  b.onclick = () => loadPlace(lat, lon, name, state.R);
   $('presets').append(b);
 }
 
@@ -1197,7 +1614,7 @@ for (const dp of DATE_PRESETS) {
   b.type = 'button';
   b.textContent = dp.label;
   b.dataset.doy = String(dp.doy);
-  b.onclick = () => { state.doy = dp.doy; scheduleRender(); };
+  b.onclick = () => { state.doy = dp.doy; scheduleRender(0); };
   $('date-presets').append(b);
 }
 
@@ -1214,7 +1631,7 @@ for (const [v, label] of [['1h', '1h'], ['2h', '2h'], ['single', 'Single hour']]
         state.hour = Math.round(((bounds.rise + bounds.set) / 2) * 4) / 4;
       }
     }
-    scheduleRender();
+    scheduleRender(0);
   };
   $('step-mode').append(b);
 }
@@ -1224,7 +1641,7 @@ for (const [k, p] of Object.entries(PAPERS)) {
   b.type = 'button';
   b.textContent = p.label;
   b.dataset.v = k;
-  b.onclick = () => { state.paper = k; scheduleRender(); };
+  b.onclick = () => { state.paper = k; scheduleRender(0); };
   $('paper-mode').append(b);
 }
 
@@ -1233,7 +1650,7 @@ for (const [k, v] of Object.entries(INKS)) {
   b.type = 'button';
   b.textContent = v.label;
   b.dataset.v = k;
-  b.onclick = () => { state.ink = k; scheduleRender(); };
+  b.onclick = () => { state.ink = k; scheduleRender(0); };
   $('ink-mode').append(b);
 }
 
@@ -1242,20 +1659,33 @@ $('search').addEventListener('submit', e => {
   const q = $('q').value.trim();
   if (q) geocode(q);
 });
-$('radius').onchange = e => { state.R = +e.target.value; loadPlace(state.lat, state.lon, state.name); };
-$('doy').oninput = e => { state.doy = +e.target.value; scheduleRender(); };
-$('hour').oninput = e => { state.hour = +e.target.value; scheduleRender(); };
-$('spacing').oninput = e => { state.spacing = +e.target.value; scheduleRender(); };
+$('radius').onchange = e => {
+  const nextR = +e.target.value;
+  if (state.data?.fallback) {
+    loadDemoBlock(nextR);
+  } else {
+    loadPlace(state.lat, state.lon, state.name, nextR);
+  }
+};
+$('doy').oninput = e => { state.doy = +e.target.value; syncControls(); scheduleRender(60); };
+$('hour').oninput = e => { state.hour = +e.target.value; syncControls(); scheduleRender(60); };
+$('spacing').oninput = e => { state.spacing = +e.target.value; syncControls(); scheduleRender(60); };
+$('doy').onchange = () => scheduleRender(0);
+$('hour').onchange = () => scheduleRender(0);
+$('spacing').onchange = () => scheduleRender(0);
 
 /* ---------- Exports: SVG, High-Res PNG, Print ---------- */
 function fileSlug() {
-  const place = (state.name || 'block').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const rawName = state.data?.fallback ? DEMO_PLACE.slug : (state.name || 'block');
+  const place = rawName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'block';
   return `shadow-plotter-${place}-doy${state.doy}-${state.paper.toLowerCase()}`;
 }
 
 $('dl-svg').onclick = () => {
   if (!lastPlot) return;
-  const blob = new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n` + lastPlot.svg], { type: 'image/svg+xml;charset=utf-8' });
+  optimizePlotForExport(lastPlot);
+  renderStats(lastPlot.stats);
+  const blob = new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n` + lastPlot.optimizedSvg], { type: 'image/svg+xml;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `${fileSlug()}.svg`;
@@ -1301,48 +1731,71 @@ function parseNum(s) {
   return Number.isFinite(n) ? n : null;
 }
 
-function applyHash() {
+function parseHash() {
   const raw = location.hash.slice(1);
-  if (!raw) return false;
+  if (!raw) return null;
   const parts = raw.split(',');
-  if (parts.length < 2) return false;
+  if (parts.length < 2) return null;
   const lat = parseNum(parts[0]), lon = parseNum(parts[1]);
-  if (lat === null || lon === null) return false;
-  state.lat = Math.max(-85, Math.min(85, lat));
-  state.lon = Math.max(-180, Math.min(180, lon));
+  if (lat === null || lon === null) return null;
+  const out = {
+    lat: Math.max(-85, Math.min(85, lat)),
+    lon: Math.max(-180, Math.min(180, lon)),
+  };
   const rVal = parseNum(parts[2]);
-  if (rVal !== null && [120, 200, 320].includes(rVal)) state.R = rVal;
+  if (rVal !== null && [120, 200, 320].includes(rVal)) out.R = rVal;
   const doyVal = parseNum(parts[3]);
-  if (doyVal !== null) state.doy = Math.max(1, Math.min(365, Math.round(doyVal)));
+  if (doyVal !== null) out.doy = Math.max(1, Math.min(365, Math.round(doyVal)));
   if (parts[4]) {
-    if (parts[4] === '1h' || parts[4] === '2h') state.stepMode = parts[4];
+    if (parts[4] === '1h' || parts[4] === '2h') out.stepMode = parts[4];
     else if (parts[4].startsWith('s')) {
       const hr = parseNum(parts[4].slice(1));
       if (hr !== null) {
-        state.stepMode = 'single';
-        state.hour = Math.max(5, Math.min(19, hr));
+        out.stepMode = 'single';
+        out.hour = Math.max(5, Math.min(19, hr));
       }
     }
   }
-  if (parts[5] && PAPERS[parts[5]]) state.paper = parts[5];
+  if (parts[5] && PAPERS[parts[5]]) out.paper = parts[5];
   if (parts.length >= 7) {
-    try { state.name = decodeURIComponent(parts.slice(6).join(',')) || state.name; } catch {}
+    try {
+      const decoded = decodeURIComponent(parts.slice(6).join(','));
+      if (decoded) out.name = decoded;
+    } catch {}
   }
-  return true;
+  return out;
 }
 
 function boot() {
-  applyHash();
+  const h = parseHash();
+  if (h) {
+    if (h.doy !== undefined) state.doy = h.doy;
+    if (h.stepMode !== undefined) state.stepMode = h.stepMode;
+    if (h.hour !== undefined) state.hour = h.hour;
+    if (h.paper !== undefined) state.paper = h.paper;
+  }
   syncControls();
-  loadPlace(state.lat, state.lon, state.name);
+  loadPlace(
+    h ? h.lat : state.lat,
+    h ? h.lon : state.lon,
+    h?.name ?? state.name,
+    h?.R ?? state.R,
+  );
 }
 
 window.addEventListener('hashchange', () => {
-  const prevLat = state.lat, prevLon = state.lon, prevR = state.R;
-  if (!applyHash()) return;
-  if (state.lat !== prevLat || state.lon !== prevLon || state.R !== prevR) {
-    loadPlace(state.lat, state.lon, state.name);
+  const h = parseHash();
+  if (!h) return;
+  if (h.doy !== undefined) state.doy = h.doy;
+  if (h.stepMode !== undefined) state.stepMode = h.stepMode;
+  if (h.hour !== undefined) state.hour = h.hour;
+  if (h.paper !== undefined) state.paper = h.paper;
+  const nextR = h.R ?? state.R;
+  const nextName = h.name ?? state.name;
+  if (h.lat !== state.lat || h.lon !== state.lon || nextR !== state.R || state.data?.fallback) {
+    loadPlace(h.lat, h.lon, nextName, nextR);
   } else {
+    state.name = nextName;
     renderNow();
   }
 });
