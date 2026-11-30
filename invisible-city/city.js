@@ -97,7 +97,7 @@ $('search').addEventListener('submit', async event => {
       generator: 'geosearch', ggscoord: `${lat}|${lon}`, ggsradius: String(radius),
       ggslimit: '6', ggsnamespace: '0',
       prop: 'extracts|coordinates|revisions', exintro: '1', explaintext: '1',
-      exchars: '700', exlimit: '6', colimit: '1', coprimary: 'primary', rvprop: 'ids'
+      exchars: '700', exlimit: '6', colimit: 'max', coprimary: 'primary', rvprop: 'ids'
     });
     const response = await fetch(`https://en.wikipedia.org/w/api.php?${params}`, {
       signal: controller.signal, credentials: 'omit', referrerPolicy: 'no-referrer'
