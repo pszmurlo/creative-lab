@@ -86,14 +86,16 @@
 </main>
 
 <script src="../shared-hour/hours.js"></script>
+<script src="brief.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const { store, pad2, hhmm, dayKey, sky, getPlace, promptFor } = Brief;
 const savedCfg = store.get('morning-slip', {});
-const cfg = Object.assign({ paper: 58, place: null }, savedCfg, {
+const cfg = Object.assign({ paper: 58 }, { paper: savedCfg.paper }, {
   sections: Object.assign({ weather: true, tasks: true, habits: true, shared: true, prompt: true }, savedCfg.sections),
 });
-const save = () => store.set('morning-slip', cfg);
+// Merge into what is stored, so the city (kept by Brief) and anything another tab wrote survive
+const save = () => store.set('morning-slip', { ...store.get('morning-slip', {}), paper: cfg.paper, sections: cfg.sections });
 const status = (m, err = false, invalid = false) => {
   const el = $('status'), q = $('q');
   el.textContent = m;
@@ -102,62 +104,6 @@ const status = (m, err = false, invalid = false) => {
   if (invalid && m) q.setAttribute('aria-describedby', 'status');
   else q.removeAttribute('aria-describedby');
 };
-
-/* ---------- Data ---------- */
-const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const pad2 = n => String(n).padStart(2, '0');
-const hhmm = m => `${pad2(Math.floor(((m % 1440) + 1440) % 1440 / 60))}:${pad2(((m % 60) + 60) % 60)}`;
-
-async function weather(p) {
-  const u = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code,sunrise,sunset&hourly=temperature_2m&timezone=auto&forecast_days=1`;
-  const j = await (await fetch(u, { signal: AbortSignal.timeout(8000) })).json();
-  if (!j.daily) throw new Error(j.reason || 'no forecast');
-  return { min: j.daily.temperature_2m_min[0], max: j.daily.temperature_2m_max[0], rain: j.daily.precipitation_probability_max[0], code: j.daily.weather_code[0],
-           rise: j.daily.sunrise[0].slice(11), set: j.daily.sunset[0].slice(11), hourly: j.hourly.temperature_2m };
-}
-// WMO weather codes -> words and an icon kind
-function sky(code) {
-  if (code === 0) return ['Clear', 'sun']; if (code <= 2) return ['Partly cloudy', 'part']; if (code === 3) return ['Overcast', 'cloud'];
-  if (code <= 48) return ['Fog', 'fog']; if (code <= 57) return ['Drizzle', 'rain']; if (code <= 67) return ['Rain', 'rain'];
-  if (code <= 77) return ['Snow', 'snow']; if (code <= 82) return ['Showers', 'rain']; if (code <= 86) return ['Snow showers', 'snow'];
-  return ['Thunderstorm', 'storm'];
-}
-function habits() {
-  const log = store.get('tap-log', []), tags = store.get('tap-tags', {});
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  return Object.entries(tags).map(([slug, t]) => {
-    const days = new Set(log.filter(x => x.t === slug).map(x => dayKey(new Date(x.ts))));
-    const week = Array.from({ length: 7 }, (_, i) => { const d = new Date(today); d.setDate(d.getDate() - 6 + i); return days.has(dayKey(d)); });
-    let streak = 0; const d = new Date(today); if (!days.has(dayKey(d))) d.setDate(d.getDate() - 1);
-    while (days.has(dayKey(d))) { streak++; d.setDate(d.getDate() - 1); }
-    return { name: t.n, week, streak };
-  });
-}
-function todayTasks() {
-  const dp = store.get('daily-page', {});
-  const list = dp?.days?.[dayKey(new Date())]?.tasks;
-  if (!Array.isArray(list)) return [];
-  return list.filter(t => t && typeof t.text === 'string' && t.text.trim())
-    .map(t => ({ text: t.text.trim(), done: t.done === true }));
-}
-// Original prompts, one per day
-const PROMPTS = [
-  'Draw your street from memory, then check it on a map.', 'Make a poster using only the letters in your name.', 'Photograph ten things that are the same red.',
-  'Write a six-word story about your commute.', 'Build something that fits in a matchbox.', 'Sketch the view from your window in one continuous line.',
-  'Record thirty seconds of the quietest place you pass.', 'Design a stamp for your neighbourhood.', 'Turn today\'s weather into a pattern.',
-  'Make a map of your desk.', 'Rename every colour in a photo you took.', 'Collect five textures and make a rubbing of each.',
-  'Write the instructions for something you do without thinking.', 'Make a loader animation that feels like waiting for coffee.',
-  'Draw a building as if it were a face.', 'Cut a shape from paper and photograph its shadow at three times of day.',
-  'Compose a tune from the numbers on a receipt.', 'Make a tiny zine with a single sheet of paper.', 'Draw something using only circles.',
-  'Find a typeface in the wild and copy one letter by hand.', 'Make a self-portrait from objects in your bag.', 'Plan a walk shaped like a letter.',
-  'Make the ugliest possible logo, then fix one thing.', 'Draw your day as a timeline of colours.', 'Write a postcard to your street from the future.',
-  'Arrange your books by colour and photograph the gradient.', 'Make a one-minute film with no people in it.', 'Invent a symbol for a feeling that has no word.',
-  'Draw a floor plan of a place you lived as a child.', 'Make an ASCII portrait of someone you love.', 'Fold a paper plane, then design its airline.',
-  'Photograph a stranger\'s handwriting on a public sign.', 'Make a pattern from today\'s calendar.', 'Build a tiny scene from brick-sized objects.',
-  'Draw the same object with your other hand.', 'Make a playlist titled by the street you\'re on.', 'Describe a colour to someone who\'s never seen it.',
-  'Design a ticket for an event that will never happen.', 'Draw the sky every hour you\'re awake.', 'Make something you would hang on a fridge.',
-];
-const promptFor = d => PROMPTS[(Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5) * 7) % PROMPTS.length];
 
 /* ---------- Drawing the receipt (canvas, then 1-bit) ---------- */
 const FONTS = {
@@ -229,7 +175,7 @@ function layout(data, c) {
     rule();
     if (data.weather) {
       const w = data.weather, [desc, icon] = sky(w.code);
-      text((cfg.place?.name || '').toUpperCase(), 15, { wt: 700 });
+      text((data.place?.name || '').toUpperCase(), 15, { wt: 700 });
       const top = y + 8 * k, iconS = 86 * k;
       drawIcon(x, icon, W - M - iconS, top, iconS, k);
       y = top; text(`${Math.round(w.min)}°/${Math.round(w.max)}°`, 64, { fam: 'Anton', lh: 1 });
@@ -339,24 +285,13 @@ function drawIcon(x, kind, ox, oy, s, k) {
 
 /* ---------- Page ---------- */
 let canvas = null, renderSeq = 0;
-// One forecast per place and day. Repaints for another tab's writes reuse it (or wait on the fetch already
-// running) instead of asking Open-Meteo again, so an offline repaint can't swap a good forecast for an error
-let wx = null; // { key, weather, err, pending }
-const weatherErrText = e => `Weather unavailable (${e.name === 'TimeoutError' ? 'timed out' : e instanceof TypeError || !navigator.onLine ? 'offline' : 'no forecast'})`;
-function forecast(place, { retry = true } = {}) {
-  const key = `${place.lat},${place.lon},${dayKey(new Date())}`;
-  // A failed forecast is kept for repaints but retried when you change something on this page
-  if (wx && wx.key === key && (wx.weather || wx.pending || !retry)) return wx;
-  const entry = { key, weather: null, err: '', pending: null };
-  // Plain words on the paper, never a raw "Failed to fetch"; kept under ~40 characters to fit one line at 58 mm
-  entry.pending = weather(place).then(w => { entry.weather = w; }, e => { entry.err = weatherErrText(e); }).finally(() => { entry.pending = null; });
-  return wx = entry;
-}
 // Draw at once with what is local (tasks, habits, shared hour, prompt), then again when the weather arrives or fails
 async function render({ refetch = true } = {}) {
   const seq = ++renderSeq;
-  const data = { tasks: todayTasks(), habits: habits(), shared: sharedHours(), weather: null, weatherErr: '' };
-  const f = cfg.sections.weather && cfg.place ? forecast(cfg.place, { retry: refetch }) : null;
+  const data = { tasks: Brief.tasks(), habits: Brief.habits(), shared: Brief.shared(), place: getPlace(), weather: null, weatherErr: '' };
+  // One forecast per place and day (Brief.forecast): a repaint for another tab's writes reuses it, so an offline
+  // repaint can't swap a good forecast for an error; a failed one is retried when you change something here
+  const f = cfg.sections.weather && data.place ? Brief.forecast(data.place, { retry: refetch }) : null;
   if (f) { data.weather = f.weather; data.weatherErr = f.pending ? 'Weather loading…' : f.err; }
   // Hold on to the fetch before painting: if it settles while the fonts load, f.pending is already null
   // afterwards and the slip would stay on "Weather loading…"
@@ -375,7 +310,7 @@ async function paint(data) {
     ? `, shared hour ${sh.partial ? `${sh.bestCount}/${sh.total} awake ` : ''}${sh.windows.map(([a, b]) => `${hhmm(a)}–${hhmm(b)}`).join(', ')}`
     : '';
   const tasksAlt = data.tasks.length ? `, ${data.tasks.length} task${data.tasks.length === 1 ? '' : 's'}` : '';
-  $('out').alt = `Receipt for ${new Date().toDateString()}${data.weather ? `, ${Math.round(data.weather.min)} to ${Math.round(data.weather.max)} degrees in ${cfg.place.name}` : ''}${tasksAlt}, ${data.habits.length} habits${sharedAlt}.`;
+  $('out').alt = `Receipt for ${new Date().toDateString()}${data.weather ? `, ${Math.round(data.weather.min)} to ${Math.round(data.weather.max)} degrees in ${data.place.name}` : ''}${tasksAlt}, ${data.habits.length} habits${sharedAlt}.`;
   const mm = cfg.paper == 80 ? 72 : 48; // printable width
   document.documentElement.style.setProperty('--print-w', mm + 'mm');
   $('pagesize').textContent = `@page { size: ${cfg.paper}mm ${Math.ceil(canvas.height / canvas.width * mm) + 10}mm; margin: 0 ${(cfg.paper - mm) / 2}mm; }`;
@@ -386,11 +321,8 @@ async function setPlace(q, { silent = false } = {}) {
   const btn = $('setcity');
   if (!silent) { btn.disabled = true; status(`Looking up ${q}…`); }
   try {
-    const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&name=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(8000) });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const j = await res.json();
+    const h = await Brief.lookupCity(q);
     if (seq !== lookupSeq) return false;
-    const h = j.results?.[0];
     if (!h) {
       if (!silent) {
         status(`City “${q}” not found. Check the spelling and try again.`, true, true);
@@ -398,13 +330,13 @@ async function setPlace(q, { silent = false } = {}) {
       }
       return false;
     }
-    cfg.place = { name: h.name, lat: h.latitude, lon: h.longitude }; save();
+    Brief.setPlace({ name: h.name, lat: h.lat, lon: h.lon });
     status(`Weather for ${h.name}${h.country ? ', ' + h.country : ''}.`);
     return true;
   } catch {
     if (seq !== lookupSeq) return false;
     if (!silent) {
-      const kept = cfg.place?.name ? ` Keeping ${cfg.place.name}.` : '';
+      const kept = getPlace()?.name ? ` Keeping ${getPlace().name}.` : '';
       status(`Couldn't reach the city lookup service.${kept} Check your connection and try again.`, true, true);
       $('q').focus();
     }
@@ -425,26 +357,26 @@ $('search').addEventListener('submit', async e => {
 $('geo').onclick = () => {
   if (!navigator.geolocation) return status('This browser has no location access.', true);
   status('Asking for your location…');
-  navigator.geolocation.getCurrentPosition(p => { cfg.place = { name: 'Here', lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2) }; save(); status('Using your location (rounded to ~1 km).'); render(); },
+  navigator.geolocation.getCurrentPosition(p => { Brief.setPlace({ name: 'Here', lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2) }); status('Using your location (rounded to ~1 km).'); render(); },
     e => status(`No location: ${e.message}`, true), { timeout: 10000 });
 };
 $('paper').value = cfg.paper; $('paper').onchange = e => { cfg.paper = +e.target.value; save(); render(); };
 document.querySelectorAll('[data-s]').forEach(cb => { cb.checked = cfg.sections[cb.dataset.s] !== false; cb.onchange = () => { cfg.sections[cb.dataset.s] = cb.checked; save(); render(); }; });
 $('print').onclick = () => print();
 $('png').onclick = () => canvas?.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `morning-slip-${dayKey(new Date())}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
-addEventListener('storage', e => { if (['daily-page', 'tap-log', 'tap-tags', 'shared-hour'].includes(e.key)) render({ refetch: false }); });
+addEventListener('storage', e => { if (Brief.KEYS.includes(e.key)) render({ refetch: false }); });
 
 (async () => {
   // First visit: guess the city from the browser's time zone (Europe/Warsaw -> Warsaw); nothing is sent until then
   // Draw first so the slip never waits on the network
   render();
-  if (!cfg.place) {
-    const city = Intl.DateTimeFormat().resolvedOptions().timeZone.split('/').pop().replace(/_/g, ' '), seq = lookupSeq + 1;
-    if (city && city !== 'UTC' && await setPlace(city, { silent: true })) render();
+  if (!getPlace()) {
+    const city = Brief.zoneCity(), seq = lookupSeq + 1;
+    if (city && await setPlace(city, { silent: true })) render();
     // The guess failed (offline, unknown zone or UTC): say how to set a city, unless a search the user started has taken over the status line
-    else if (!cfg.place && lookupSeq <= seq && !$('status').textContent) status('Couldn’t guess your city. Type one above or use your location.');
+    else if (!getPlace() && lookupSeq <= seq && !$('status').textContent) status('Couldn’t guess your city. Type one above or use your location.');
   }
-  if (cfg.place) $('q').value = cfg.place.name === 'Here' ? '' : cfg.place.name;
+  if (getPlace()) $('q').value = getPlace().name === 'Here' ? '' : getPlace().name;
 })();
 </script>
 </body>
