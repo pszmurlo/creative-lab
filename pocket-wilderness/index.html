@@ -22,7 +22,7 @@
   </header>
   <section class="controls" aria-labelledby="search-title">
     <h2 id="search-title">01 / Choose your patch</h2>
-    <p id="privacy">No location is sent until you press Search GBIF. Your entered coordinates and radius then go directly to GBIF. No device location, geocoding, or local storage is used. Try a nearby public place rather than your home. Like the gallery, this page loads typefaces from Google Fonts.</p>
+    <p id="privacy">Only the coordinates and radius you enter go to GBIF, and only when you press Search. Pick a public place, not your home.</p>
     <form id="search" aria-describedby="privacy">
       <div class="fields">
         <label>Latitude <input id="latitude" name="latitude" type="number" min="-90" max="90" step="any" placeholder="e.g. 51.507" required></label>
@@ -35,12 +35,11 @@
         <button type="button" id="print-button" disabled>Print folded zine</button>
       </div>
     </form>
-    <p id="status" role="status" aria-live="polite" aria-atomic="true">Start with a location, or explore the offline fictional sample.</p>
-    <p class="caution"><strong>A record is not a promise.</strong> Observations can be old, incomplete, misidentified, or incorrectly located. They do not establish current presence. This is not an identification or foraging safety guide. Keep to public paths and leave wildlife undisturbed.</p>
+    <p id="status" role="status" aria-live="polite" aria-atomic="true">Start with a location, or open the fictional sample.</p>
     <details>
       <summary>How the selection and credits work</summary>
-      <p>We request up to 100 present, georeferenced human observations without flagged geospatial issues, then select at most six distinct species. Results are not a complete survey, a random sample, or necessarily the newest records. Missing and generalized coordinates can exclude nearby records; unflagged records can still be wrong.</p>
-      <p>Only records carrying CC0 1.0 or CC BY 4.0 are reproduced. Each live entry keeps its recorder, rights holder when supplied, dataset, license, and GBIF source link. Names and dates are an abridgment of those records. No occurrence photographs are requested or reproduced: image licenses are separate from data licenses.</p>
+      <p>We request up to 100 present, georeferenced human observations licensed CC0 1.0 or CC BY 4.0, without flagged geospatial issues, and keep the first six distinct species.</p>
+      <p>Each entry keeps its recorder, rights holder when supplied, dataset, licence and GBIF source link. No occurrence photos are used: their licences are separate from the data.</p>
       <p>Data served by <a href="https://www.gbif.org/" rel="noreferrer">GBIF.org</a> and its contributing publishers. For research or redistribution, follow the source links and obtain a <a href="https://www.gbif.org/occurrence/download" rel="noreferrer">GBIF download with a DOI</a> for a reproducible citation.</p>
     </details>
     <details open>
@@ -58,10 +57,10 @@
   </section>
   <section class="stage" aria-labelledby="guide-title" aria-busy="false">
     <div class="stage-bar"><h2 id="guide-title">03 / Your field guide</h2><span id="mode">Not yet collected</span></div>
-    <div id="placeholder"><span aria-hidden="true">✳</span><p>A little wilderness.<br>A little room for doubt.</p><p>Search a patch of the world or open the clearly labeled fictional sample. No GBIF requests are made on arrival.</p></div>
+    <div id="placeholder"><span aria-hidden="true">✳</span><p>A little wilderness.<br>A little room for doubt.</p><p>Search a patch of the world, or open the fictional sample.</p></div>
     <div id="guide" hidden></div>
   </section>
-  <noscript><p>JavaScript is required to search GBIF and assemble the guide. No location has been sent.</p></noscript>
+  <noscript><p>JavaScript is required to search GBIF and assemble the guide.</p></noscript>
 </main>
 </body>
 </html>
