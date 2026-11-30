@@ -46,6 +46,7 @@
   .tagfilter button { font-size: 10px; padding: 5px 8px; letter-spacing: .08em; }
   .tagfilter button[aria-pressed=true] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
   .count { font-size: 12px; color: var(--dim); margin: 0; flex-basis: 100%; }
+  .empty { color: var(--dim); margin: 0; padding: 18px 0; border-bottom: 1px solid var(--line); }
 
 </style>
 </head>
@@ -186,6 +187,7 @@
       <span><span class="name">ASCII Mirror</span><span class="desc">Webcam to live ASCII art with glow, six glyph sets and five color modes. Records 5-second clips as GIF, video or a terminal animation.</span></span>
       <span class="tag">webcam · canvas</span></a></li>
   </ol>
+  <p id="empty" class="empty" hidden>No experiments match.</p>
 </main>
 <script>
 (function () {
@@ -196,6 +198,7 @@
   var tagBox = document.getElementById('tagfilter');
   var count = document.getElementById('count');
   var surprise = document.getElementById('surprise');
+  var empty = document.getElementById('empty');
   var activeTag = '';
 
   function tagsOf(li) {
@@ -240,6 +243,7 @@
       li.hidden = !ok; if (ok) shown++;
     });
     count.textContent = shown + ' of ' + items.length + ((query || activeTag) ? ' match' : ' experiments');
+    empty.hidden = shown > 0; // not a live region: the count above already announces "0 of 24 match"
   }
 
   q.addEventListener('input', apply);
