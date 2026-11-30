@@ -110,6 +110,8 @@
 const $ = id => document.getElementById(id);
 const view = $('view'), vctx = view.getContext('2d');
 const src = document.createElement('canvas'), sctx = src.getContext('2d', { willReadFrequently: true });
+// The finish-line scan stitches raw bands here; the preview and the shot are both dithered from it
+const comp = document.createElement('canvas'), cctx = comp.getContext('2d', { willReadFrequently: true });
 const video = document.createElement('video'); video.playsInline = true; video.muted = true;
 const state = { algo: 'atkinson', mirror: true, invert: false, live: false, busy: false, shots: [], pick: -1 };
 
@@ -241,32 +243,39 @@ async function takeScan() {
   const bands = progress.max, bandWidth = W / bands; // 4 or 6 dots at the two paper widths
   const slitX = (W - bandWidth) / 2;
   const interval = 4000 / bands;
+  const stopListening = new AbortController();
   try {
     progress.value = 0;
     progress.hidden = false;
     $('scan-status').textContent = 'Scan started. Move across the center of the frame.';
     view.setAttribute('aria-label', 'Finish-line scan in progress');
-    let nextSample = performance.now();
+    comp.width = W; comp.height = H;
+    cctx.fillStyle = '#fff';
+    cctx.fillRect(0, 0, W, H);
+    // A hidden tab stops requestAnimationFrame, so resuming later would stitch bands across the pause: cancel instead
+    const hidden = new Promise(resolve => document.addEventListener('visibilitychange', () => { if (document.hidden) resolve('hidden'); }, { signal: stopListening.signal }));
+    let nextSample = performance.now(), frame, cancelled = false;
     for (let band = 0; band < bands; band++) {
       let t;
-      do { t = await new Promise(requestAnimationFrame); } while (t < nextSample);
-      // Keep each band narrow even if the tab pauses or a frame arrives late.
+      do { t = await Promise.race([new Promise(requestAnimationFrame), hidden]); } while (t !== 'hidden' && t < nextSample);
+      if (t === 'hidden') { cancelled = true; break; }
+      // Keep each band narrow even if a frame arrives late.
       nextSample = Math.max(nextSample + interval, t);
       drawSource(t, W, H, useCamera);
-      if (band === 0) {
-        vctx.fillStyle = '#fff';
-        vctx.fillRect(0, 0, W, H);
-      }
-      vctx.drawImage(src, slitX, 0, bandWidth, H, band * bandWidth, 0, bandWidth, H);
+      cctx.drawImage(src, slitX, 0, bandWidth, H, band * bandWidth, 0, bandWidth, H);
+      // Everything on screen is 1-bit: dither the partial composite with the same path as the final shot
+      frame = ditherCanvas(cctx);
+      paint(vctx, frame);
       progress.value = band + 1;
     }
-    const frame = ditherCanvas(vctx);
-    paint(vctx, frame);
+    stopListening.abort(); // capture is over; hiding the tab after this point is harmless
+    if (cancelled) { $('scan-status').textContent = 'Scan cancelled because the tab was hidden. Nothing was saved.'; return; }
     flash();
     addShot(frameToCanvas(frame), 'finish-line');
     $('scan-status').textContent = 'Finish-line portrait added to your shots.';
     await sleep(500);
   } finally {
+    stopListening.abort();
     progress.hidden = true;
     view.setAttribute('aria-label', 'Live 1-bit camera preview');
     $('settings').disabled = false;
