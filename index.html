@@ -32,12 +32,29 @@
     .tag { grid-column: 3; }
   }
 
+  /* Lab tools: instant search + tag filter + keyboard nav */
+  .lab-tools { margin: 0 0 24px; display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; }
+  .lab-tools input[type=search] { flex: 1 1 220px; min-width: 0; font: 14px var(--mono); color: var(--fg);
+         background: var(--field); border: 2px solid var(--line); padding: 10px 12px; min-block-size: 44px; box-sizing: border-box; }
+  .lab-tools input[type=search]::placeholder { color: var(--dim); }
+  .tagfilter { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; }
+  .tagfilter button { font-size: 10px; padding: 5px 8px; letter-spacing: .08em; }
+  .tagfilter button[aria-pressed=true] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  .count { font-size: 12px; color: var(--dim); margin: 0; flex-basis: 100%; }
+
 </style>
 </head>
 <body>
 <main class="wrap">
   <h1>Creative<br>Lab<span>.</span></h1>
   <p class="lede">Small and bigger experiments for the fun of making things. Ideas start from posts I bookmark on X.</p>
+<div class="lab-tools" role="search">
+  <label class="sr" for="q">Search experiments</label>
+  <input id="q" type="search" placeholder="Search…  ( press / )" autocomplete="off">
+  <button id="surprise" type="button">Surprise me</button>
+  <div id="tagfilter" class="tagfilter" aria-label="Filter by tag"></div>
+  <p id="count" class="count" aria-live="polite"></p>
+</div>
   <ol>
     <li><a href="life-almanac/index.html">
       <span class="no">24</span>
@@ -161,5 +178,84 @@
       <span class="tag">webcam · canvas</span></a></li>
   </ol>
 </main>
+<script>
+(function () {
+  var ol = document.querySelector('ol');
+  if (!ol) return;
+  var items = Array.prototype.slice.call(ol.querySelectorAll('li'));
+  var q = document.getElementById('q');
+  var tagBox = document.getElementById('tagfilter');
+  var count = document.getElementById('count');
+  var surprise = document.getElementById('surprise');
+  var activeTag = '';
+
+  function tagsOf(li) {
+    var el = li.querySelector('.tag');
+    if (!el) return [];
+    return el.textContent.split('·').map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean);
+  }
+  function labelOf(li) {
+    var n = li.querySelector('.name'); var d = li.querySelector('.desc');
+    return ((n ? n.textContent : '') + ' ' + (d ? d.textContent : '')).toLowerCase();
+  }
+  function visibleLinks() {
+    return items.filter(function (li) { return !li.hidden; }).map(function (li) { return li.querySelector('a'); });
+  }
+
+  // build tag chips from the tags already on the page
+  var tagSet = {};
+  items.forEach(function (li) { tagsOf(li).forEach(function (t) { tagSet[t] = true; }); });
+  function chip(label, value, pressed) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.textContent = label; b.dataset.tag = value;
+    b.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+    b.addEventListener('click', function () { activeTag = value; syncChips(); apply(); });
+    return b;
+  }
+  tagBox.appendChild(chip('all', '', true));
+  Object.keys(tagSet).sort().forEach(function (t) { tagBox.appendChild(chip(t, t, false)); });
+  function syncChips() {
+    Array.prototype.forEach.call(tagBox.querySelectorAll('button'), function (b) {
+      b.setAttribute('aria-pressed', b.dataset.tag === activeTag ? 'true' : 'false');
+    });
+  }
+
+  function apply() {
+    var query = (q.value || '').trim().toLowerCase();
+    var shown = 0;
+    items.forEach(function (li) {
+      var ok = (!query || labelOf(li).indexOf(query) !== -1) && (!activeTag || tagsOf(li).indexOf(activeTag) !== -1);
+      li.hidden = !ok; if (ok) shown++;
+    });
+    count.textContent = shown + ' of ' + items.length + ((query || activeTag) ? ' match' : ' experiments');
+  }
+
+  q.addEventListener('input', apply);
+  q.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { q.value = ''; apply(); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); var v = visibleLinks(); if (v.length) v[0].focus(); }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    var t = (e.target && e.target.tagName || '').toLowerCase();
+    var typing = t === 'input' || t === 'textarea' || (e.target && e.target.isContentEditable);
+    if (e.key === '/' && !typing) { e.preventDefault(); q.focus(); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      var v = visibleLinks(); if (!v.length) return;
+      var i = v.indexOf(document.activeElement);
+      if (i === -1) return; // only move when a list link is focused
+      e.preventDefault();
+      v[(e.key === 'ArrowDown') ? Math.min(i + 1, v.length - 1) : Math.max(i - 1, 0)].focus();
+    }
+  });
+
+  surprise.addEventListener('click', function () {
+    var v = visibleLinks(); if (!v.length) return;
+    window.location.assign(v[Math.floor(Math.random() * v.length)].href);
+  });
+
+  apply();
+})();
+</script>
 </body>
 </html>
