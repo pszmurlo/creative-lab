@@ -97,7 +97,7 @@
   </header>
 
   <section class="stagewrap" aria-label="Optical barrier-grid stage and frame editor">
-    <div class="stage" id="stage" tabindex="0" role="slider" aria-label="Barrier grating position" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+    <div class="stage" id="stage" tabindex="0" role="slider" aria-label="Barrier grating position" aria-valuemin="-864" aria-valuemax="864" aria-valuenow="0">
       <canvas id="optical" width="900" height="620" aria-hidden="true"></canvas>
     </div>
     <div class="stage-bar">
@@ -380,15 +380,28 @@ function drawEditor() {
   ectx.stroke();
   $('frameinfo').textContent = `Frame ${state.active + 1} of ${state.n} · drag to draw`;
 }
+function updateFrameStripSelection() {
+  $('frames').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === state.active)));
+}
 function renderFrameStrip() {
-  $('frames').replaceChildren(...state.frames.map((fr, i) => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'pick';
-    b.setAttribute('aria-pressed', String(i === state.active)); b.setAttribute('aria-label', `Edit frame ${i + 1} of ${state.n}`);
-    const cv = document.createElement('canvas'); cv.width = GW; cv.height = GH; drawFrameTo(cv.getContext('2d'), fr, GW, GH);
-    const sp = document.createElement('span'); sp.textContent = `F${i + 1}`;
-    b.append(cv, sp); b.onclick = () => { state.active = i; renderFrameStrip(); drawEditor(); };
-    return b;
-  }));
+  const host = $('frames');
+  if (host.children.length !== state.n) {
+    host.replaceChildren(...state.frames.map((fr, i) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pick';
+      b.setAttribute('aria-pressed', String(i === state.active)); b.setAttribute('aria-label', `Edit frame ${i + 1} of ${state.n}`);
+      const cv = document.createElement('canvas'); cv.width = GW; cv.height = GH; drawFrameTo(cv.getContext('2d'), fr, GW, GH);
+      const sp = document.createElement('span'); sp.textContent = `F${i + 1}`;
+      b.append(cv, sp); b.onclick = () => { state.active = i; updateFrameStripSelection(); drawEditor(); };
+      return b;
+    }));
+    return;
+  }
+  host.querySelectorAll('button').forEach((b, i) => {
+    b.setAttribute('aria-pressed', String(i === state.active));
+    b.setAttribute('aria-label', `Edit frame ${i + 1} of ${state.n}`);
+    const cv = b.querySelector('canvas');
+    if (cv) drawFrameTo(cv.getContext('2d'), state.frames[i], GW, GH);
+  });
 }
 const updateActiveThumb = () => { const cv = $('frames').querySelectorAll('canvas')[state.active]; if (cv) drawFrameTo(cv.getContext('2d'), state.frames[state.active], GW, GH); };
 
@@ -405,6 +418,7 @@ function paintLine([x0, y0], [x1, y1], val) {
 }
 edCanvas.addEventListener('pointerdown', e => {
   e.preventDefault(); edCanvas.setPointerCapture(e.pointerId);
+  state.preset = ''; $('presets').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', 'false'));
   const c = cellAt(e); paintVal = state.frames[state.active][c[1] * GW + c[0]] ? 0 : 1; lastCell = c;
   paintLine(c, c, paintVal); drawEditor(); updateActiveThumb(); rebuildCompositeCache(); drawStage();
 });
@@ -424,10 +438,12 @@ stageEl.addEventListener('pointerdown', e => {
   dragX = e.clientX; dragStartOff = state.offsetMm; wasPlaying = state.playing;
   state.playing = false; $('play').setAttribute('aria-pressed', 'false');
 });
+const MAX_OFFSET_MM = ART_W * .6;
+const clampOffset = v => Math.max(-MAX_OFFSET_MM, Math.min(MAX_OFFSET_MM, v));
 stageEl.addEventListener('pointermove', e => {
   if (dragX === null) return;
   const r = optCanvas.getBoundingClientRect(), dxMm = (e.clientX - dragX) * (optCanvas.width / r.width) / stageLayout.pxPerMm;
-  state.offsetMm = Math.max(-ART_W * .6, Math.min(ART_W * .6, dragStartOff + dxMm)); drawStage();
+  state.offsetMm = clampOffset(dragStartOff + dxMm); drawStage();
 });
 const endDrag = () => {
   if (dragX === null) return; dragX = null; stageEl.classList.remove('dragging');
@@ -438,7 +454,7 @@ stageEl.addEventListener('keydown', e => {
   const o = optics(), step = e.shiftKey ? o.slit / 4 : o.slit;
   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
     e.preventDefault(); state.playing = false; $('play').setAttribute('aria-pressed', 'false');
-    state.offsetMm += e.key === 'ArrowRight' ? step : -step; drawStage();
+    state.offsetMm = clampOffset(state.offsetMm + (e.key === 'ArrowRight' ? step : -step)); drawStage();
   } else if (e.key === 'Home') { e.preventDefault(); state.offsetMm = 0; drawStage(); }
 });
 
@@ -446,12 +462,19 @@ stageEl.addEventListener('keydown', e => {
 function binarize(srcCanvas) {
   tctx.fillStyle = '#fff'; tctx.fillRect(0, 0, GW, GH);
   const s = Math.min(GW / srcCanvas.width, GH / srcCanvas.height);
-  tctx.drawImage(srcCanvas, (GW - srcCanvas.width * s) / 2, (GH - srcCanvas.height * s) / 2, srcCanvas.width * s, srcCanvas.height * s);
-  const d = tctx.getImageData(0, 0, GW, GH).data, lum = new Float32Array(GW * GH); let sum = 0;
-  for (let i = 0, j = 0; j < lum.length; i += 4, j++) { lum[j] = .299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2]; sum += lum[j]; }
-  const thresh = Math.max(60, Math.min(195, sum / lum.length * .92)), out = new Uint8Array(GW * GH); let ink = 0;
-  for (let j = 0; j < lum.length; j++) { out[j] = lum[j] < thresh ? 1 : 0; ink += out[j]; }
-  if (ink > out.length * .62) for (let j = 0; j < out.length; j++) out[j] = 1 - out[j];
+  const dw = Math.max(1, Math.min(GW, Math.round(srcCanvas.width * s)));
+  const dh = Math.max(1, Math.min(GH, Math.round(srcCanvas.height * s)));
+  const dx = Math.floor((GW - dw) / 2), dy = Math.floor((GH - dh) / 2);
+  tctx.drawImage(srcCanvas, dx, dy, dw, dh);
+  const d = tctx.getImageData(dx, dy, dw, dh).data, n = dw * dh, lum = new Float32Array(n); let sum = 0;
+  for (let i = 0, j = 0; j < n; i += 4, j++) { lum[j] = .299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2]; sum += lum[j]; }
+  const thresh = Math.max(60, Math.min(195, sum / n * .92)), out = new Uint8Array(GW * GH); let ink = 0;
+  for (let y = 0, j = 0; y < dh; y++) for (let x = 0; x < dw; x++, j++) {
+    const v = lum[j] < thresh ? 1 : 0; out[(dy + y) * GW + dx + x] = v; ink += v;
+  }
+  if (ink > n * .62) for (let y = 0; y < dh; y++) for (let x = 0; x < dw; x++) {
+    const idx = (dy + y) * GW + dx + x; out[idx] = 1 - out[idx];
+  }
   return out;
 }
 function importSprite(file) {
