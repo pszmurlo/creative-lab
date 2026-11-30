@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Painted Twin · Commissions</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  main { max-width: 1000px; margin: auto; padding: 28px max(16px, 4vw) 60px; }
+  nav, .section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+  header { display: grid; grid-template-columns: 1.25fr 1fr; align-items: end; gap: 24px;
+           margin: 36px 0 0; padding-bottom: 22px; border-bottom: 3px solid var(--line); }
+  h1, h2, .score { font-family: var(--display); font-weight: 400; text-transform: uppercase; margin: 0; }
+  h1 { font-size: clamp(58px, 8.5vw, 100px); line-height: .95; }
+  h1 span { color: var(--acc-text); }
+  header p { margin: 0; max-width: 41ch; }
+  h2 { font-size: clamp(28px, 4vw, 40px); line-height: 1; }
+  .section-head { margin: 26px 0 16px; }
+  .brief { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); background: var(--field); border: 2px solid var(--line); }
+  figure { margin: 0; min-width: 0; }
+  .study { display: grid; grid-template-rows: 1fr auto; padding: 24px; border-right: 1px solid var(--line); }
+  .map-space { --map-height: 200px; display: grid; place-items: center; min-height: var(--map-height); }
+  #map { width: min(100%, calc(var(--map-height) * var(--aspect))); aspect-ratio: var(--aspect);
+         display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 1px; background: var(--field); }
+  .study figcaption, .score-label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+  .study figcaption { margin-top: 18px; color: var(--dim); text-align: center; }
+  .assignment { display: grid; align-content: center; padding: clamp(20px, 4vw, 40px); }
+  #clues { margin: 0 0 20px; padding-left: 2em; }
+  #clues li { padding: 4px 0 4px 6px; }
+  #clues li::marker { color: var(--acc-text); font-weight: bold; }
+  #drop { display: grid; gap: 5px; text-align: center; border: 2px dashed var(--dim); cursor: pointer; padding: 16px 8px; }
+  #drop b { font: 400 24px/1.1 var(--display); text-transform: uppercase; }
+  #drop small { color: var(--dim); }
+  #drop:has(:focus-visible), #drop.over { outline: 3px solid var(--focus); outline-offset: 2px; }
+  #status { color: var(--acc-text); margin: 0; }
+  #status:not(:empty) { margin-top: 8px; }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .frame { background: var(--field); border: 2px solid var(--line); height: clamp(220px, 36vw, 400px); display: grid; place-items: center; }
+  .frame img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+  .frame canvas { width: auto; height: 70%; max-width: 100%; image-rendering: pixelated; }
+  .pair figcaption { margin-top: 8px; }
+  .pair figcaption b { display: block; font: 400 22px/1.2 var(--display); }
+  .pair figcaption span, footer { font-size: 12px; color: var(--dim); }
+  .score { font-size: 40px; line-height: 1; color: var(--acc-text); vertical-align: middle; }
+  h2[tabindex] { scroll-margin-top: 20px; }
+  footer { margin-top: 32px; }
+  @media (max-width: 660px) {
+    header, .brief { grid-template-columns: minmax(0, 1fr); }
+    header { margin-top: 24px; gap: 14px; }
+    .study { border: 0; border-bottom: 1px solid var(--line); padding: 14px; }
+    .map-space { --map-height: 120px; }
+    .study figcaption { margin-top: 8px; }
+    .pair { gap: 8px; }
+    .frame { height: clamp(130px, 40vw, 240px); }
+  }
+</style>
+</head>
+<body>
+<main>
+  <nav aria-label="Experiments"><a class="back" href="../">← Creative Lab</a><a class="back" href="matcher.html">Find painting twins →</a></nav>
+  <header>
+    <h1>Painted Twin<span>.</span></h1>
+    <p>A painting is waiting at The Met. Follow its composition clues and photograph a scene to reveal your pair.</p>
+  </header>
+  <section aria-labelledby="brief-title">
+    <div class="section-head">
+      <h2 id="brief-title" tabindex="-1">Your commission</h2>
+      <button type="button" id="new">New commission</button>
+    </div>
+    <div class="brief">
+      <figure class="study">
+        <div class="map-space"><div id="map" aria-hidden="true"></div></div>
+        <figcaption>Light map of the hidden painting</figcaption>
+      </figure>
+      <div class="assignment">
+        <ol id="clues"></ol>
+        <label id="drop">
+          <b>Submit a photograph</b>
+          <small>Choose, drop or paste an image. It stays in your browser.</small>
+          <input class="sr" id="file" type="file" accept="image/*">
+        </label>
+        <p id="status" role="status"></p>
+      </div>
+    </div>
+  </section>
+  <section id="result" aria-labelledby="result-title" hidden>
+    <div class="section-head">
+      <h2 id="result-title" tabindex="-1">Your pair</h2>
+      <div class="score-label"><strong class="score" id="score"></strong> composition match</div>
+    </div>
+    <div class="pair">
+      <figure><div class="frame"><img id="photo" alt="Your submitted photograph"></div><figcaption><b>Your photograph</b></figcaption></figure>
+      <figure><div class="frame" id="art"></div><figcaption id="caption"></figcaption></figure>
+    </div>
+  </section>
+  <footer>Paintings from <a href="https://www.metmuseum.org/about-the-met/policies-and-documents/open-access">The Met Open Access</a> collection.</footer>
+</main>
+<script src="paintings.js"></script>
+<script src="composition.js"></script>
+<script src="commission.js"></script>
+</body>
+</html>
