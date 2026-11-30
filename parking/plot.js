@@ -121,14 +121,43 @@ function build(o) {
   return { PW, PH, pen1, pen2, labels, events };
 }
 
-/* ---------- SVG output ---------- */
-const len = l => { let s = 0; for (let i = 1; i < l.length; i++) s += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); return s; };
-const d = l => 'M' + l.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L');
-// extra: more SVG (e.g. a calendar layer) placed before the closing tag
-function svg(r, o, extra = '') {
-  const ink2 = o.pens === 1 ? '#111' : '#e8341c';
-  const layer = (id, name, color, lines, w) => `<g id="${id}" inkscape:groupmode="layer" inkscape:label="${name}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${lines.map(l => `<path d="${d(l)}"/>`).join('')}</g>`;
-  const text = r.labels.length ? `<g id="labels" inkscape:groupmode="layer" inkscape:label="3 labels" fill="#111" font-family="Space Mono, monospace" font-size="2.6">${r.labels.map(t => `<text x="${t.x.toFixed(1)}" y="${t.y.toFixed(1)}">${t.t}</text>`).join('')}</g>` : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${r.PW}mm" height="${r.PH}mm" viewBox="0 0 ${r.PW} ${r.PH}" role="img" aria-label="Plot of ${r.events.length} parallel parking manoeuvres">`
-    + layer('pen1', '1 cars', '#111', r.pen1, .25) + layer('pen2', '2 traces', ink2, r.pen2, .3) + text + extra + '</svg>';
+/* ---------- Shared plotter pipeline ---------- */
+function plotterDocument(r, o) {
+  const color1 = o.color1 || '#111111';
+  const color2 = o.pens === 1 ? color1 : (o.color2 || '#e8341c');
+  return {
+    units: 'mm',
+    widthMm: r.PW,
+    heightMm: r.PH,
+    layers: [
+      { id: 'pen1', name: '1 cars', color: color1, pen: 1, strokeWidthMm: .25 },
+      { id: 'pen2', name: '2 traces', color: color2, pen: o.pens === 1 ? 1 : 2, strokeWidthMm: .3 },
+    ],
+    paths: [
+      ...r.pen1.map(points => ({ layer: 'pen1', points })),
+      ...r.pen2.map(points => ({ layer: 'pen2', points })),
+    ],
+  };
+}
+
+function compilePlot(r, o, options = {}) {
+  if (!globalThis.PlotterPipeline) throw new Error('shared/plotter.js must be loaded before parking/plot.js');
+  return PlotterPipeline.compile(plotterDocument(r, o), options);
+}
+
+const escapePlotterText = text => String(text).replace(/[&<>]/g, character => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;',
+})[character]);
+
+// extra: more SVG (for example a calendar layer) placed after the path layers
+function svg(r, o, extra = '', options = {}) {
+  const compiled = options.compiled || compilePlot(r, o, options);
+  const labels = r.labels.length
+    ? `<g id="labels" inkscape:groupmode="layer" inkscape:label="3 labels" fill="${escapePlotterText(o.color1 || '#111111')}" font-family="Space Mono, monospace" font-size="2.6">${r.labels.map(t => `<text x="${t.x.toFixed(3)}" y="${t.y.toFixed(3)}">${escapePlotterText(t.t)}</text>`).join('')}</g>`
+    : '';
+  return PlotterPipeline.toSvg(compiled, {
+    precision: options.precision,
+    ariaLabel: `Plot of ${r.events.length} parallel parking manoeuvres`,
+    afterLayersSvg: labels + extra,
+  });
 }
