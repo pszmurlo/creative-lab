@@ -107,7 +107,7 @@
 
   <div class="stagewrap">
     <div class="stage">
-      <div class="paper" id="sheet" aria-live="polite"></div>
+      <div class="paper" id="sheet"></div>
       <div class="msg" id="msg">
         <p id="status" role="status"></p>
         <div class="row" id="msg-actions" hidden>
@@ -941,7 +941,9 @@ const GLYPH_RAW = {
   '.': '07 17 18 08 07', ',': '17 18 09', ':': '02 12 13 03 02,06 16 17 07 06',
   '-': '04 34', '–': '04 44', '·': '13 23 24 14 13', '°': '00 10 21 12 01 00',
   '/': '08 40', '+': '22 26,04 44', '(': '20 12 16 28', ')': '00 12 16 08',
-  "'": '10 12', '&': '48 03 01 10 20 31 32 05 07 18 28 45',
+  "'": '10 12', '"': '00 02,20 22', '?': '01 10 30 41 43 34 24 25,27 28', '!': '10 15,17 18',
+  '#': '11 17,31 37,03 43,05 45', '%': '08 40,00 10 11 01 00,37 47 48 38 37', '_': '08 48',
+  ';': '02 12 13 03 02,17 18 09', '&': '48 03 01 10 20 31 32 05 07 18 28 45',
   '©': '20 40 62 66 48 28 06 02 20,42 32 23 25 36 46',
 };
 const GLYPHS = {};
@@ -961,7 +963,13 @@ function normPlotText(str) {
   return String(str)
     .replace(/[ŁłØøĐđßÆæŒœ]/g, c => EXTRA_ASCII[c])
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .replace(/—/g, '–').replace(/[’‘]/g, "'");
+    .replace(/—/g, '–').replace(/[’‘]/g, "'").replace(/[“”„]/g, '"');
+}
+// Share of non-space characters the stroke font can draw (unknown glyphs are skipped)
+function drawableShare(str) {
+  const chars = [...normPlotText(str).replace(/\s/g, '')];
+  if (!chars.length) return 0;
+  return chars.filter(ch => GLYPHS[ch] || GLYPHS[ch.toUpperCase()]).length / chars.length;
 }
 function measureVectorText(str, capH, tracking = 0) {
   const s = capH / 8;
@@ -1302,12 +1310,18 @@ function buildPlot(st, { optimize = false } = {}) {
       ? `${fmtHour(activeHours[0].hour)}–${fmtHour(activeHours[activeHours.length - 1].hour)} SOLAR · ${st.stepMode.toUpperCase()} STEP · MAX ${bounds.maxAlt.toFixed(1)}°`
       : 'SUN BELOW 5° ALL DAY');
 
-  const titleName = plotName.toUpperCase();
+  // Non-Latin names would draw blank: fall back to coordinates, which are always drawable
+  let titleName = normPlotText(drawableShare(plotName) >= 0.5 ? plotName : `Block ${latStr} ${lonStr}`).toUpperCase();
   const maxTitleW = roseCx - roseR - bx0 - (isSq ? 6 : 12);
   let titleCapH = (isSq ? 6.4 : isA3 ? 12.5 : 9.2) * 0.72;
   const minTitleCapH = (isSq ? 3.4 : 4.4) * 0.72;
   while (measureVectorText(titleName, titleCapH, 0.35) > maxTitleW && titleCapH > minTitleCapH) {
     titleCapH -= 0.25;
+  }
+  if (measureVectorText(titleName, titleCapH, 0.35) > maxTitleW) {
+    let t = titleName;
+    while (t.length > 1 && measureVectorText(`${t.trimEnd()}...`, titleCapH, 0.35) > maxTitleW) t = t.slice(0, -1);
+    titleName = `${t.trimEnd()}...`;
   }
   const metaCapH = (isSq ? 2.4 : isA3 ? 3.4 : 2.7) * 0.72;
   const tinyCapH = (isSq ? 2.1 : isA3 ? 2.8 : 2.3) * 0.72;
@@ -1424,7 +1438,8 @@ const state = {
 
 let lastPlot = null;
 let loadId = 0;
-let pendingRadius = null;
+let pendingTarget = null; // place being loaded, or the last one that failed
+let demoRetryTarget = null;
 let retryWith = null;
 let loadDemoWith = null;
 let renderRaf = 0;
@@ -1493,7 +1508,7 @@ function syncControls() {
   $('presets').querySelectorAll('button').forEach(b => {
     b.setAttribute('aria-pressed', String(Boolean(state.data) && !state.data.fallback && b.textContent === state.name));
   });
-  $('radius').value = String(pendingRadius ?? state.R);
+  $('radius').value = String(pendingTarget?.R ?? state.R);
 }
 
 function renderNow() {
@@ -1526,7 +1541,8 @@ function scheduleRender(debounceMs = 0) {
 
 function loadDemoBlock(R = state.R, retryTarget = null) {
   ++loadId;
-  pendingRadius = null;
+  pendingTarget = null;
+  demoRetryTarget = retryTarget;
   setBusy(false);
   const data = fallbackBlock(R);
   Object.assign(state, {
@@ -1545,7 +1561,8 @@ function loadDemoBlock(R = state.R, retryTarget = null) {
 
 async function loadPlace(lat, lon, name, R = state.R) {
   const id = ++loadId;
-  pendingRadius = R;
+  pendingTarget = { lat, lon, name, R };
+  syncControls();
   setBusy(true);
   setStatus(`Loading ${name}…`, 'loading');
   try {
@@ -1554,18 +1571,19 @@ async function loadPlace(lat, lon, name, R = state.R) {
       new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('Timeout'), { name: 'TimeoutError' })), 12000)),
     ]);
     if (id !== loadId) return;
-    pendingRadius = null;
+    pendingTarget = null;
     // Commit fetched place atomically after loadId guard
     Object.assign(state, { lat, lon, name, R, data });
     if (data.buildings.length === 0) {
-      setStatus(`No mapped buildings at ${name}. Try another place or wider radius.`, 'warn');
+      const maxR = Math.max(...[...$('radius').options].map(o => +o.value));
+      setStatus(`No mapped buildings at ${name}. Try another place${R < maxR ? ' or wider radius' : ''}.`, 'warn');
     } else {
       setStatus(`${data.buildings.length} buildings, ${data.roads.length} road segments.`);
     }
     renderNow();
   } catch (err) {
     if (id !== loadId) return;
-    pendingRadius = null;
+    // Keep pendingTarget: Retry, Block size and the select all refer to this place
     syncControls();
     setStatus(
       `Live map unavailable for ${name}. Retry or load the built-in Demo Block.`,
@@ -1591,10 +1609,20 @@ async function geocode(q) {
     const [hit] = await r.json();
     if (id !== loadId) return;
     setBusy(false);
-    if (!hit) return setStatus(`Nothing found for “${q}”. Try a street with its city.`, 'warn');
-    loadPlace(+hit.lat, +hit.lon, hit.name || hit.display_name.split(',')[0], state.R);
+    if (!hit) {
+      pendingTarget = null; // the search superseded any pending place
+      syncControls();
+      return setStatus(`Nothing found for “${q}”. Try a street with its city.`, 'warn');
+    }
+    // Prefer a name the stroke font can draw, e.g. the Latin part of display_name
+    const native = hit.name || hit.display_name.split(',')[0];
+    const latin = drawableShare(native) >= 0.5 ? native
+      : hit.display_name.split(',').map(s => s.trim()).find(s => drawableShare(s) >= 0.9);
+    loadPlace(+hit.lat, +hit.lon, latin || native, (pendingTarget ?? state).R);
   } catch (e) {
     if (id !== loadId) return;
+    pendingTarget = null;
+    syncControls();
     setBusy(false);
     setStatus(`Place search unreachable — try a preset or retry.`, 'warn', () => geocode(q));
   }
@@ -1605,7 +1633,7 @@ for (const [name, lat, lon] of PRESETS) {
   const b = document.createElement('button');
   b.type = 'button';
   b.textContent = name;
-  b.onclick = () => loadPlace(lat, lon, name, state.R);
+  b.onclick = () => loadPlace(lat, lon, name, pendingTarget?.R ?? state.R);
   $('presets').append(b);
 }
 
@@ -1661,8 +1689,10 @@ $('search').addEventListener('submit', e => {
 });
 $('radius').onchange = e => {
   const nextR = +e.target.value;
-  if (state.data?.fallback) {
-    loadDemoBlock(nextR);
+  if (pendingTarget) {
+    loadPlace(pendingTarget.lat, pendingTarget.lon, pendingTarget.name, nextR);
+  } else if (state.data?.fallback) {
+    loadDemoBlock(nextR, demoRetryTarget && { ...demoRetryTarget, R: nextR });
   } else {
     loadPlace(state.lat, state.lon, state.name, nextR);
   }
@@ -1790,12 +1820,13 @@ window.addEventListener('hashchange', () => {
   if (h.stepMode !== undefined) state.stepMode = h.stepMode;
   if (h.hour !== undefined) state.hour = h.hour;
   if (h.paper !== undefined) state.paper = h.paper;
-  const nextR = h.R ?? state.R;
-  const nextName = h.name ?? state.name;
-  if (h.lat !== state.lat || h.lon !== state.lon || nextR !== state.R || state.data?.fallback) {
+  const cur = pendingTarget ?? state;
+  const nextR = h.R ?? cur.R;
+  const nextName = h.name ?? cur.name;
+  if (h.lat !== cur.lat || h.lon !== cur.lon || nextR !== cur.R || (!pendingTarget && state.data?.fallback)) {
     loadPlace(h.lat, h.lon, nextName, nextR);
   } else {
-    state.name = nextName;
+    if (!pendingTarget) state.name = nextName;
     renderNow();
   }
 });
