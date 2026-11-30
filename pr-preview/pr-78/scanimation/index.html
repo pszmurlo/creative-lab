@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Scanimation Studio</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  /* Layout: intro and controls on the left; live optical stage and frame editor on the right (.stage-first on narrow screens) */
+  .wrap { max-width: 1300px; margin: 0 auto; padding: 28px max(16px, 3vw) 72px; }
+  .stage-first { --side: 356px; display: grid; gap: 0 32px; align-items: start;
+                 grid-template-columns: minmax(0, var(--side)) minmax(0, 1fr); grid-template-rows: auto 1fr;
+                 grid-template-areas: "intro stage" "controls stage"; }
+  .stage-first > .intro { grid-area: intro; }
+  .stage-first > .controls { grid-area: controls; }
+  .stage-first > .stagewrap { grid-area: stage; min-width: 0; }
+  @media (max-width: 900px) {
+    .stage-first { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "intro" "stage" "controls"; }
+    .stage-first > .stagewrap { margin-bottom: 24px; }
+  }
+  body { overflow-wrap: break-word; }
+  h1 { font: 400 clamp(44px, 5.2vw, 68px)/.88 var(--display); text-transform: uppercase; margin: 14px 0 12px; text-wrap: balance; }
+  h1 span { color: var(--acc); }
+  h2 { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; margin: 20px 0 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; text-wrap: balance; }
+  h2 span { color: var(--dim); font-weight: 400; }
+  p, li { text-wrap: pretty; }
+  .lede { color: var(--dim); margin: 0 0 20px; }
+  fieldset { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: 6px; min-width: 0; }
+  legend, label:not(.btn) { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 0; }
+  label:not(.btn) { display: grid; gap: 5px; margin-bottom: 12px; }
+  .btn:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+  label output { font-weight: 400; color: var(--dim); }
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+  .seg button, .seg .btn { padding: 7px 10px; font-size: 11px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+  input[type=range] { width: 100%; accent-color: var(--acc); margin: 0; }
+  select { font: 13px var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 7px 8px; border-radius: 0; }
+  .note, .status { color: var(--dim); font-size: 12px; margin: 8px 0 0; }
+  .status { min-height: 1.5em; }
+
+  /* Optical stage: white paper with static interleaved ink + draggable black striped acetate sheet */
+  .stage { position: relative; background: #fbfaf6; border: 3px solid var(--line); overflow: hidden; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .stage.dragging { cursor: grabbing; }
+  .stage canvas { display: block; width: 100%; height: auto; }
+  .stage-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; }
+  .meta { color: var(--dim); font-size: 12px; }
+  .meta b { color: var(--fg); }
+
+  /* Frame strip, chunky pixel editor & live flipbook */
+  .editor-grid { display: grid; grid-template-columns: minmax(0, 1fr) 160px; gap: 14px; align-items: start; margin-top: 8px; }
+  .frames { display: flex; gap: 6px; flex-wrap: wrap; padding: 3px; }
+  .frames button { padding: 3px; border: 2px solid transparent; background: var(--field); display: grid; gap: 2px; justify-items: center; }
+  .frames canvas { display: block; width: 54px; height: 36px; image-rendering: pixelated; background: #fff; border: 1px solid rgb(0 0 0 / .2); }
+  .frames span { font-size: 10px; color: var(--dim); line-height: 1; }
+  .frames button[aria-pressed=true] span { color: var(--fg); font-weight: 700; }
+  .padwrap { border: 2px solid var(--line); background: #fff; }
+  .padwrap.drop { outline: 3px dashed var(--acc); outline-offset: 2px; }
+  #editor { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; cursor: crosshair; touch-action: none; image-rendering: pixelated; }
+  .flipbox { border: 2px solid var(--line); background: var(--field); padding: 8px; display: grid; gap: 6px; }
+  .flipbox canvas { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; image-rendering: pixelated; background: #fff; border: 1px solid rgb(0 0 0 / .2); }
+  .flipcap { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); display: flex; justify-content: space-between; }
+  .flipacts { display: grid; gap: 6px; }
+  @media (max-width: 560px) {
+    .editor-grid { grid-template-columns: minmax(0, 1fr); }
+    .flipbox { grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 10px; }
+  }
+  .tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .tools button { padding: 6px 9px; font-size: 11px; }
+  .cambox { margin-top: 8px; border: 2px solid var(--line); background: #000; position: relative; max-width: 240px; }
+  .cambox video { display: block; width: 100%; height: auto; }
+  .cambox span { position: absolute; inset: 0; display: grid; place-items: center; font: 400 56px/1 var(--display); color: var(--acc); text-shadow: 0 2px 0 #000; }
+  .how { color: var(--dim); font-size: 12px; padding-left: 18px; margin: 6px 0 0; }
+  .how li { margin-bottom: 4px; }
+
+  /* 1:1 mm-locked 2-page print sheets (hidden on screen, pure white ink-on-paper in print) */
+  #print-sheets { display: none; }
+  @media print {
+    html, body { background: #fff !important; color: #000 !important; margin: 0 !important; padding: 0 !important; }
+    .wrap { display: none !important; }
+    #print-sheets { display: block !important; }
+    .print-page { width: var(--pw); height: var(--ph); page-break-after: always; break-after: page; overflow: hidden; background: #fff; }
+    .print-page:last-child { page-break-after: auto; break-after: auto; }
+    .print-page svg { display: block; width: var(--pw); height: var(--ph); }
+  }
+</style>
+<style id="pagesize">@page { size: 210mm 297mm; margin: 0; }</style>
+</head>
+<body>
+<main class="wrap stage-first">
+  <header class="intro">
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>Scanimation<br>studio<span>.</span></h1>
+    <p class="lede">Barrier-grid animation on paper: interleave frames into narrow vertical strips and slide a black striped transparency over static ink to make it move.</p>
+  </header>
+
+  <section class="stagewrap" aria-label="Optical barrier-grid stage and frame editor">
+    <div class="stage" id="stage" tabindex="0" role="slider" aria-label="Barrier grating position" aria-valuemin="-864" aria-valuemax="864" aria-valuenow="0">
+      <canvas id="optical" width="900" height="620" aria-hidden="true"></canvas>
+    </div>
+    <div class="stage-bar">
+      <div class="seg">
+        <button type="button" id="play" aria-pressed="true">Auto-slide<span class="kbd-hint"> (Space)</span></button>
+        <button type="button" id="peek" aria-pressed="false">Half reveal</button>
+        <button type="button" id="center">Align 0</button>
+      </div>
+      <span class="meta" id="optmeta"></span>
+    </div>
+
+    <h2>Frames <span id="frameinfo">Frame 1 of 6 · drag to draw</span></h2>
+    <div class="frames" id="frames" role="group" aria-label="Animation frames"></div>
+    <div class="editor-grid">
+      <div>
+        <div class="padwrap" id="padwrap">
+          <canvas id="editor" width="360" height="240" tabindex="0" role="application" aria-roledescription="pixel editor" aria-label="Pixel frame editor: arrow keys move the cursor, Enter toggles a pixel"></canvas>
+        </div>
+        <div class="tools">
+          <button type="button" id="onion" aria-pressed="true">Onion-skin</button>
+          <button type="button" id="brush" aria-pressed="false">Brush 2×</button>
+          <button type="button" id="copyPrev">Copy prev</button>
+          <button type="button" id="invertFrame">Invert</button>
+          <button type="button" id="clearFrame">Clear</button>
+          <button type="button" id="undo" aria-keyshortcuts="Control+Z Meta+Z" disabled>Undo</button>
+          <button type="button" id="redo" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z" disabled>Redo</button>
+        </div>
+        <p class="sr" id="edlive" aria-live="polite"></p>
+      </div>
+      <div class="flipbox">
+        <div>
+          <canvas id="flip" width="144" height="96" role="img" aria-label="Live flipbook preview"></canvas>
+          <div class="flipcap"><span>Flipbook</span><span id="flipno">1 / 6</span></div>
+        </div>
+        <div class="flipacts">
+          <label class="btn" for="upload">Sprite strip<input class="sr" type="file" id="upload" accept="image/*"></label>
+          <button type="button" id="webcam">Webcam burst</button>
+        </div>
+      </div>
+    </div>
+    <div class="cambox" id="cambox" hidden>
+      <video id="camvid" playsinline muted></video>
+      <span id="camcount" aria-live="assertive"></span>
+    </div>
+    <p class="status" id="status" role="status"></p>
+  </section>
+
+  <div class="controls">
+    <fieldset><legend>Preset loop</legend><div class="seg" id="presets"></div></fieldset>
+    <fieldset><legend>Frames (N)</legend><div class="seg" id="counts"></div></fieldset>
+    <label for="slit"><span>Slit width <output id="slitv" for="slit"></output></span><input type="range" id="slit" min="0.5" max="1.5" step="0.05" value="0.8"></label>
+    <label for="duty"><span>Bar duty <output id="dutyv" for="duty"></output></span><input type="range" id="duty" min="65" max="92" step="0.01" value="83.33"></label>
+    <label for="speed"><span>Slide speed <output id="speedv" for="speed"></output></span><input type="range" id="speed" min="1" max="18" step="1" value="8"></label>
+    <div class="row">
+      <label for="paper">Paper<select id="paper"><option value="A4">A4 (210×297 mm)</option><option value="Letter">Letter (8.5×11 in)</option></select></label>
+    </div>
+
+    <h2>Print &amp; plotter output <span>1:1 mm</span></h2>
+    <div class="seg">
+      <button type="button" class="primary" id="printBtn">Print 2 sheets</button>
+      <button type="button" id="svgLayered">Layered SVG</button>
+      <button type="button" id="svgComp">Composite SVG</button>
+      <button type="button" id="svgGrat">Grating SVG</button>
+      <button type="button" id="pngComp">Composite PNG</button>
+      <button type="button" id="pngGrat">Grating PNG</button>
+    </div>
+    <p class="note" id="printmeta"></p>
+
+    <h2>Make it on paper</h2>
+    <ol class="how">
+      <li>Print at <b>100% scale</b> (disable fit-to-page) and verify the 50 mm ruler on Sheet 1.</li>
+      <li>Print Sheet 2 onto clear overhead transparency film, or cut the black bars from card on a plotter.</li>
+      <li>Align the corner marks and glide Sheet 2 horizontally over Sheet 1.</li>
+    </ol>
+  </div>
+</main>
+
+<div id="print-sheets" aria-hidden="true">
+  <div class="print-page" id="page1"></div>
+  <div class="print-page" id="page2"></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const GW = 36, GH = 24, ART_W = 144, ART_H = 96; // grid pixels and physical artwork size (mm)
+const PAPERS = { A4: [210, 297], Letter: [215.9, 279.4] };
+const dutyFor = n => +((n - 1) / n * 100).toFixed(2);
+const fmtDuty = d => d.toFixed(2).replace(/\.?0+$/, '');
+const state = {
+  preset: 'horse', n: 6, active: 0, slitMm: 0.8, duty: dutyFor(6), speed: 8, paper: 'A4',
+  playing: !matchMedia('(prefers-reduced-motion: reduce)').matches,
+  peek: false, onion: true, brush: 1, offsetMm: 0, frameMm: 0, frames: [], busy: false
+};
+
+/* ---------- Procedural 1-bit pixel presets (clean silhouettes at N = 4, 5, 6) ---------- */
+const tmp = document.createElement('canvas'); tmp.width = GW; tmp.height = GH;
+const tctx = tmp.getContext('2d', { willReadFrequently: true });
+function rasterize(fn) {
+  tctx.clearRect(0, 0, GW, GH);
+  tctx.fillStyle = tctx.strokeStyle = '#000'; tctx.lineCap = tctx.lineJoin = 'round';
+  fn(tctx);
+  const d = tctx.getImageData(0, 0, GW, GH).data, out = new Uint8Array(GW * GH);
+  for (let i = 0, j = 0; j < out.length; i += 4, j++) out[j] = d[i + 3] > 110 ? 1 : 0;
+  return out;
+}
+
+const PRESETS = {
+  horse: {
+    label: 'Galloping Horse',
+    frame(f, n) {
+      const p = f / n, a = p * Math.PI * 2, bob = Math.sin(a), nod = Math.sin(a - .6) * .8;
+      return rasterize(c => {
+        const ln = (x1, y1, x2, y2, w) => { c.lineWidth = w; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); };
+        ln(11.4, 11.4 + bob, 22.8, 10.6 + bob, 4.7);
+        c.beginPath(); c.arc(22.6, 11.1 + bob, 2.5, 0, 7); c.arc(11.4, 11.3 + bob, 2.3, 0, 7); c.fill();
+        ln(22.8, 10.0 + bob, 27.3, 5.4 + bob + nod * .4, 2.7);
+        ln(27.0, 5.2 + bob + nod * .4, 31.3, 7.2 + bob + nod, 2.0);
+        ln(26.8, 4.6 + bob + nod * .4, 26.2, 2.6 + bob + nod * .4, 1.2);
+        c.lineWidth = 1.7; c.beginPath(); c.moveTo(9.4, 10.6 + bob);
+        c.quadraticCurveTo(6.0, 9.6 + bob + Math.sin(a - 1.4) * 1.5, 3.0, 12.2 + bob + Math.cos(a - 1.1) * 1.9); c.stroke();
+        const leg = (sx, sy, ph, front) => {
+          const th = ph * Math.PI * 2, u = Math.sin(th) * (front ? .88 : .9);
+          const kx = sx + Math.sin(u) * 4.6, ky = sy + Math.cos(u) * 4.6;
+          const l = front ? u - (.52 + .65 * Math.cos(th - .35)) : u + (-.32 + .58 * Math.sin(th - .85));
+          ln(sx, sy, kx, ky, 1.7); ln(kx, ky, kx + Math.sin(l) * 4.6, ky + Math.cos(l) * 4.6, 1.4);
+        };
+        leg(11.0, 12.2 + bob, p, false); leg(12.2, 12.2 + bob, p + .18, false);
+        leg(22.2, 11.8 + bob, p + .50, true); leg(23.4, 11.8 + bob, p + .68, true);
+      });
+    }
+  },
+  gear: {
+    label: 'Spinning Gear',
+    frame(f, n) {
+      const rot = (f / n) * (Math.PI / 2), T = 8, step = Math.PI * 2 / T;
+      return rasterize(c => {
+        c.save(); c.translate(18, 12); c.rotate(rot); c.beginPath();
+        for (let i = 0; i < T; i++) {
+          const a = i * step;
+          c.lineTo(Math.cos(a - step * .24) * 7.7, Math.sin(a - step * .24) * 7.7);
+          c.lineTo(Math.cos(a - step * .17) * 10.9, Math.sin(a - step * .17) * 10.9);
+          c.lineTo(Math.cos(a + step * .17) * 10.9, Math.sin(a + step * .17) * 10.9);
+          c.lineTo(Math.cos(a + step * .24) * 7.7, Math.sin(a + step * .24) * 7.7);
+        }
+        c.closePath(); c.fill();
+        c.globalCompositeOperation = 'destination-out';
+        c.beginPath(); c.arc(0, 0, 2.7, 0, 7); c.fill();
+        for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; c.beginPath(); c.arc(Math.cos(a) * 5.2, Math.sin(a) * 5.2, 1.65, 0, 7); c.fill(); }
+        c.restore();
+      });
+    }
+  },
+  bird: {
+    label: 'Flying Bird',
+    frame(f, n) {
+      const a = (f / n) * Math.PI * 2 + .35, flap = Math.sin(a), lag = Math.sin(a - .5), bob = -flap * 1.4;
+      return rasterize(c => {
+        c.beginPath();
+        c.moveTo(31.8, 11.4 + bob); c.lineTo(25.2, 10.0 + bob); c.lineTo(15.5, 11.0 + bob); c.lineTo(7.4, 13.0 + bob);
+        c.lineTo(3.2, 11.4 + bob); c.lineTo(5.8, 13.7 + bob); c.lineTo(3.8, 15.6 + bob); c.lineTo(9.2, 14.4 + bob);
+        c.lineTo(19.0, 14.1 + bob); c.lineTo(26.2, 12.6 + bob); c.closePath(); c.fill();
+        const ex = 15.8, ey = 12.2 + bob - flap * 5.8, tx = 10.0 - flap * 1.8, ty = 12.2 + bob - lag * 10.2;
+        c.beginPath(); c.moveTo(21.2, 11.6 + bob); c.lineTo(ex + 1.5, ey - .8); c.lineTo(tx, ty);
+        c.lineTo(ex - 2.3, ey + 1.2); c.lineTo(13.8, 13.4 + bob); c.closePath(); c.fill();
+        c.lineWidth = 1.9; c.beginPath(); c.moveTo(22.2, 11.2 + bob);
+        c.quadraticCurveTo(19.6, 11.3 + bob - flap * 4.4, 15.2 - flap * 1.2, 11.2 + bob - lag * 8.0); c.stroke();
+      });
+    }
+  },
+  orbit: {
+    label: 'Orbiting Ring',
+    frame(f, n) {
+      const a = (f / n) * Math.PI * 2, cx = 18, cy = 12, tilt = -.32, rx = 13.2, ry = 4.5;
+      const x = Math.cos(a) * rx, y = Math.sin(a) * ry;
+      const mx = cx + x * Math.cos(tilt) - y * Math.sin(tilt), my = cy + x * Math.sin(tilt) + y * Math.cos(tilt);
+      return rasterize(c => {
+        const front = Math.sin(a) >= 0;
+        const moon = () => {
+          c.save(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(mx, my, 3.6, 0, 7); c.fill(); c.restore();
+          c.beginPath(); c.arc(mx, my, 2.5, 0, 7); c.fill();
+        };
+        if (!front) moon();
+        c.save(); c.translate(cx, cy); c.rotate(tilt); c.lineWidth = 1.8; c.beginPath(); c.ellipse(0, 0, rx, ry, 0, Math.PI, Math.PI * 2); c.stroke(); c.restore();
+        c.save(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(cx, cy, 5.7, 0, 7); c.fill(); c.restore();
+        c.beginPath(); c.arc(cx, cy, 4.7, 0, 7); c.fill();
+        c.save(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(cx + Math.cos(a) * 2.1, cy + Math.sin(a) * 1.1, 1.15, 0, 7); c.fill(); c.restore();
+        c.save(); c.translate(cx, cy); c.rotate(tilt);
+        c.globalCompositeOperation = 'destination-out'; c.lineWidth = 3.2; c.beginPath(); c.ellipse(0, 0, rx, ry, 0, 0, Math.PI); c.stroke();
+        c.globalCompositeOperation = 'source-over'; c.lineWidth = 1.9; c.beginPath(); c.ellipse(0, 0, rx, ry, 0, 0, Math.PI); c.stroke();
+        c.restore();
+        if (front) moon();
+      });
+    }
+  }
+};
+
+function loadPreset(key) {
+  state.preset = key;
+  state.frames = Array.from({ length: state.n }, (_, i) => PRESETS[key].frame(i, state.n));
+  state.active = Math.min(state.active, state.n - 1);
+  syncAll();
+}
+
+/* ---------- Optical geometry & live barrier-grid stage ---------- */
+function optics() {
+  const n = state.n, slit = state.slitMm, pitch = n * slit;
+  const periods = Math.max(10, Math.floor(ART_W / pitch + 1e-9)); // 144 / (6 * 0.8) is 29.999…, not 30
+  const bar = Math.abs(state.duty - (n - 1) / n * 100) < .02 ? (n - 1) * slit : pitch * (state.duty / 100);
+  return { n, slit, pitch, periods, cols: periods * n, artW: periods * pitch, artH: ART_H, bar };
+}
+
+// Output period p (one strip per frame) covers editor columns [a, b): OR them so no inked column is dropped
+// when there are fewer periods than editor columns (a 1-px stroke can otherwise fall between samples)
+function stripInk(fr, p, periods) {
+  const a = Math.min(GW - 1, Math.floor(p * GW / periods)), b = Math.min(GW, Math.max(a + 1, Math.ceil((p + 1) * GW / periods - 1e-9))), out = new Uint8Array(GH);
+  for (let y = 0; y < GH; y++) for (let x = a; x < b; x++) if (fr[y * GW + x]) { out[y] = 1; break; }
+  return out;
+}
+
+const optCanvas = $('optical'), octx = optCanvas.getContext('2d'), compCache = document.createElement('canvas');
+let stageLayout = { x: 0, y: 0, w: 0, h: 0, pxPerMm: 1 };
+
+function rebuildCompositeCache() {
+  const o = optics(), W = optCanvas.width, H = optCanvas.height;
+  const pxPerMm = Math.min((W - 144) / o.artW, (H - 136) / o.artH);
+  const w = o.artW * pxPerMm, h = o.artH * pxPerMm, x = (W - w) / 2, y = (H - h) / 2 - 4;
+  stageLayout = { x, y, w, h, pxPerMm };
+  compCache.width = W; compCache.height = H;
+  const c = compCache.getContext('2d');
+  c.fillStyle = '#fbfaf6'; c.fillRect(0, 0, W, H);
+  // Corner registration marks
+  c.strokeStyle = 'rgba(17,17,17,.45)'; c.lineWidth = 1.5;
+  for (const [cx, cy, dx, dy] of [[x - 8, y - 8, 1, 1], [x + w + 8, y - 8, -1, 1], [x - 8, y + h + 8, 1, -1], [x + w + 8, y + h + 8, -1, -1]]) {
+    c.beginPath(); c.moveTo(cx, cy + dy * 12); c.lineTo(cx, cy); c.lineTo(cx + dx * 12, cy); c.stroke();
+  }
+  // Interleave N frames into vertical strips: col % N selects frame index
+  const sw = w / o.cols, rowH = h / GH;
+  c.fillStyle = '#111';
+  for (let col = 0; col < o.cols; col++) {
+    const ink = stripInk(state.frames[col % o.n], Math.floor(col / o.n), o.periods), sx = x + col * sw;
+    for (let gy = 0; gy < GH; gy++) if (ink[gy]) c.fillRect(sx, y + gy * rowH, sw, rowH + .35);
+  }
+  c.fillStyle = '#57544f'; c.font = '700 11px "Space Mono", monospace';
+  c.fillText(`${o.n}F · SLIT ${o.slit.toFixed(2)}MM · PITCH ${o.pitch.toFixed(2)}MM`, x, y + h + 42);
+  c.textAlign = 'right'; c.fillText('DRAG GRATING OR USE ← →', x + w, y + h + 42); c.textAlign = 'left';
+}
+
+const stageAria = { now: null, text: null };
+function drawStage() {
+  const o = optics(), { x, y, w, h, pxPerMm } = stageLayout;
+  octx.drawImage(compCache, 0, 0);
+  const pitchPx = o.pitch * pxPerMm, barPx = o.bar * pxPerMm, slitPx = pitchPx - barPx;
+  const shiftPx = state.offsetMm * pxPerMm, halfOffset = state.peek ? w * .44 : 0;
+  // The acetate outline follows frameMm, which drag/keys move but Auto-slide leaves still, so its 2-pitch wrap never jumps the frame
+  const gx0 = x - pitchPx * 2.5 + state.frameMm * pxPerMm + halfOffset, gw = w + pitchPx * 3.5, gy0 = y - 18, gh = h + 36;
+  octx.save();
+  octx.fillStyle = 'rgba(255,255,255,.06)'; octx.fillRect(gx0, gy0, gw, gh);
+  octx.beginPath(); octx.rect(gx0, gy0, gw, gh); octx.clip();
+  octx.fillStyle = '#0c0c0c';
+  const start = Math.floor((gx0 - (x + shiftPx)) / pitchPx) - 1, end = Math.ceil((gx0 + gw - (x + shiftPx)) / pitchPx) + 1;
+  for (let p = start; p <= end; p++) octx.fillRect(x + shiftPx + p * pitchPx + slitPx, gy0, barPx, gh);
+  octx.restore();
+  octx.strokeStyle = '#ff3b1f'; octx.lineWidth = 2; octx.strokeRect(gx0 + 1, gy0 + 1, gw - 2, gh - 2);
+  const tabX = Math.max(12, Math.min(optCanvas.width - 136, gx0 + 10));
+  octx.fillStyle = '#ff3b1f'; octx.fillRect(tabX, gy0 - 1, 124, 18);
+  octx.fillStyle = '#fff'; octx.font = '700 10px "Space Mono", monospace'; octx.fillText('◀ ACETATE MASK ▶', tabX + 8, gy0 + 11);
+  const curFrame = (((Math.round(state.offsetMm / o.slit)) % o.n) + o.n) % o.n + 1;
+  // While Auto-slide runs, announce only frame changes; the exact offset is set once it stops
+  if (state.playing && dragX === null) {
+    const t = `Frame ${curFrame} of ${o.n}, auto-sliding`;
+    if (stageAria.text !== t) { stageAria.text = t; $('stage').setAttribute('aria-valuetext', t); }
+    return;
+  }
+  const valNow = String(Math.round(state.offsetMm * 10)), valText = `Frame ${curFrame} of ${o.n}, offset ${state.offsetMm.toFixed(1)} mm`;
+  if (stageAria.now !== valNow) { stageAria.now = valNow; $('stage').setAttribute('aria-valuenow', valNow); }
+  if (stageAria.text !== valText) { stageAria.text = valText; $('stage').setAttribute('aria-valuetext', valText); }
+}
+
+/* ---------- Pixel editor, onion-skin & frame strip ---------- */
+const edCanvas = $('editor'), ectx = edCanvas.getContext('2d'), flipCanvas = $('flip'), fctx = flipCanvas.getContext('2d');
+function drawFrameTo(ctx, fr, W, H, color = '#111') {
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = color;
+  const cw = W / GW, ch = H / GH;
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) if (fr[y * GW + x]) ctx.fillRect(x * cw, y * ch, Math.ceil(cw), Math.ceil(ch));
+}
+function drawEditor() {
+  const W = edCanvas.width, H = edCanvas.height, cw = W / GW, ch = H / GH;
+  ectx.fillStyle = '#fff'; ectx.fillRect(0, 0, W, H);
+  if (state.onion && state.n > 1) {
+    const prev = state.frames[(state.active - 1 + state.n) % state.n];
+    ectx.fillStyle = 'rgba(255,59,31,.24)';
+    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) if (prev[y * GW + x]) ectx.fillRect(x * cw, y * ch, cw, ch);
+  }
+  const cur = state.frames[state.active];
+  ectx.fillStyle = '#111';
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) if (cur[y * GW + x]) ectx.fillRect(x * cw, y * ch, cw, ch);
+  ectx.strokeStyle = 'rgba(17,17,17,.1)'; ectx.lineWidth = 1; ectx.beginPath();
+  for (let x = 1; x < GW; x++) { ectx.moveTo(x * cw + .5, 0); ectx.lineTo(x * cw + .5, H); }
+  for (let y = 1; y < GH; y++) { ectx.moveTo(0, y * ch + .5); ectx.lineTo(W, y * ch + .5); }
+  ectx.stroke();
+  if (edCursor.show) { ectx.strokeStyle = '#ff3b1f'; ectx.lineWidth = 3; ectx.strokeRect(edCursor.x * cw + 1.5, edCursor.y * ch + 1.5, cw - 3, ch - 3); }
+  $('frameinfo').textContent = `Frame ${state.active + 1} of ${state.n} · drag to draw`;
+}
+function updateFrameStripSelection() {
+  $('frames').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === state.active)));
+}
+function renderFrameStrip() {
+  const host = $('frames');
+  if (host.children.length !== state.n) {
+    host.replaceChildren(...state.frames.map((fr, i) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pick';
+      b.setAttribute('aria-pressed', String(i === state.active)); b.setAttribute('aria-label', `Edit frame ${i + 1} of ${state.n}`);
+      const cv = document.createElement('canvas'); cv.width = GW; cv.height = GH; drawFrameTo(cv.getContext('2d'), fr, GW, GH);
+      const sp = document.createElement('span'); sp.textContent = `F${i + 1}`;
+      b.append(cv, sp); b.onclick = () => { state.active = i; updateFrameStripSelection(); drawEditor(); };
+      return b;
+    }));
+    return;
+  }
+  host.querySelectorAll('button').forEach((b, i) => {
+    b.setAttribute('aria-pressed', String(i === state.active));
+    b.setAttribute('aria-label', `Edit frame ${i + 1} of ${state.n}`);
+    const cv = b.querySelector('canvas');
+    if (cv) drawFrameTo(cv.getContext('2d'), state.frames[i], GW, GH);
+  });
+}
+const updateActiveThumb = () => { const cv = $('frames').querySelectorAll('canvas')[state.active]; if (cv) drawFrameTo(cv.getContext('2d'), state.frames[state.active], GW, GH); };
+
+/* Undo / redo: bounded snapshots of the frames (plus N, duty and preset, so a count change undoes cleanly) */
+const HISTORY_MAX = 50, undoStack = [], redoStack = [];
+const snapshot = () => ({ n: state.n, duty: state.duty, preset: state.preset, active: state.active, frames: state.frames.map(f => Uint8Array.from(f)) });
+function updateHistoryButtons() { $('undo').disabled = state.busy || !undoStack.length; $('redo').disabled = state.busy || !redoStack.length; }
+function pushUndo() { undoStack.push(snapshot()); if (undoStack.length > HISTORY_MAX) undoStack.shift(); redoStack.length = 0; updateHistoryButtons(); }
+function restoreFrom(from, to, verb) {
+  if (state.busy || !from.length) return;
+  to.push(snapshot()); const s = from.pop();
+  if (s.n !== state.n) state.duty = s.duty;
+  state.n = s.n; state.preset = s.preset; state.frames = s.frames; state.active = Math.min(s.active, s.n - 1);
+  syncAll(); updateHistoryButtons(); $('status').textContent = `${verb} (frame ${state.active + 1} of ${state.n}).`;
+}
+const undo = () => restoreFrom(undoStack, redoStack, 'Undone');
+const redo = () => restoreFrom(redoStack, undoStack, 'Redone');
+
+let paintVal = 1, lastCell = null;
+const edCursor = { x: 0, y: 0, show: false };
+const cellAt = e => { const r = edCanvas.getBoundingClientRect(); return [Math.max(0, Math.min(GW - 1, Math.floor((e.clientX - r.left) / r.width * GW))), Math.max(0, Math.min(GH - 1, Math.floor((e.clientY - r.top) / r.height * GH)))]; };
+function paintLine([x0, y0], [x1, y1], val) {
+  const fr = state.frames[state.active], dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  let err = dx - dy;
+  while (true) {
+    for (let b = 0; b < state.brush; b++) for (let a = 0; a < state.brush; a++) if (x0 + a < GW && y0 + b < GH) fr[(y0 + b) * GW + x0 + a] = val;
+    if (x0 === x1 && y0 === y1) break;
+    const e2 = err * 2; if (e2 > -dy) { err -= dy; x0 += sx; } if (e2 < dx) { err += dx; y0 += sy; }
+  }
+}
+edCanvas.addEventListener('pointerdown', e => {
+  e.preventDefault(); edCanvas.setPointerCapture(e.pointerId); edCursor.show = false; pushUndo();
+  state.preset = ''; $('presets').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', 'false'));
+  const c = cellAt(e); paintVal = state.frames[state.active][c[1] * GW + c[0]] ? 0 : 1; lastCell = c;
+  paintLine(c, c, paintVal); drawEditor(); updateActiveThumb(); rebuildCompositeCache(); drawStage();
+});
+edCanvas.addEventListener('pointermove', e => {
+  if (!lastCell) return; const c = cellAt(e); if (c[0] === lastCell[0] && c[1] === lastCell[1]) return;
+  paintLine(lastCell, c, paintVal); lastCell = c; drawEditor(); updateActiveThumb(); rebuildCompositeCache(); drawStage();
+});
+const endPaint = () => { if (lastCell) { lastCell = null; updatePrintSheets(); } };
+edCanvas.addEventListener('pointerup', endPaint); edCanvas.addEventListener('pointercancel', endPaint);
+// Keyboard editing: the cursor shows only for keyboard focus; arrows move it, Enter toggles the pixel (Space stays Auto-slide)
+const announceCell = () => { $('edlive').textContent = `Column ${edCursor.x + 1}, row ${edCursor.y + 1}: ${state.frames[state.active][edCursor.y * GW + edCursor.x] ? 'ink' : 'blank'}`; };
+edCanvas.addEventListener('focus', () => { if (edCanvas.matches(':focus-visible')) { edCursor.show = true; drawEditor(); announceCell(); } });
+edCanvas.addEventListener('blur', () => { if (edCursor.show) { edCursor.show = false; drawEditor(); } });
+edCanvas.addEventListener('keydown', e => {
+  const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (mv) {
+    e.preventDefault(); edCursor.show = true;
+    edCursor.x = Math.max(0, Math.min(GW - 1, edCursor.x + mv[0])); edCursor.y = Math.max(0, Math.min(GH - 1, edCursor.y + mv[1]));
+    drawEditor(); announceCell();
+  } else if (e.key === 'Enter') {
+    e.preventDefault(); edCursor.show = true; pushUndo();
+    state.preset = ''; $('presets').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', 'false'));
+    const i = edCursor.y * GW + edCursor.x; state.frames[state.active][i] ^= 1;
+    drawEditor(); updateActiveThumb(); rebuildCompositeCache(); drawStage(); updatePrintSheets(); announceCell();
+  }
+});
+
+/* ---------- Draggable optical grating & keyboard nudging ---------- */
+let dragX = null, dragStartOff = 0, dragStartFrame = 0, wasPlaying = false;
+const setOffset = v => { state.frameMm += v - state.offsetMm; state.offsetMm = v; };
+const stageEl = $('stage');
+stageEl.addEventListener('pointerdown', e => {
+  if (e.button && e.button !== 0) return;
+  stageEl.setPointerCapture(e.pointerId); stageEl.classList.add('dragging');
+  dragX = e.clientX; dragStartOff = state.offsetMm; dragStartFrame = state.frameMm; wasPlaying = state.playing;
+  state.playing = false; $('play').setAttribute('aria-pressed', 'false');
+});
+const MAX_OFFSET_MM = ART_W * .6;
+const clampOffset = v => Math.max(-MAX_OFFSET_MM, Math.min(MAX_OFFSET_MM, v));
+stageEl.addEventListener('pointermove', e => {
+  if (dragX === null) return;
+  const r = optCanvas.getBoundingClientRect(), dxMm = (e.clientX - dragX) * (optCanvas.width / r.width) / stageLayout.pxPerMm;
+  state.offsetMm = clampOffset(dragStartOff + dxMm); state.frameMm = dragStartFrame + state.offsetMm - dragStartOff; drawStage();
+});
+const endDrag = () => {
+  if (dragX === null) return; dragX = null; stageEl.classList.remove('dragging');
+  if (wasPlaying) { state.playing = true; $('play').setAttribute('aria-pressed', 'true'); }
+};
+stageEl.addEventListener('pointerup', endDrag); stageEl.addEventListener('pointercancel', endDrag);
+stageEl.addEventListener('keydown', e => {
+  const o = optics(), step = e.shiftKey ? o.slit / 4 : o.slit;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    e.preventDefault(); state.playing = false; $('play').setAttribute('aria-pressed', 'false');
+    // Clamp to a whole number of slits so the next arrow press still lands on a frame, not between two
+    const lim = Math.floor(MAX_OFFSET_MM / o.slit + 1e-9) * o.slit;
+    setOffset(Math.max(-lim, Math.min(lim, state.offsetMm + (e.key === 'ArrowRight' ? step : -step)))); drawStage();
+  } else if (e.key === 'Home') { e.preventDefault(); state.offsetMm = state.frameMm = 0; drawStage(); }
+});
+
+/* ---------- Sprite strip upload / drop & Webcam burst ---------- */
+function binarize(srcCanvas) {
+  tctx.fillStyle = '#fff'; tctx.fillRect(0, 0, GW, GH);
+  const s = Math.min(GW / srcCanvas.width, GH / srcCanvas.height);
+  const dw = Math.max(1, Math.min(GW, Math.round(srcCanvas.width * s)));
+  const dh = Math.max(1, Math.min(GH, Math.round(srcCanvas.height * s)));
+  const dx = Math.floor((GW - dw) / 2), dy = Math.floor((GH - dh) / 2);
+  tctx.drawImage(srcCanvas, dx, dy, dw, dh);
+  const d = tctx.getImageData(dx, dy, dw, dh).data, n = dw * dh, lum = new Float32Array(n); let sum = 0;
+  for (let i = 0, j = 0; j < n; i += 4, j++) { lum[j] = .299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2]; sum += lum[j]; }
+  const thresh = Math.max(60, Math.min(195, sum / n * .92)), out = new Uint8Array(GW * GH); let ink = 0;
+  for (let y = 0, j = 0; y < dh; y++) for (let x = 0; x < dw; x++, j++) {
+    const v = lum[j] < thresh ? 1 : 0; out[(dy + y) * GW + dx + x] = v; ink += v;
+  }
+  if (ink > n * .62) for (let y = 0; y < dh; y++) for (let x = 0; x < dw; x++) {
+    const idx = (dy + y) * GW + dx + x; out[idx] = 1 - out[idx];
+  }
+  return out;
+}
+function importSprite(file) {
+  if (!file) return;
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    pushUndo();
+    const fw = img.width / state.n, slice = document.createElement('canvas'); slice.width = Math.max(1, Math.round(fw)); slice.height = img.height;
+    const sc = slice.getContext('2d');
+    state.frames = Array.from({ length: state.n }, (_, i) => { sc.clearRect(0, 0, slice.width, img.height); sc.drawImage(img, i * fw, 0, fw, img.height, 0, 0, slice.width, img.height); return binarize(slice); });
+    // Frames are 3:2 cells side by side, so the strip's aspect ratio hints at how many it holds
+    const guess = Math.round(img.width / img.height / (GW / GH));
+    state.preset = ''; syncAll();
+    $('status').textContent = guess === state.n
+      ? `Imported ${state.n}-frame sprite strip (${img.width}×${img.height}).`
+      : `Split the ${img.width}×${img.height} image into ${state.n} equal frames, but its shape suggests ${guess < 1 ? 'a single frame or a vertical strip' : `${guess} frame${guess === 1 ? '' : 's'}`}. Frames must sit side by side in one row; set N to match and import again.`;
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); $('status').textContent = 'Could not read that image file.'; };
+  img.src = url;
+}
+$('upload').onchange = e => { importSprite(e.target.files[0]); e.target.value = ''; };
+const padwrap = $('padwrap');
+padwrap.ondragover = e => { e.preventDefault(); padwrap.classList.add('drop'); };
+padwrap.ondragleave = () => padwrap.classList.remove('drop');
+padwrap.ondrop = e => { e.preventDefault(); padwrap.classList.remove('drop'); importSprite(e.dataTransfer.files[0]); };
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// While a burst runs, lock everything that would change N or the frames under it
+function setBusy(b) {
+  state.busy = b; $('webcam').disabled = b;
+  $('presets').querySelectorAll('button').forEach(x => { x.disabled = b; }); $('counts').querySelectorAll('button').forEach(x => { x.disabled = b; });
+  updateHistoryButtons();
+}
+async function webcamBurst() {
+  if (state.busy) return;
+  if (!navigator.mediaDevices?.getUserMedia) { $('status').textContent = 'No camera available — draw frames or drop a sprite strip instead.'; return; }
+  const n = state.n; setBusy(true); let stream = null;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+    const v = $('camvid'); v.srcObject = stream; await v.play(); $('cambox').hidden = false;
+    $('status').textContent = 'Hold still, then move across the frame…';
+    for (let k = 3; k > 0; k--) { $('camcount').textContent = String(k); await sleep(600); }
+    const snap = document.createElement('canvas'); snap.width = 180; snap.height = 120;
+    const sc = snap.getContext('2d'), captured = [];
+    for (let i = 0; i < n; i++) {
+      $('camcount').textContent = `${i + 1}/${n}`;
+      sc.save(); sc.translate(snap.width, 0); sc.scale(-1, 1); sc.drawImage(v, 0, 0, snap.width, snap.height); sc.restore();
+      captured.push(binarize(snap)); await sleep(220);
+    }
+    pushUndo(); state.frames = captured; state.preset = ''; $('status').textContent = `Captured ${n}-frame webcam burst.`; syncAll();
+  } catch { $('status').textContent = 'Camera unavailable or permission denied — draw frames or drop a sprite strip instead.'; }
+  finally {
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    $('camvid').srcObject = null; $('camcount').textContent = ''; $('cambox').hidden = true; setBusy(false);
+  }
+}
+
+/* ---------- Exact 1:1 mm SVG builders (2-page print & Inkscape layered plotter SVG) ---------- */
+function compositePathD(ox, oy, o) {
+  const sw = o.slit, rh = o.artH / GH, parts = [];
+  for (let col = 0; col < o.cols; col++) {
+    const ink = stripInk(state.frames[col % o.n], Math.floor(col / o.n), o.periods), x = ox + col * sw;
+    for (let y = 0; y < GH;) {
+      if (!ink[y]) { y++; continue; }
+      let y1 = y + 1; while (y1 < GH && ink[y1]) y1++;
+      parts.push(`M${x.toFixed(3)} ${(oy + y * rh).toFixed(3)}h${sw.toFixed(3)}v${((y1 - y) * rh + .01).toFixed(3)}h${(-sw).toFixed(3)}Z`);
+      y = y1;
+    }
+  }
+  return parts.join('');
+}
+function regMarksSvg(ox, oy, w, h, ry, label, o) {
+  const m = 6, gx = 12, gy = 5;
+  const corners = [
+    `M${ox - gx} ${oy - gy + m}V${oy - gy}H${ox - gx + m}`, `M${ox + w + gx - m} ${oy - gy}H${ox + w + gx}V${oy - gy + m}`,
+    `M${ox - gx} ${oy + h + gy - m}V${oy + h + gy}H${ox - gx + m}`, `M${ox + w + gx - m} ${oy + h + gy}H${ox + w + gx}V${oy + h + gy - m}`
+  ].join('');
+  let ticks = `M${ox} ${ry}H${ox + 50}`;
+  for (let mm = 0; mm <= 50; mm++) ticks += `M${ox + mm} ${ry}v${mm % 10 === 0 ? -4.5 : mm % 5 === 0 ? -3 : -1.6}`;
+  const nums = [0, 10, 20, 30, 40, 50].map(mm => `<text x="${ox + mm}" y="${ry + 4}" text-anchor="middle" font-size="2.6">${mm}</text>`).join('');
+  const meta = `FRAMES ${o.n} · SLIT ${o.slit.toFixed(2)} MM · BAR ${o.bar.toFixed(2)} MM (${fmtDuty(state.duty)}%) · PITCH ${o.pitch.toFixed(2)} MM · ${state.paper}`;
+  return `<g id="registration" inkscape:groupmode="layer" inkscape:label="3 registration" fill="#000" font-family="Space Mono, monospace">
+    <path d="${corners}" fill="none" stroke="#000" stroke-width="0.35"/>
+    <rect x="${ox}" y="${oy}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" fill="none" stroke="#000" stroke-width="0.25"/>
+    <text x="${ox}" y="${oy - 10}" font-size="3.4" font-weight="700">${label}</text>
+    <text x="${ox + w}" y="${oy - 10}" text-anchor="end" font-size="2.6">${(PRESETS[state.preset]?.label || 'Custom').toUpperCase()}</text>
+    <path d="${ticks}" fill="none" stroke="#000" stroke-width="0.25"/>${nums}
+    <text x="${ox + 54}" y="${ry - .5}" font-size="2.6">50 MM SCALE CHECK (PRINT AT 100%)</text>
+    <text x="${ox}" y="${ry + 12}" font-size="2.6">${meta}</text>
+    <text x="${ox}" y="${ry + 17}" font-size="2.5">Print Sheet 2 on clear transparency film (or cut black card on a plotter).</text>
+    <text x="${ox}" y="${ry + 21}" font-size="2.5">Align corner marks and slide Sheet 2 horizontally over Sheet 1 to animate.</text></g>`;
+}
+function buildSvg(mode) {
+  const [PW, PH] = PAPERS[state.paper], o = optics(), ox = (PW - o.artW) / 2, oy = 46, ry = oy + o.artH + 22;
+  const compLayer = `<g id="composite" inkscape:groupmode="layer" inkscape:label="1 composite" fill="#000"><path d="${compositePathD(ox, oy, o)}"/></g>`;
+  const bars = [];
+  for (let p = -1; p < o.periods + 1; p++) {
+    const bx = ox + p * o.pitch + (o.pitch - o.bar);
+    bars.push(`<rect x="${bx.toFixed(3)}" y="${oy}" width="${o.bar.toFixed(3)}" height="${o.artH}"/>`);
+  }
+  const gratLayer = `<g id="grating" inkscape:groupmode="layer" inkscape:label="2 grating" fill="#000">${bars.join('')}</g>`;
+  const label = mode === 'composite' ? 'SHEET 1/2 · COMPOSITE' : mode === 'grating' ? 'SHEET 2/2 · BARRIER GRATING' : 'LAYERED COMPOSITE + GRATING';
+  const body = mode === 'composite' ? compLayer : mode === 'grating' ? gratLayer : compLayer + gratLayer;
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${PW}mm" height="${PH}mm" viewBox="0 0 ${PW} ${PH}"><rect width="${PW}" height="${PH}" fill="#fff"/>${body}${regMarksSvg(ox, oy, o.artW, o.artH, ry, `SCANIMATION · ${label}`, o)}</svg>`;
+}
+function updatePrintSheets() {
+  const [PW, PH] = PAPERS[state.paper];
+  document.documentElement.style.setProperty('--pw', PW + 'mm'); document.documentElement.style.setProperty('--ph', PH + 'mm');
+  $('pagesize').textContent = `@page { size: ${PW}mm ${PH}mm; margin: 0; }`;
+  $('page1').innerHTML = buildSvg('composite'); $('page2').innerHTML = buildSvg('grating');
+}
+function downloadBlob(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+const downloadSvg = (mode, name) => downloadBlob(new Blob([buildSvg(mode)], { type: 'image/svg+xml' }), name);
+// Canvas PNGs carry no DPI, so add a pHYs chunk (pixels per metre) right after IHDR so 100% printing keeps true size
+const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc32 = bytes => { let c = ~0; for (const b of bytes) c = CRC_TABLE[(c ^ b) & 255] ^ (c >>> 8); return ~c >>> 0; };
+async function withDpi(blob, dpi) {
+  const src = new Uint8Array(await blob.arrayBuffer()), ppm = Math.round(dpi / .0254), chunk = new Uint8Array(21), dv = new DataView(chunk.buffer);
+  dv.setUint32(0, 9); chunk.set([0x70, 0x48, 0x59, 0x73], 4); dv.setUint32(8, ppm); dv.setUint32(12, ppm); chunk[16] = 1;
+  dv.setUint32(17, crc32(chunk.subarray(4, 17)));
+  const at = 8 + 12 + new DataView(src.buffer).getUint32(8); // signature + IHDR (length, type, data, CRC)
+  return new Blob([src.subarray(0, at), chunk, src.subarray(at)], { type: 'image/png' });
+}
+function downloadPng(mode, name) {
+  const [PW, PH] = PAPERS[state.paper], w = Math.round(PW / 25.4 * 200), h = Math.round(PH / 25.4 * 200);
+  const url = URL.createObjectURL(new Blob([buildSvg(mode)], { type: 'image/svg+xml' })), im = new Image();
+  im.onload = () => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(im, 0, 0, w, h);
+    URL.revokeObjectURL(url);
+    c.toBlob(async b => {
+      if (!b) { $('status').textContent = 'PNG export failed — try the SVG export instead.'; return; }
+      downloadBlob(await withDpi(b, 200).catch(() => b), name);
+    }, 'image/png');
+  };
+  im.onerror = () => { URL.revokeObjectURL(url); $('status').textContent = 'PNG export failed — try the SVG export instead.'; };
+  im.src = url;
+}
+
+/* ---------- Sync & animation loop ---------- */
+function syncAll() {
+  const o = optics();
+  $('presets').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.preset)));
+  $('counts').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === state.n)));
+  $('slit').value = state.slitMm; $('slitv').textContent = `${o.slit.toFixed(2)} mm (pitch ${o.pitch.toFixed(2)} mm)`;
+  $('duty').value = state.duty; $('dutyv').textContent = `${fmtDuty(state.duty)}% (${o.bar.toFixed(2)} mm bar)`;
+  $('speed').value = state.speed; $('speedv').textContent = `${state.speed} fps`;
+  $('optmeta').innerHTML = `<b>${o.periods}</b> cycles · <b>${o.artW.toFixed(1)}×${o.artH}</b> mm`;
+  $('printmeta').textContent = `2 pages (${state.paper}): Sheet 1 composite + Sheet 2 matching ${o.pitch.toFixed(2)} mm grating.`;
+  renderFrameStrip(); drawEditor(); rebuildCompositeCache(); drawStage(); updatePrintSheets();
+}
+
+let lastTs = 0, flipAccum = 0, flipIdx = 0;
+function tick(ts) {
+  const dt = lastTs ? Math.min(.05, (ts - lastTs) / 1000) : 0; lastTs = ts; const o = optics();
+  if (state.playing && dragX === null) {
+    state.offsetMm += state.speed * o.slit * dt;
+    if (state.offsetMm >= o.pitch * 2) state.offsetMm -= o.pitch * 2;
+    drawStage();
+  }
+  // The flipbook moves only while Play is on, so reduced motion (which starts paused) keeps it still
+  if (state.playing) flipAccum += dt * state.speed;
+  if (flipAccum >= 1) {
+    flipIdx = (flipIdx + Math.floor(flipAccum)) % state.n; flipAccum %= 1;
+    drawFrameTo(fctx, state.frames[flipIdx], flipCanvas.width, flipCanvas.height);
+    $('flipno').textContent = `${flipIdx + 1} / ${state.n}`;
+  }
+  requestAnimationFrame(tick);
+}
+
+/* ---------- Controls ---------- */
+for (const [k, p] of Object.entries(PRESETS)) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = p.label; b.dataset.v = k;
+  b.onclick = () => { $('status').textContent = ''; pushUndo(); loadPreset(k); }; $('presets').append(b);
+}
+for (const n of [4, 5, 6]) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = `${n} frames`; b.dataset.v = n;
+  b.onclick = () => {
+    if (n === state.n) return;
+    pushUndo(); state.n = n; state.duty = dutyFor(n);
+    if (PRESETS[state.preset]) loadPreset(state.preset);
+    else { while (state.frames.length < n) state.frames.push(Uint8Array.from(state.frames.at(-1) || new Uint8Array(GW * GH))); state.frames.length = n; state.active = Math.min(state.active, n - 1); syncAll(); }
+  };
+  $('counts').append(b);
+}
+$('slit').oninput = e => { state.slitMm = +e.target.value; syncAll(); };
+$('duty').oninput = e => { state.duty = +e.target.value; syncAll(); };
+$('speed').oninput = e => { state.speed = +e.target.value; $('speedv').textContent = `${state.speed} fps`; };
+$('paper').onchange = e => { state.paper = e.target.value; syncAll(); };
+$('play').onclick = () => { state.playing = !state.playing; $('play').setAttribute('aria-pressed', String(state.playing)); drawStage(); };
+$('peek').onclick = () => { state.peek = !state.peek; $('peek').setAttribute('aria-pressed', String(state.peek)); drawStage(); };
+$('center').onclick = () => { state.offsetMm = state.frameMm = 0; state.peek = false; $('peek').setAttribute('aria-pressed', 'false'); drawStage(); };
+$('onion').onclick = () => { state.onion = !state.onion; $('onion').setAttribute('aria-pressed', String(state.onion)); drawEditor(); };
+$('brush').onclick = () => { state.brush = state.brush === 1 ? 2 : 1; $('brush').setAttribute('aria-pressed', String(state.brush === 2)); };
+$('copyPrev').onclick = () => { pushUndo(); state.frames[state.active] = Uint8Array.from(state.frames[(state.active - 1 + state.n) % state.n]); state.preset = ''; syncAll(); };
+$('invertFrame').onclick = () => { pushUndo(); const fr = state.frames[state.active]; for (let i = 0; i < fr.length; i++) fr[i] = 1 - fr[i]; state.preset = ''; syncAll(); };
+$('clearFrame').onclick = () => { pushUndo(); state.frames[state.active].fill(0); state.preset = ''; syncAll(); };
+$('undo').onclick = undo; $('redo').onclick = redo;
+$('webcam').onclick = webcamBurst;
+$('printBtn').onclick = () => { updatePrintSheets(); print(); };
+$('svgLayered').onclick = () => downloadSvg('layered', `scanimation-${state.preset || 'custom'}-layered.svg`);
+$('svgComp').onclick = () => downloadSvg('composite', 'scanimation-composite.svg');
+$('svgGrat').onclick = () => downloadSvg('grating', 'scanimation-grating.svg');
+$('pngComp').onclick = () => downloadPng('composite', 'scanimation-composite.png');
+$('pngGrat').onclick = () => downloadPng('grating', 'scanimation-grating.png');
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input, select, textarea')) return;
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); (e.shiftKey ? redo : undo)(); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === ' ' && !e.target.closest('button, a, summary')) { e.preventDefault(); $('play').click(); }
+});
+
+$('play').setAttribute('aria-pressed', String(state.playing));
+loadPreset('horse');
+drawFrameTo(fctx, state.frames[0], flipCanvas.width, flipCanvas.height);
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
