@@ -1,9 +1,0 @@
-{
-  "number": 30,
-  "dir": "lab-passport",
-  "name": "Lab Passport",
-  "desc": "See, carry and erase everything the lab keeps about you in this browser, backed by one small shared data layer.",
-  "tag": "privacy · data",
-  "thumb": "thumbs/lab-passport.webp",
-  "recipe": {}
-}

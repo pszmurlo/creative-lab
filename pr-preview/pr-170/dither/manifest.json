@@ -1,9 +1,0 @@
-{
-  "number": 18,
-  "dir": "dither",
-  "name": "Dither Booth",
-  "desc": "A 1-bit photo booth: Atkinson, Floyd–Steinberg, Bayer or halftone, single shots or a four-frame strip for a receipt printer.",
-  "tag": "camera · print",
-  "thumb": "thumbs/dither.webp",
-  "recipe": {}
-}

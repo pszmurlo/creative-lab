@@ -1,9 +1,0 @@
-{
-  "number": 5,
-  "dir": "brick-room",
-  "name": "Brick Room",
-  "desc": "Rooms as buildable brick models: a desk corner and a whole flat, with a printable instruction booklet and a parts order.",
-  "tag": "bricks · canvas",
-  "thumb": "thumbs/brick-room.webp",
-  "recipe": {}
-}

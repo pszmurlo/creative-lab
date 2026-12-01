@@ -1,9 +1,0 @@
-{
-  "number": 32,
-  "dir": "shadow-animation",
-  "name": "Shadow Animation",
-  "desc": "A real day of solar shadows interleaved on paper: slide the striped grating and the gnomon's shadow moves without a battery.",
-  "tag": "shadow · optics",
-  "thumb": "thumbs/shadow-animation.webp",
-  "recipe": {}
-}

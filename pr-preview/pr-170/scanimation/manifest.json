@@ -1,9 +1,0 @@
-{
-  "number": 20,
-  "dir": "scanimation",
-  "name": "Scanimation Studio",
-  "desc": "Barrier-grid animation on paper: interleave six frames and slide a striped transparency over static ink to make it move.",
-  "tag": "optics · print",
-  "thumb": "thumbs/scanimation.webp",
-  "recipe": {}
-}

@@ -1,9 +1,0 @@
-{
-  "number": 31,
-  "dir": "lab-reader",
-  "name": "Lab Reader",
-  "desc": "Stamp any printout with a versioned LAB1 code, then scan it back to reopen the exact source — no upload, no server.",
-  "tag": "paper · reader",
-  "thumb": "thumbs/lab-reader.webp",
-  "recipe": {}
-}

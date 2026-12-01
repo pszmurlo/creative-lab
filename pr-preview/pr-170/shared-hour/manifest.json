@@ -1,9 +1,0 @@
-{
-  "number": 9,
-  "dir": "shared-hour",
-  "name": "Shared Hour",
-  "desc": "A 24-hour clock that finds the hours everyone in different time zones is awake.",
-  "tag": "time · svg",
-  "thumb": "thumbs/shared-hour.webp",
-  "recipe": {}
-}

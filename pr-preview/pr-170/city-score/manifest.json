@@ -1,9 +1,0 @@
-{
-  "number": 11,
-  "dir": "city-score",
-  "name": "City Score",
-  "desc": "A city block played as music: buildings ring as a playhead sweeps the map. Loops live, saves WAV.",
-  "tag": "maps · audio",
-  "thumb": "thumbs/city-score.webp",
-  "recipe": {}
-}

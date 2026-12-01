@@ -1,9 +1,0 @@
-{
-  "number": 3,
-  "dir": "loaders",
-  "name": "Loader a Day",
-  "desc": "Thirty days of loading animations in pure HTML and CSS, each one copyable.",
-  "tag": "css · motion",
-  "thumb": "thumbs/loaders.webp",
-  "recipe": {}
-}

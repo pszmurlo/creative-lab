@@ -1,9 +1,0 @@
-{
-  "number": 23,
-  "dir": "shadow-plotter",
-  "name": "Shadow Plotter",
-  "desc": "A full day of real solar shadows across any city block, cross-hatched as a layered pen-plotter drawing.",
-  "tag": "maps · plotter",
-  "thumb": "thumbs/shadow-plotter.webp",
-  "recipe": {}
-}

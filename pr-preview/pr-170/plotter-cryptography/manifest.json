@@ -1,9 +1,0 @@
-{
-  "number": 35,
-  "dir": "plotter-cryptography",
-  "name": "Plotter Cryptography",
-  "desc": "Hide a short message in the angles of a hatch drawing, then decode it from a straight photo or a LAB1 code.",
-  "tag": "plotter · puzzle",
-  "thumb": "thumbs/plotter-cryptography.webp",
-  "recipe": {}
-}
