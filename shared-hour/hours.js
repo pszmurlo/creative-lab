@@ -1,5 +1,5 @@
 // Shared-hour maths for pages that read Shared Hour's saved people (localStorage 'shared-hour').
-// Used by Morning Slip, Desk Display, and Life Almanac; Shared Hour itself has a fuller version for its dial.
+// Used by Morning Slip (slip and Screen views) and Life Almanac; Shared Hour itself has a fuller version for its dial.
 (() => {
   // Minutes a zone is ahead of UTC right now
   function offset(zone, at = new Date()) {
