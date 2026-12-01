@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Jigsaw</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../lab.css">
+<style id="pagesize">@page { size: 210mm 297mm; margin: 0; }</style>
+<style>
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 32px max(16px, 3vw) 72px; display: grid;
+          grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 32px; align-items: start; }
+  @media (max-width: 900px) { .wrap { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
+
+  h1 { font: 400 clamp(52px, 7vw, 84px)/.85 var(--display); text-transform: uppercase; margin: 14px 0 10px; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); margin: 0 0 20px; text-wrap: pretty; }
+  h2, legend, label.field { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+  h2 { margin: 0 0 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  h2 span { color: var(--dim); font-weight: 400; }
+  fieldset { border: 0; padding: 0; margin: 0 0 16px; min-width: 0; }
+  legend { margin-bottom: 8px; padding: 0; }
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+  .seg button { flex: 1 1 auto; }
+  label.inline { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 13px; cursor: pointer; }
+  label.inline input { accent-color: var(--acc); width: 17px; height: 17px; margin: 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  input[type=file] { width: 100%; font: 12px var(--mono); color: var(--dim); }
+  input[type=file]::file-selector-button { font: 700 11px var(--mono); letter-spacing: .08em; text-transform: uppercase;
+    color: var(--fg); background: none; border: 2px solid var(--line); padding: 8px 10px; margin-right: 8px; cursor: pointer; }
+  .status { min-height: 1.5em; color: var(--dim); font-size: 12px; margin: 10px 0 0; }
+  .note { color: var(--dim); font-size: 12px; margin: 16px 0 0; text-wrap: pretty; }
+
+  .stage { min-width: 0; }
+  .sheet-wrap { background: #fff; border: 2px solid var(--line); box-shadow: 8px 8px 0 color-mix(in srgb, var(--fg) 12%, transparent); }
+  #sheet { display: block; width: 100%; height: auto; }
+  .box-wrap { margin-top: 28px; }
+  .box-wrap[hidden] { display: none; }
+  .box-wrap .sheet-wrap { margin-top: 8px; }
+  .box-wrap h2 { margin-top: 0; }
+
+  @media print {
+    html, body { background: #fff; margin: 0; padding: 0; }
+    .wrap { display: block; padding: 0; max-width: none; margin: 0; }
+    .controls, .back, .note, .status, .box-wrap > h2 { display: none !important; }
+    .stage { display: block; line-height: 0; }
+    .sheet-wrap { border: 0; box-shadow: none; margin: 0 !important; padding: 0; line-height: 0; }
+    #sheet, #boxsheet { display: block; width: 99.8%; height: auto; }
+    .box-wrap { margin: 0; }
+    .sheet-page { break-after: page; }
+    @page { margin: 0; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <aside class="controls" aria-label="Jigsaw controls">
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>Jigsaw<span>.</span></h1>
+    <p class="lede">A photo becomes a printable puzzle. Seeded tabs, a cut sheet, and a folded box. Print at 100%, glue to card, cut, solve.</p>
+
+    <fieldset>
+      <legend>Photo</legend>
+      <input id="file" type="file" accept="image/*" aria-label="Choose a photo">
+      <div class="row">
+        <button id="sample" type="button">Use sample</button>
+        <button id="shuffle" type="button">Shuffle cut</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Pieces</legend>
+      <div class="seg" id="pieces" role="group" aria-label="Piece count">
+        <button type="button" data-n="12" aria-pressed="false">12</button>
+        <button type="button" data-n="24" aria-pressed="true">24</button>
+        <button type="button" data-n="48" aria-pressed="false">48</button>
+        <button type="button" data-n="96" aria-pressed="false">96</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Paper</legend>
+      <div class="seg" id="paper" role="group" aria-label="Paper size">
+        <button type="button" data-paper="a4" aria-pressed="true">A4</button>
+        <button type="button" data-paper="letter" aria-pressed="false">Letter</button>
+        <button type="button" data-paper="a3" aria-pressed="false">A3</button>
+      </div>
+    </fieldset>
+
+    <label class="inline"><input type="checkbox" id="numbers" checked> Piece numbers</label>
+    <label class="inline"><input type="checkbox" id="cuts" checked> Cut lines</label>
+    <label class="inline"><input type="checkbox" id="box"> Box template</label>
+
+    <div class="row">
+      <button class="primary" id="print" type="button">Print</button>
+      <button id="svg" type="button">SVG</button>
+      <button id="png" type="button">PNG</button>
+    </div>
+
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+    <p class="note">Print at 100%; “fit to page” changes the piece size. Numbers sit on the front, so turn them off for a clean puzzle. Your photo never leaves the browser.</p>
+  </aside>
+
+  <section class="stage" aria-label="Jigsaw preview">
+    <div class="sheet-wrap sheet-page">
+      <svg id="sheet" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Jigsaw print sheet"></svg>
+    </div>
+    <div class="box-wrap" id="boxwrap" hidden>
+      <h2>Box <span>fold, glue, fill</span></h2>
+      <div class="sheet-wrap">
+        <svg id="boxsheet" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Jigsaw box template"></svg>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var PAPERS = { a4: { w: 210, h: 297 }, letter: { w: 215.9, h: 279.4 }, a3: { w: 297, h: 420 } };
+var ASPECT = 3 / 2;
+var GRIDS = { 12: [4, 3], 24: [6, 4], 48: [8, 6], 96: [12, 8] };
+var state = { pieces: 24, paper: 'a4', seed: 1234, image: null, numbers: true, cuts: true, box: false };
+var sampleCache = null;
+
+function f(n) { return Math.round(n * 100) / 100; }
+function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+
+function rng(seed) {
+  var a = seed >>> 0;
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    var t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+/* ---------- Jigsaw geometry ---------- */
+
+function tabEdge(start, end, depth, jitter) {
+  var dx = end.x - start.x, dy = end.y - start.y;
+  var len = Math.hypot(dx, dy);
+  var ux = dx / len, uy = dy / len;
+  var nx = -uy, ny = ux;
+  function P(t, o) {
+    return { x: start.x + ux * t * len + nx * o * depth, y: start.y + uy * t * len + ny * o * depth };
+  }
+  var j = Math.max(-0.015, Math.min(0.015, jitter));
+  var t0 = 0.40 + j, t1 = 0.43 + j, t2 = 0.32 + j, t3 = 0.68 + j, t4 = 0.57 + j, t5 = 0.60 + j;
+  var c = 0.5 + j, r = 0.18, side = 0.22, k = 0.5523;
+  var ro = r * len / Math.abs(depth);
+  return {
+    start: start, end: end,
+    segs: [
+      { type: 'L', to: P(t0, 0) },
+      { type: 'C', c1: P(t0, 0.05), c2: P(t1, 0.06), to: P(t1, 0.10) },
+      { type: 'C', c1: P(t1, 0.18), c2: P(t2, 0.18), to: P(t2, side) },
+      { type: 'C', c1: P(t2, side + k * ro), c2: P(c - k * r, side + ro), to: P(c, side + ro) },
+      { type: 'C', c1: P(c + k * r, side + ro), c2: P(t3, side + k * ro), to: P(t3, side) },
+      { type: 'C', c1: P(t3, 0.18), c2: P(t4, 0.18), to: P(t4, 0.10) },
+      { type: 'C', c1: P(t4, 0.06), c2: P(t5, 0.05), to: P(t5, 0) },
+      { type: 'L', to: P(1, 0) }
+    ]
+  };
+}
+
+function reverseEdge(edge) {
+  var segs = [];
+  for (var i = edge.segs.length - 1; i >= 0; i--) {
+    var s = edge.segs[i];
+    var target = i === 0 ? edge.start : edge.segs[i - 1].to;
+    if (s.type === 'L') segs.push({ type: 'L', to: target });
+    else segs.push({ type: 'C', c1: s.c2, c2: s.c1, to: target });
+  }
+  return { start: edge.end, end: edge.start, segs: segs };
+}
+
+function edgeD(edge, reverse) {
+  var e = reverse ? reverseEdge(edge) : edge;
+  var d = '';
+  for (var i = 0; i < e.segs.length; i++) {
+    var s = e.segs[i];
+    if (s.type === 'L') d += 'L' + f(s.to.x) + ' ' + f(s.to.y);
+    else d += 'C' + f(s.c1.x) + ' ' + f(s.c1.y) + ' ' + f(s.c2.x) + ' ' + f(s.c2.y) + ' ' + f(s.to.x) + ' ' + f(s.to.y);
+  }
+  return d;
+}
+
+function buildEdges(cols, rows, w, h, rand) {
+  var v = [], he = [];
+  var d = Math.min(w, h);
+  for (var r = 0; r < rows; r++) {
+    v[r] = [];
+    for (var c = 0; c < cols - 1; c++) {
+      var x = (c + 1) * w;
+      var start = { x: x, y: r * h }, end = { x: x, y: (r + 1) * h };
+      var sign = ((r + c) % 2 === 0) ? 1 : -1;
+      var depth = (0.33 + rand() * 0.03) * d * sign;
+      v[r][c] = tabEdge(start, end, depth, (rand() - 0.5) * 0.03);
+    }
+  }
+  for (var rr = 0; rr < rows - 1; rr++) {
+    he[rr] = [];
+    for (var cc = 0; cc < cols; cc++) {
+      var y = (rr + 1) * h;
+      var s2 = { x: cc * w, y: y }, e2 = { x: (cc + 1) * w, y: y };
+      var sign2 = ((rr + cc) % 2 === 0) ? 1 : -1;
+      var depth2 = (0.33 + rand() * 0.03) * d * sign2;
+      he[rr][cc] = tabEdge(s2, e2, depth2, (rand() - 0.5) * 0.03);
+    }
+  }
+  return { v: v, h: he };
+}
+
+/* ---------- Sample image ---------- */
+
+function sampleImage() {
+  if (sampleCache) return sampleCache;
+  var c = document.createElement('canvas');
+  c.width = 1500; c.height = 1000;
+  var x = c.getContext('2d');
+  x.fillStyle = '#e9e6df'; x.fillRect(0, 0, c.width, c.height);
+  x.fillStyle = '#ff3b1f';
+  x.beginPath(); x.arc(380, 470, 270, 0, Math.PI * 2); x.fill();
+  x.fillStyle = '#111';
+  x.fillRect(760, 130, 520, 180);
+  x.fillRect(760, 390, 300, 470);
+  x.fillStyle = '#f4f2ed';
+  x.fillRect(1090, 390, 190, 470);
+  x.fillStyle = '#c2210b';
+  x.beginPath(); x.moveTo(80, 880); x.lineTo(650, 760); x.lineTo(650, 940); x.closePath(); x.fill();
+  x.strokeStyle = '#111'; x.lineWidth = 18;
+  x.strokeRect(60, 70, 1380, 860);
+  x.fillStyle = '#111';
+  x.font = 'bold 120px Impact, Anton, sans-serif';
+  x.fillText('CREATIVE LAB', 110, 245);
+  x.font = 'bold 44px monospace';
+  x.fillStyle = '#57544f';
+  x.fillText('A SAMPLE PHOTO · LOAD YOUR OWN', 112, 315);
+  sampleCache = c.toDataURL('image/jpeg', 0.92);
+  return sampleCache;
+}
+
+function cropImage(img) {
+  var c = document.createElement('canvas');
+  c.width = 1800; c.height = 1200;
+  var x = c.getContext('2d');
+  var scale = Math.max(c.width / img.width, c.height / img.height);
+  var w = img.width * scale, h = img.height * scale;
+  x.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h);
+  return c.toDataURL('image/jpeg', 0.92);
+}
+
+/* ---------- Sheet ---------- */
+
+function cropMarks(px, py, pw, ph) {
+  var o = 3, l = 4, s = '';
+  function mark(x, y, dx, dy) {
+    s += 'M' + f(x) + ' ' + f(y) + 'h' + f(dx * l) + 'M' + f(x) + ' ' + f(y) + 'v' + f(dy * l);
+  }
+  mark(px - o, py - o, 1, 1); mark(px + pw + o, py - o, -1, 1);
+  mark(px - o, py + ph + o, 1, -1); mark(px + pw + o, py + ph + o, -1, -1);
+  return '<path d="' + s + '" fill="none" stroke="#111" stroke-width="0.3"/>';
+}
+
+function renderSheet() {
+  var paper = PAPERS[state.paper];
+  var grid = GRIDS[state.pieces];
+  var cols = grid[0], rows = grid[1];
+  var margin = 14, top = 34;
+  var pw = paper.w - margin * 2;
+  var ph = pw / ASPECT;
+  var px = margin;
+  var py = top;
+  var w = pw / cols, h = ph / rows;
+  var rand = rng(state.seed);
+  var edges = buildEdges(cols, rows, w, h, rand);
+  var img = state.image || sampleImage();
+  var d = Math.min(w, h);
+  var halo = Math.min(0.7, Math.max(0.3, d * 0.022));
+  var line = Math.min(0.36, Math.max(0.16, d * 0.012));
+  var sub = state.pieces + ' PIECES · SEED ' + state.seed + ' · ' + state.paper.toUpperCase();
+
+  var s = '<rect width="' + paper.w + '" height="' + paper.h + '" fill="#fff"/>';
+  s += '<text x="' + margin + '" y="18" font-family="Anton, Impact, sans-serif" font-size="14" fill="#111">JIGSAW<tspan fill="#ff3b1f">.</tspan></text>';
+  s += '<text x="' + margin + '" y="24.5" font-family="Space Mono, monospace" font-size="2.6" letter-spacing=".08em" fill="#57544f">' + esc(sub) + '</text>';
+  s += '<image href="' + img + '" x="' + f(px) + '" y="' + f(py) + '" width="' + f(pw) + '" height="' + f(ph) + '" preserveAspectRatio="xMidYMid slice"/>';
+  s += cropMarks(px, py, pw, ph);
+
+  if (state.cuts) {
+    var cuts = '';
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols - 1; c++) {
+        var ve = edges.v[r][c];
+        cuts += 'M' + f(ve.start.x) + ' ' + f(ve.start.y) + edgeD(ve, false);
+      }
+    }
+    for (var rr = 0; rr < rows - 1; rr++) {
+      for (var cc = 0; cc < cols; cc++) {
+        var he = edges.h[rr][cc];
+        cuts += 'M' + f(he.start.x) + ' ' + f(he.start.y) + edgeD(he, false);
+      }
+    }
+    s += '<g transform="translate(' + f(px) + ' ' + f(py) + ')">';
+    s += '<path d="' + cuts + '" fill="none" stroke="#fff" stroke-width="' + f(halo) + '" stroke-linecap="round" stroke-linejoin="round"/>';
+    s += '<path d="' + cuts + '" fill="none" stroke="#111" stroke-width="' + f(line) + '" stroke-linecap="round" stroke-linejoin="round"/>';
+    s += '</g>';
+  }
+
+  if (state.numbers) {
+    var nr = Math.min(2.2, Math.max(1.35, d * 0.08));
+    for (var r2 = 0; r2 < rows; r2++) {
+      for (var c2 = 0; c2 < cols; c2++) {
+        var n = r2 * cols + c2 + 1;
+        var cx = px + (c2 + 0.5) * w, cy = py + (r2 + 0.5) * h;
+        s += '<circle cx="' + f(cx) + '" cy="' + f(cy) + '" r="' + f(nr * 1.05) + '" fill="#fff" fill-opacity=".86"/>';
+        s += '<text x="' + f(cx) + '" y="' + f(cy + nr * 0.36) + '" text-anchor="middle" font-family="Space Mono, monospace" font-size="' + f(nr) + '" fill="#111">' + n + '</text>';
+      }
+    }
+  }
+
+  // Notes + key block, balanced in the space below the image
+  var keyH = Math.min(84, paper.h * 0.18);
+  var keyW = keyH / rows * cols * ASPECT;
+  if (keyW > paper.w - margin * 2) { keyW = paper.w - margin * 2; keyH = keyW / cols / ASPECT * rows; }
+  var blockH = 30 + 14 + keyH + 8;
+  var below = paper.h - 10 - (py + ph);
+  var gapY = Math.max(10, (below - blockH) / 2);
+  var notesTop = py + ph + gapY;
+  var barY = notesTop + 30;
+  var keyY = barY + 14;
+
+  s += '<line x1="' + margin + '" y1="' + f(notesTop) + '" x2="' + (paper.w - margin) + '" y2="' + f(notesTop) + '" stroke="#111" stroke-width="0.4"/>';
+  s += '<text x="' + margin + '" y="' + f(notesTop + 7) + '" font-family="Space Mono, monospace" font-weight="700" font-size="3" letter-spacing=".08em" fill="#111">CUT</text>';
+  s += '<text x="' + f(margin + 34) + '" y="' + f(notesTop + 7) + '" font-family="Space Mono, monospace" font-weight="700" font-size="3" letter-spacing=".08em" fill="#111">SORT</text>';
+  s += '<text x="' + f(margin + 92) + '" y="' + f(notesTop + 7) + '" font-family="Space Mono, monospace" font-weight="700" font-size="3" letter-spacing=".08em" fill="#111">SOLVE</text>';
+  s += '<text x="' + margin + '" y="' + f(notesTop + 12) + '" font-family="Space Mono, monospace" font-size="2.4" fill="#57544f">Along the dark line.</text>';
+  s += '<text x="' + margin + '" y="' + f(notesTop + 16) + '" font-family="Space Mono, monospace" font-size="2.4" fill="#57544f">White halo is a guide.</text>';
+  s += '<text x="' + f(margin + 34) + '" y="' + f(notesTop + 12) + '" font-family="Space Mono, monospace" font-size="2.4" fill="#57544f">Left to right,</text>';
+  s += '<text x="' + f(margin + 34) + '" y="' + f(notesTop + 16) + '" font-family="Space Mono, monospace" font-size="2.4" fill="#57544f">top to bottom.</text>';
+  s += '<text x="' + f(margin + 92) + '" y="' + f(notesTop + 12) + '" font-family="Space Mono, monospace" font-size="2.4" fill="#57544f">Find the edges first.</text>';
+  s += '<text x="' + f(margin + 92) + '" y="' + f(notesTop + 16) + '" font-family="Space Mono, monospace" font-size="2.4" fill="#57544f">Then fill the middle.</text>';
+
+  // Scale bar: 100 mm
+  s += '<line x1="' + margin + '" y1="' + f(barY) + '" x2="' + f(margin + 100) + '" y2="' + f(barY) + '" stroke="#111" stroke-width="0.5"/>';
+  s += '<line x1="' + margin + '" y1="' + f(barY - 2) + '" x2="' + margin + '" y2="' + f(barY + 2) + '" stroke="#111" stroke-width="0.5"/>';
+  s += '<line x1="' + f(margin + 100) + '" y1="' + f(barY - 2) + '" x2="' + f(margin + 100) + '" y2="' + f(barY + 2) + '" stroke="#111" stroke-width="0.5"/>';
+  s += '<text x="' + margin + '" y="' + f(barY + 5) + '" font-family="Space Mono, monospace" font-size="2.2" fill="#57544f">100 mm — measure this bar before cutting</text>';
+
+  s += '<text x="' + (paper.w - margin) + '" y="' + f(barY) + '" text-anchor="end" font-family="Anton, Impact, sans-serif" font-size="12" fill="#111">SEED ' + state.seed + '<tspan fill="#ff3b1f">.</tspan></text>';
+
+  // Piece key
+  var keyX = (paper.w - keyW) / 2;
+  s += '<text x="' + f(keyX) + '" y="' + f(keyY - 3) + '" font-family="Space Mono, monospace" font-weight="700" font-size="2.6" letter-spacing=".08em" fill="#111">PIECE KEY</text>';
+  s += '<text x="' + f(keyX + keyW) + '" y="' + f(keyY - 3) + '" text-anchor="end" font-family="Space Mono, monospace" font-size="2.2" fill="#57544f">LEFT TO RIGHT · TOP TO BOTTOM</text>';
+  s += '<rect x="' + f(keyX) + '" y="' + f(keyY) + '" width="' + f(keyW) + '" height="' + f(keyH) + '" fill="none" stroke="#111" stroke-width="0.4"/>';
+  var cw = keyW / cols, ch = keyH / rows;
+  for (var kc = 1; kc < cols; kc++) {
+    s += '<line x1="' + f(keyX + kc * cw) + '" y1="' + f(keyY) + '" x2="' + f(keyX + kc * cw) + '" y2="' + f(keyY + keyH) + '" stroke="#111" stroke-width="0.18"/>';
+  }
+  for (var kr = 1; kr < rows; kr++) {
+    s += '<line x1="' + f(keyX) + '" y1="' + f(keyY + kr * ch) + '" x2="' + f(keyX + keyW) + '" y2="' + f(keyY + kr * ch) + '" stroke="#111" stroke-width="0.18"/>';
+  }
+  var kf = Math.min(3.2, ch * 0.38);
+  for (var ky = 0; ky < rows; ky++) {
+    for (var kx = 0; kx < cols; kx++) {
+      var kn = ky * cols + kx + 1;
+      s += '<text x="' + f(keyX + (kx + 0.5) * cw) + '" y="' + f(keyY + (ky + 0.5) * ch + kf * 0.36) + '" text-anchor="middle" font-family="Space Mono, monospace" font-size="' + f(kf) + '" fill="#57544f">' + kn + '</text>';
+    }
+  }
+
+  s += '<text x="' + margin + '" y="' + (paper.h - 7) + '" font-family="Space Mono, monospace" font-size="2.2" letter-spacing=".06em" fill="#57544f">PRINT AT 100% · GLUE TO CARD · CUT ALONG THE LINES</text>';
+
+  $('pagesize').textContent = '@page { size: ' + paper.w + 'mm ' + paper.h + 'mm; margin: 0; }';
+  var svg = $('sheet');
+  svg.setAttribute('viewBox', '0 0 ' + paper.w + ' ' + paper.h);
+  svg.setAttribute('width', paper.w + 'mm');
+  svg.setAttribute('height', paper.h + 'mm');
+  svg.innerHTML = s;
+  return { paper: paper, pw: pw, ph: ph };
+}
+
+function plusPath(x, y, bw, bh, wh) {
+  var x0 = x, y0 = y, x1 = x + wh, y1 = y + wh, x2 = x1 + bw, y2 = y1 + bh, x3 = x2 + wh, y3 = y2 + wh;
+  return 'M' + f(x1) + ' ' + f(y0) + 'H' + f(x2) + 'V' + f(y1) + 'H' + f(x3) + 'V' + f(y2) + 'H' + f(x2) + 'V' + f(y3) + 'H' + f(x1) + 'V' + f(y2) + 'H' + f(x0) + 'V' + f(y1) + 'H' + f(x1) + 'Z';
+}
+
+function renderBox(info) {
+  var paper = info.paper, pw = info.pw;
+  var margin = 14, header = 30, footer = 10, gap = 10, lidExtra = 3;
+  var wall = state.paper === 'a3' ? 24 : 18;
+  var availH = paper.h - header - footer - gap - lidExtra - 6;
+  var bh = availH / 2 - wall * 2;
+  var bw = Math.min(pw * 0.9, paper.w - margin * 2 - wall * 2 - lidExtra, bh * ASPECT);
+  bh = bw / ASPECT;
+  var trayW = bw + wall * 2, trayH = bh + wall * 2;
+  var lidW = bw + lidExtra + wall * 2, lidH = bh + lidExtra + wall * 2;
+  var total = trayH + gap + lidH;
+  var y0 = header + (paper.h - header - footer - total) / 2;
+  var x0 = (paper.w - trayW) / 2;
+  var x1 = (paper.w - lidW) / 2;
+  var ly = y0 + trayH + gap;
+
+  var s = '<rect width="' + paper.w + '" height="' + paper.h + '" fill="#fff"/>';
+  s += '<text x="' + margin + '" y="18" font-family="Anton, Impact, sans-serif" font-size="14" fill="#111">BOX<tspan fill="#ff3b1f">.</tspan></text>';
+  s += '<text x="' + margin + '" y="24.5" font-family="Space Mono, monospace" font-size="2.6" letter-spacing=".08em" fill="#57544f">TRAY + LID · CUT THE CROSS, FOLD THE WALLS, GLUE THE CORNERS</text>';
+
+  s += '<path d="' + plusPath(x0, y0, bw, bh, wall) + '" fill="#e9e6df" stroke="#111" stroke-width="0.4"/>';
+  s += '<path d="' + plusPath(x1, ly, bw + lidExtra, bh + lidExtra, wall) + '" fill="#fff" stroke="#111" stroke-width="0.4"/>';
+
+  // fold lines around the base panels
+  s += '<rect x="' + f(x0 + wall) + '" y="' + f(y0 + wall) + '" width="' + f(bw) + '" height="' + f(bh) + '" fill="none" stroke="#111" stroke-width="0.3" stroke-dasharray="2 1.5"/>';
+  s += '<rect x="' + f(x1 + wall) + '" y="' + f(ly + wall) + '" width="' + f(bw + lidExtra) + '" height="' + f(bh + lidExtra) + '" fill="none" stroke="#111" stroke-width="0.3" stroke-dasharray="2 1.5"/>';
+
+  // lid cover: image band + title band
+  var img = state.image || sampleImage();
+  var coverW = bw + lidExtra, coverH = bh + lidExtra;
+  var bandH = coverH * 0.28;
+  var bandTop = ly + wall + coverH - bandH;
+  s += '<image href="' + img + '" x="' + f(x1 + wall) + '" y="' + f(ly + wall) + '" width="' + f(coverW) + '" height="' + f(coverH) + '" preserveAspectRatio="xMidYMid slice"/>';
+  s += '<rect x="' + f(x1 + wall) + '" y="' + f(bandTop) + '" width="' + f(coverW) + '" height="' + f(bandH) + '" fill="#f4f2ed"/>';
+  s += '<line x1="' + f(x1 + wall) + '" y1="' + f(bandTop) + '" x2="' + f(x1 + wall + coverW) + '" y2="' + f(bandTop) + '" stroke="#111" stroke-width="0.4"/>';
+  s += '<rect x="' + f(x1 + wall) + '" y="' + f(ly + wall) + '" width="' + f(coverW) + '" height="' + f(coverH) + '" fill="none" stroke="#111" stroke-width="0.3"/>';
+  s += '<text x="' + f(x1 + wall + 4) + '" y="' + f(bandTop + bandH * 0.50) + '" font-family="Anton, Impact, sans-serif" font-size="' + f(bandH * 0.42) + '" fill="#111">JIGSAW<tspan fill="#ff3b1f">.</tspan></text>';
+  s += '<text x="' + f(x1 + wall + 4) + '" y="' + f(bandTop + bandH * 0.82) + '" font-family="Space Mono, monospace" font-size="2.4" fill="#57544f">' + state.pieces + ' PIECES · SEED ' + state.seed + '</text>';
+
+  // labels
+  s += '<text x="' + f(x0 + wall + 4) + '" y="' + f(y0 + wall + 9) + '" font-family="Space Mono, monospace" font-weight="700" font-size="3" letter-spacing=".08em" fill="#57544f">TRAY</text>';
+  s += '<text x="' + f(x0 + wall + 4) + '" y="' + f(y0 + wall + 15) + '" font-family="Space Mono, monospace" font-size="2.4" fill="#57544f">FOLD UP · GLUE CORNERS</text>';
+
+  s += '<text x="' + margin + '" y="' + (paper.h - 7) + '" font-family="Space Mono, monospace" font-size="2.2" letter-spacing=".06em" fill="#57544f">SCORE THE DASHED LINES · CUT THE OUTLINE · PRINT AT 100%</text>';
+
+  var box = $('boxsheet');
+  box.setAttribute('viewBox', '0 0 ' + paper.w + ' ' + paper.h);
+  box.setAttribute('width', paper.w + 'mm');
+  box.setAttribute('height', paper.h + 'mm');
+  box.innerHTML = s;
+}
+
+/* ---------- State, render, exports ---------- */
+
+function syncControls() {
+  var pcs = document.querySelectorAll('#pieces button');
+  for (var i = 0; i < pcs.length; i++) pcs[i].setAttribute('aria-pressed', String(Number(pcs[i].dataset.n) === state.pieces));
+  var pps = document.querySelectorAll('#paper button');
+  for (var j = 0; j < pps.length; j++) pps[j].setAttribute('aria-pressed', String(pps[j].dataset.paper === state.paper));
+  $('numbers').checked = state.numbers;
+  $('cuts').checked = state.cuts;
+  $('box').checked = state.box;
+}
+
+function updateHash() {
+  var q = 'pieces=' + state.pieces + '&paper=' + state.paper + '&seed=' + state.seed + '&numbers=' + (state.numbers ? 1 : 0) + '&cuts=' + (state.cuts ? 1 : 0) + '&box=' + (state.box ? 1 : 0);
+  history.replaceState(null, '', '#' + q);
+}
+
+function render() {
+  var info = renderSheet();
+  $('boxwrap').hidden = !state.box;
+  if (state.box) renderBox(info);
+  $('status').textContent = state.pieces + ' pieces · seed ' + state.seed + ' · ' + state.paper.toUpperCase() + ' · ' + (state.image ? 'your photo' : 'sample');
+  syncControls();
+  updateHash();
+}
+
+function readHash() {
+  var h = new URLSearchParams(location.hash.slice(1));
+  var p = Number(h.get('pieces'));
+  if (GRIDS[p]) state.pieces = p;
+  var paper = h.get('paper');
+  if (PAPERS[paper]) state.paper = paper;
+  if (h.has('seed')) {
+    var seed = Number(h.get('seed'));
+    if (Number.isFinite(seed)) state.seed = Math.abs(Math.floor(seed)) >>> 0;
+  }
+  if (h.has('numbers')) state.numbers = h.get('numbers') === '1';
+  if (h.has('cuts')) state.cuts = h.get('cuts') === '1';
+  if (h.has('box')) state.box = h.get('box') === '1';
+}
+
+function serialize(id) {
+  var svg = $(id).cloneNode(true);
+  svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  svg.removeAttribute('class');
+  return new XMLSerializer().serializeToString(svg);
+}
+
+function download(blob, name) {
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+}
+
+function downloadSVG() {
+  var blob = new Blob([serialize('sheet')], { type: 'image/svg+xml' });
+  download(blob, 'jigsaw-' + state.pieces + '-' + state.seed + '.svg');
+}
+
+function downloadPNG() {
+  var paper = PAPERS[state.paper];
+  var dpi = 300;
+  var c = document.createElement('canvas');
+  c.width = Math.round(paper.w / 25.4 * dpi);
+  c.height = Math.round(paper.h / 25.4 * dpi);
+  var x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  var blob = new Blob([serialize('sheet')], { type: 'image/svg+xml' });
+  var url = URL.createObjectURL(blob);
+  var img = new Image();
+  img.onload = function () {
+    x.drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url);
+    c.toBlob(function (b) { download(b, 'jigsaw-' + state.pieces + '-' + state.seed + '.png'); }, 'image/png');
+  };
+  img.onerror = function () { URL.revokeObjectURL(url); $('status').textContent = 'Could not render the PNG. Try the SVG.'; };
+  img.src = url;
+}
+
+function loadFile(file) {
+  if (!file || !/^image\//.test(file.type)) { $('status').textContent = 'Choose an image file.'; return; }
+  var reader = new FileReader();
+  reader.onload = function () {
+    var img = new Image();
+    img.onload = function () {
+      state.image = cropImage(img);
+      render();
+      $('status').textContent = 'Photo loaded · ' + state.pieces + ' pieces · seed ' + state.seed;
+    };
+    img.onerror = function () { $('status').textContent = 'That image could not be read.'; };
+    img.src = reader.result;
+  };
+  reader.onerror = function () { $('status').textContent = 'That file could not be read.'; };
+  reader.readAsDataURL(file);
+}
+
+/* ---------- Events ---------- */
+
+document.querySelectorAll('#pieces button').forEach(function (b) {
+  b.addEventListener('click', function () { state.pieces = Number(b.dataset.n); render(); });
+});
+document.querySelectorAll('#paper button').forEach(function (b) {
+  b.addEventListener('click', function () { state.paper = b.dataset.paper; render(); });
+});
+$('numbers').addEventListener('change', function (e) { state.numbers = e.target.checked; render(); });
+$('cuts').addEventListener('change', function (e) { state.cuts = e.target.checked; render(); });
+$('box').addEventListener('change', function (e) { state.box = e.target.checked; render(); });
+$('shuffle').addEventListener('click', function () { state.seed = (Math.imul(state.seed, 1664525) + 1013904223) >>> 0; render(); });
+$('sample').addEventListener('click', function () { state.image = null; render(); });
+$('file').addEventListener('change', function (e) { loadFile(e.target.files && e.target.files[0]); });
+$('print').addEventListener('click', function () { window.print(); });
+$('svg').addEventListener('click', downloadSVG);
+$('png').addEventListener('click', downloadPNG);
+
+var stage = document.querySelector('.stage');
+stage.addEventListener('dragover', function (e) { e.preventDefault(); });
+stage.addEventListener('drop', function (e) {
+  e.preventDefault();
+  var file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  loadFile(file);
+});
+
+readHash();
+render();
+</script>
+</body>
+</html>
