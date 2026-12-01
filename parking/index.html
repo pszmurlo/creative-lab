@@ -9,9 +9,11 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
 <link rel="stylesheet" href="../lab.css">
 <style>
-  /* Layout: title and controls on the left, the plot (an SVG sheet of paper) on the right.
+  /* Two views, switched in the header and kept in the hash (view=calendar; the single sheet is the default).
+     Single sheet: title and controls on the left, the plot (an SVG sheet of paper) on the right.
      Narrow screens put the result first: title, then the sheet, then the controls (.stage-first, proposed for lab.css).
-     Printing shows only the sheet, at true size. */
+     Calendar: the title across the top, then its options and twelve month sheets in a grid.
+     Printing shows only the sheets at true size: one, or twelve pages for the calendar. */
   .wrap { max-width: 1280px; margin: 0 auto; padding: 32px max(16px, 3vw) 64px; }
   .stage-first { --side: 330px; display: grid; gap: 0 32px; align-items: start;
                  grid-template-columns: minmax(0, var(--side)) minmax(0, 1fr); grid-template-rows: auto 1fr;
@@ -19,15 +21,17 @@
   .stage-first > .intro { grid-area: intro; }
   .stage-first > .controls { grid-area: controls; }
   .stage-first > .stagewrap { grid-area: stage; }
+  .stage-first > .cal { grid-area: cal; }
   @media (max-width: 860px) {
     .stage-first { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "intro" "stage" "controls"; }
     .stage-first > .stagewrap { position: static; margin-bottom: 28px; }
   }
-  /* Header shared with Parking Calendar: back link and the sibling page, then the title */
-  .crumbs { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; }
+  .stage-first[data-view=calendar] { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "intro" "cal"; }
+  /* Header: back link, title, the lede for the current view, then the view switch */
   h1 { font: 400 clamp(52px, 7vw, 92px)/.85 var(--display); text-transform: uppercase; margin: 14px 0 12px; }
   h1 span { color: var(--acc); }
-  .lede { color: var(--dim); margin: 0 0 22px; }
+  .lede { color: var(--dim); max-width: 64ch; margin: 0 0 18px; }
+  .views { margin-bottom: 26px; }
   fieldset { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: 6px; }
   legend, label { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 0; }
   label { display: grid; gap: 6px; margin-bottom: 12px; }
@@ -43,10 +47,30 @@
   .hint { color: var(--dim); font-size: 12px; margin-top: 10px; }
   .note { color: var(--dim); font-size: 12px; }
 
+  /* Calendar view: options in a row (year and language stay selects, 6 and 5 choices), then the twelve sheets */
+  .cal .opts { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: end; margin-bottom: 18px; }
+  .cal fieldset { margin: 0; min-width: 0; }
+  .cal label { margin-bottom: 0; }
+  .cal select { font: 14px var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 8px 10px; border-radius: 0; }
+  .cal .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .cal .note { margin: 0 0 8px; max-width: 80ch; }
+  .cal .status { color: var(--dim); font-size: 12px; margin: 0 0 18px; min-block-size: 1.5em; }
+  .cal .status b { color: var(--fg); }
+  .sheets { display: grid; gap: 24px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+  .sheet { margin: 0; min-width: 0; }
+  .sheet .paper { box-shadow: 0 14px 30px -18px rgb(0 0 0 / .5); }
+  .sheet figcaption { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding-top: 8px; font-size: 12px; color: var(--dim); }
+  .sheet-actions { display: inline-flex; gap: 6px; flex-shrink: 0; }
+  .sheet figcaption button, .sheet figcaption .btn { padding: 4px 8px; font-size: 11px; }
+
   @media print {
     body { background: #fff; }
     .wrap { padding: 0; max-width: none; display: block; }
     .intro, .controls, .hint { display: none !important; }
+    .cal .opts, .cal .note, .cal .status, .sheet figcaption { display: none !important; }
+    .sheets { display: block; }
+    .sheet { break-after: page; }
+    .sheet:last-child { break-after: auto; }
     .paper { border: 0; box-shadow: none; background: #fff; }
     .paper.dry-running svg { opacity: 1 !important; }
     .dryrun-canvas { display: none !important; }
@@ -56,19 +80,24 @@
 <style id="pagesize">@page { size: 297mm 420mm; margin: 0; }</style>
 </head>
 <body>
-<main class="wrap stage-first">
+<main class="wrap stage-first" id="main" data-view="plot">
   <header class="intro">
-    <nav class="crumbs" aria-label="Related pages"><a class="back" href="../">← Creative Lab</a><a class="back" id="cal-link" href="../parking-calendar/">Calendar →</a></nav>
+    <a class="back" href="../">← Creative Lab</a>
     <h1>Perfect<br>parking<span>.</span></h1>
-    <p class="lede">Plotter drawings of parallel parking. Each car reverses in on full right lock, then full left lock, the two-arc move from the maths of perfect parking. Grey ghosts show the body, red lines trace its corners.</p>
+    <p class="lede" id="lede-plot">Plotter drawings of parallel parking. Each car reverses in on full right lock, then full left lock, the two-arc move from the maths of perfect parking. Grey ghosts show the body, red lines trace its corners.</p>
+    <p class="lede" id="lede-cal" hidden>Twelve months of perfect parking. Each month's drawing is seeded by its date, so a year always comes out the same, and every page is a plotter-ready SVG.</p>
+    <div class="seg views" role="group" aria-label="View">
+      <button type="button" data-view="plot" aria-pressed="true">Single sheet</button>
+      <button type="button" data-view="calendar" aria-pressed="false">Calendar</button>
+    </div>
   </header>
 
-  <div class="stagewrap">
+  <div class="stagewrap" id="view-plot">
     <div class="paper" id="sheet"></div>
     <p class="hint"><span id="hint" role="status" aria-live="polite"></span><span id="dry-progress" aria-hidden="true"></span></p>
   </div>
 
-  <div class="controls">
+  <div class="controls" id="controls">
     <fieldset><legend>Layout</legend><div class="seg" id="layout"></div></fieldset>
     <fieldset><legend>Paper</legend><div class="seg" id="paper"></div></fieldset>
     <label for="ghosts"><span>Ghosts <output id="ghostsv" for="ghosts"></output></span><input type="range" id="ghosts" min="4" max="40" value="14"></label>
@@ -80,20 +109,40 @@
       <button type="button" class="primary" id="svg">Download SVG</button>
     </div>
     <p class="stats" id="stats"></p>
-    <p class="note">The SVG is sized in millimetres with one layer per pen, labels in a single-stroke font, and strokes put in nearest-neighbour order to cut pen-up travel, ready for Inkscape, AxiDraw or vpype. Printing gives the sheet at true size. For twelve dated sheets, see the <a id="cal-note-link" href="../parking-calendar/">Parking Calendar</a>. Inspired by Simon Blackburn's "The geometry of perfect parking"; the gaps shown here come from this simulation, not his formula.</p>
+    <p class="note">The SVG is sized in millimetres with one layer per pen, labels in a single-stroke font, and strokes put in nearest-neighbour order to cut pen-up travel, ready for Inkscape, AxiDraw or vpype. Printing gives the sheet at true size. For twelve dated sheets, switch to the <a id="cal-note-link" href="#view=calendar">Calendar</a>. Inspired by Simon Blackburn's "The geometry of perfect parking"; the gaps shown here come from this simulation, not his formula.</p>
   </div>
+
+  <section class="cal" id="view-cal" aria-label="Calendar" hidden>
+    <div class="opts">
+      <label>Year <select id="cal-year"></select></label>
+      <label>Language <select id="cal-lang"></select></label>
+      <fieldset><legend>Paper</legend><div class="seg" id="cal-paper"></div></fieldset>
+      <fieldset><legend>Pens</legend><div class="seg" id="cal-pens"></div></fieldset>
+      <div class="row">
+        <button type="button" class="primary" id="cal-print">Print / PDF</button>
+        <button type="button" id="cal-all">Download 12 SVGs</button>
+      </div>
+    </div>
+    <p class="note">Printing saves all twelve pages as one PDF at true size. For a pen plotter, use the SVGs: one layer per pen, sized in millimetres; with two pens, Sundays go on the red one. In the SVGs the month names, weekdays and dates are single-stroke paths, put in nearest-neighbour order to cut pen-up travel, so there's no font to convert.</p>
+    <p class="status" id="cal-status" role="status" aria-live="polite"></p>
+    <div class="sheets" id="cal-sheets"></div>
+  </section>
 </main>
 
 <script src="plot.js"></script>
+<script src="calendar.js"></script>
 <script>
 
 /* ---------- UI ---------- */
 const $ = id => document.getElementById(id);
+// Paper and pens are shared by both views; the calendar keeps its own year and language (calendar.js)
 const state = { layout: 'grid', paper: 'A3', pens: 2, ghosts: 14, count: 12, seed: 1 };
-const calExtra = {}; // preserve calendar year/lang across handoff
+const PLOT_DEFAULTS = { ...state };
+let view = 'plot'; // or 'calendar'
 const clamp = (v, lo, hi, d) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d;
 
 const seg = (el, key, opts) => {
+  $(el).dataset.key = key;
   for (const [v, label] of opts) {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.dataset.v = v;
     b.onclick = () => { state[key] = typeof state[key] === 'number' ? +v : v; render(); };
@@ -103,6 +152,8 @@ const seg = (el, key, opts) => {
 seg('layout', 'layout', [['grid', 'Study grid'], ['street', 'Street'], ['rosette', 'Rosette']]);
 seg('paper', 'paper', [['A4', 'A4'], ['A3', 'A3'], ['Square', '30 cm']]);
 seg('pens', 'pens', [[1, 'One pen'], [2, 'Two pens']]);
+seg('cal-paper', 'paper', [['A4', 'A4'], ['A3', 'A3'], ['Square', '30 cm']]);
+seg('cal-pens', 'pens', [[1, 'One pen'], [2, 'Two pens']]);
 
 /* ---------- URL hash parsing & handoff ---------- */
 function parseHashSafe(raw) {
@@ -110,9 +161,12 @@ function parseHashSafe(raw) {
   catch { return new URLSearchParams(); }
 }
 
+// Single sheet: #layout=…&paper=…&pens=…&ghosts=…&count=…&seed=… (the calendar's year and lang only when changed).
+// Calendar: #view=calendar&year=…&paper=…&lang=…&pens=… (the sheet's layout, seed, ghosts and count only when changed).
 function readHash() {
   const params = parseHashSafe(location.hash);
-  const defaults = { layout: 'grid', paper: 'A3', pens: 2, ghosts: 14, count: 12, seed: 1 };
+  const defaults = PLOT_DEFAULTS;
+  view = params.get('view') === 'calendar' ? 'calendar' : 'plot';
   const layout = params.get('layout');
   state.layout = ['grid', 'street', 'rosette'].includes(layout) ? layout : defaults.layout;
   const paper = params.get('paper');
@@ -122,18 +176,28 @@ function readHash() {
   state.ghosts = params.has('ghosts') ? clamp(Number(params.get('ghosts')), 4, 40, defaults.ghosts) : defaults.ghosts;
   state.count = params.has('count') ? clamp(Number(params.get('count')), 1, 24, defaults.count) : defaults.count;
   state.seed = params.has('seed') ? clamp(Number(params.get('seed')), 0, 1e6, defaults.seed) : defaults.seed;
-  const yr = Number(params.get('year'));
-  if (Number.isInteger(yr) && yr >= 2000 && yr <= 2100) calExtra.year = yr; else delete calExtra.year;
-  const lang = params.get('lang');
-  if (lang && /^[a-z]{2}-[A-Z]{2}$/.test(lang)) calExtra.lang = lang; else delete calExtra.lang;
+  ParkingCalendar.read(params);
 }
 
-function syncHandoffLinks() {
-  const q = new URLSearchParams({ ...calExtra, paper: state.paper, pens: state.pens, layout: state.layout, seed: state.seed, ghosts: state.ghosts, count: state.count });
-  const href = '../parking-calendar/#' + q.toString();
-  $('cal-link').href = href;
-  $('cal-note-link').href = href;
+// The hash for a view; s overrides the single-sheet settings (a month's "Sheet" link passes that month's drawing)
+function hashFor(v, s = state) {
+  if (v === 'calendar') {
+    const cal = ParkingCalendar.params();
+    const q = { view: 'calendar', year: cal.year, paper: s.paper, lang: cal.lang, pens: s.pens };
+    for (const k of ['layout', 'seed', 'ghosts', 'count']) if (s[k] !== PLOT_DEFAULTS[k]) q[k] = s[k];
+    return '#' + new URLSearchParams(q).toString();
+  }
+  const q = { layout: s.layout, paper: s.paper, pens: s.pens, ghosts: s.ghosts, count: s.count, seed: s.seed };
+  if (!ParkingCalendar.isDefault()) Object.assign(q, ParkingCalendar.params());
+  return '#' + new URLSearchParams(q).toString();
 }
+
+ParkingCalendar.init({
+  $,
+  shared: state,
+  plotHref: o => hashFor('plot', { ...state, layout: o.layout, seed: o.seed, ghosts: o.ghosts, count: o.count }),
+  onChange: () => render(),
+});
 
 /* ---------- Plot state & lazy path ordering (nearest-neighbour) ---------- */
 let currentResult = null;
@@ -378,37 +442,49 @@ function startDryRun() {
 }
 
 /* ---------- Render ---------- */
-function render(opts = {}) {
-  const { deferOpt = false, updateUrl = true } = opts;
-  if (dryActive) stopDryRun();
-  clearTimeout(optTimer);
-  currentOpt = null;
-
-  for (const k of ['layout', 'paper', 'pens']) $(k).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v == state[k])));
+function renderPlot(deferOpt) {
   $('ghosts').value = state.ghosts; $('count').value = state.count;
   $('ghostsv').textContent = state.ghosts; $('countv').textContent = state.count;
-  const [PW, PH] = PAPERS[state.paper]; // print at true size
-  $('pagesize').textContent = `@page { size: ${PW}mm ${PH}mm; margin: 0; }`;
-  document.documentElement.style.setProperty('--pw', PW + 'mm'); document.documentElement.style.setProperty('--ph', PH + 'mm');
-
   currentResult = build(state);
   $('sheet').innerHTML = svg(currentResult, state);
   $('hint').innerHTML = baseHint();
   updateStats(null);
-  syncHandoffLinks();
 
   if (deferOpt) {
     optTimer = setTimeout(() => { ensureOptimized(); }, 70);
   } else {
     ensureOptimized();
   }
+}
+
+function render(opts = {}) {
+  const { deferOpt = false, updateUrl = true } = opts;
+  if (dryActive) stopDryRun();
+  clearTimeout(optTimer);
+  currentOpt = null;
+
+  const cal = view === 'calendar';
+  $('main').dataset.view = view;
+  document.querySelectorAll('.views button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+  for (const id of ['view-plot', 'controls', 'lede-plot']) $(id).hidden = cal;
+  for (const id of ['view-cal', 'lede-cal']) $(id).hidden = !cal;
+  document.title = cal ? 'Parking Calendar · Perfect Parking' : 'Perfect Parking';
+
+  document.querySelectorAll('.seg[data-key]').forEach(el => el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v == state[el.dataset.key]))));
+  const [PW, PH] = PAPERS[state.paper]; // print at true size
+  $('pagesize').textContent = `@page { size: ${PW}mm ${PH}mm; margin: 0; }`; // mm, so the square sheet prints too
+  document.documentElement.style.setProperty('--pw', PW + 'mm'); document.documentElement.style.setProperty('--ph', PH + 'mm');
+
+  if (cal) ParkingCalendar.render(); else renderPlot(deferOpt);
+  $('cal-note-link').href = hashFor('calendar');
 
   if (updateUrl) {
-    // Keep validated calendar year/lang in the hash so the handoff survives reload
-    const nextHash = '#' + new URLSearchParams({ ...state, ...calExtra }).toString();
+    const nextHash = hashFor(view);
     if (location.hash !== nextHash) history.replaceState(null, '', nextHash);
   }
 }
+
+document.querySelectorAll('.views button').forEach(b => { b.onclick = () => { if (view !== b.dataset.view) { view = b.dataset.view; render(); } }; });
 
 $('ghosts').oninput = e => { state.ghosts = +e.target.value; render({ deferOpt: true }); };
 $('count').oninput = e => { state.count = +e.target.value; render({ deferOpt: true }); };
@@ -417,7 +493,7 @@ $('dryrun').onclick = startDryRun;
 document.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'Escape' && dryActive) { stopDryRun(); return; }
-  if ((e.key === 'r' || e.key === 'R') && !e.target.closest('input')) $('reroll').click();
+  if ((e.key === 'r' || e.key === 'R') && view === 'plot' && !e.target.closest('input, select')) $('reroll').click();
 });
 $('svg').onclick = () => {
   const markup = buildExportSvg();
@@ -425,7 +501,11 @@ $('svg').onclick = () => {
   a.href = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml' }));
   a.download = `parking-${state.layout}-${state.seed}.svg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 };
-window.addEventListener('hashchange', () => { readHash(); render({ updateUrl: false }); });
+window.addEventListener('hashchange', () => {
+  const was = view;
+  readHash(); render({ updateUrl: false });
+  if (view !== was) window.scrollTo(0, 0); // a month's "Sheet" link opens the single sheet from far down the page
+});
 
 readHash();
 render();
