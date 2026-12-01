@@ -9,17 +9,30 @@
   --acc-text: #c2210b;   /* red that passes as text (4.79:1 on --bg) */
   --focus: #c2210b;      /* focus ring: the brighter --acc is only 2.86:1 on paper */
   --primary: #c2210b;    /* primary button fill in both themes; white on it is 5.97:1 */
+  --paper: #fbfaf6;      /* a print preview's sheet: paper stays paper in both themes, so frame it on dark */
+  --err: #b42318;        /* error text and invalid borders (5.27:1 on --bg) */
+  --ok: #0b6b43;         /* success text: Life Almanac's mint ink, darkened to pass as text (5.27:1 on --bg) */
   --display: "Anton", Impact, sans-serif;
   --mono: "Space Mono", ui-monospace, Menlo, monospace;
+
+  /* Type: the chrome sizes the lab already uses. 11 labels, 12 notes and status, 14 body, 16 the touch-input floor */
+  --fs-2xs: 10px; --fs-xs: 11px; --fs-sm: 12px; --fs-md: 14px; --fs-lg: 16px; --fs-xl: 26px; --fs-display: 44px;
+  /* h1 families, set in Anton at line-height .85. Pick one; the clamp ends are each family's most common ones */
+  --h1-hero: clamp(56px, 12vw, 150px);  /* the gallery's title; keep for the lab's front doors */
+  --h1-page: clamp(56px, 10vw, 124px);  /* single-column pieces, title above everything */
+  --h1-tool: clamp(52px, 7vw, 92px);    /* the title in a .stage-first side column */
+
+  /* Spacing */
+  --sp-2xs: 4px; --sp-xs: 6px; --sp-sm: 8px; --sp-md: 12px; --sp-lg: 16px; --sp-xl: 24px; --sp-2xl: 32px;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #151514; --fg: #f2f0eb; --dim: #8d8a83; --line: #f2f0eb; --field: #1e1e1c;
-          --acc-text: #ff6248; --focus: #ff3b1f; color-scheme: dark; }
+          --acc-text: #ff6248; --focus: #ff3b1f; --err: #ff8270; --ok: #4cc38a; color-scheme: dark; }
 }
 /* The same dark values, forced; keep the two blocks in step */
 :root[data-theme="dark"] { --bg: #151514; --fg: #f2f0eb; --dim: #8d8a83; --line: #f2f0eb; --field: #1e1e1c;
-                           --acc-text: #ff6248; --focus: #ff3b1f; color-scheme: dark; }
+                           --acc-text: #ff6248; --focus: #ff3b1f; --err: #ff8270; --ok: #4cc38a; color-scheme: dark; }
 
 /* ---------- Base ---------- */
 body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--mono); }
@@ -63,11 +76,66 @@ button.primary[aria-pressed=true] { background: var(--fg); border-color: var(--f
 .pick.framed:is([aria-pressed=true], .is-selected) .caption { background: var(--fg); color: var(--bg); }
 .pick.framed:is([aria-pressed=true], .is-selected) .caption * { color: inherit; }
 
+/* ---------- Primitives: shared chrome, copied from the pieces that already draw it ---------- */
+/* Every selector sits in :where(), so it adds no specificity: a page's own rule always wins,
+   and a page that already uses one of these class names keeps its look. Opt in by class;
+   delete the page's local copy once it matches. */
+
+/* .stage-first: title and controls in a side column, the result beside them (Shadow Plotter's grid).
+   Under 860px the result moves up under the title: intro, stage, controls.
+   Markup: .stage-first > .intro + .controls + .stagewrap. Widen the column with --side.
+   Pinning the stage while the controls scroll (position: sticky on .stagewrap) stays the page's call. */
+:where(.stage-first) { --side: 350px; display: grid; gap: 0 var(--sp-2xl); align-items: start;
+                       grid-template-columns: minmax(0, var(--side)) minmax(0, 1fr); grid-template-rows: auto 1fr;
+                       grid-template-areas: "intro stage" "controls stage"; }
+:where(.stage-first > .intro) { grid-area: intro; }
+:where(.stage-first > .controls) { grid-area: controls; }
+:where(.stage-first > .stagewrap) { grid-area: stage; }
+@media (max-width: 860px) {
+  :where(.stage-first) { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "intro" "stage" "controls"; }
+  :where(.stage-first > .stagewrap) { position: static; margin-block-end: 28px; }
+}
+
+/* .lbl: the small uppercase label over a field or a group (a <label>, <legend> or <span>) */
+:where(.lbl) { font: 700 var(--fs-xs) var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+
+/* .seg: a wrapping row of toggle buttons. Chip size stays the page's for now */
+:where(.seg) { display: flex; flex-wrap: wrap; gap: var(--sp-xs); }
+
+/* .frame: a 3px ink border around a result: a camera view, a canvas, or a --paper sheet,
+   which then reads as a sheet on the dark page instead of a white slab */
+:where(.frame) { position: relative; border: 3px solid var(--line); background: var(--field); }
+
+/* .status: the one live line under the controls (give it role=status). It reserves its line,
+   so text arriving doesn't push the page. .warn and .err (or data-state) colour it */
+:where(.status) { min-block-size: 1lh; color: var(--dim); font-size: var(--fs-sm); }
+:where(.status:is(.warn, [data-state=warn])) { color: var(--acc-text); font-weight: 700; }
+:where(.status:is(.err, [data-state=error])) { color: var(--err); font-weight: 700; }
+
+/* .errbox: a failure the reader has to act on, boxed with its retry button (Shadow Plotter's error).
+   Place it yourself: Shadow Plotter centres it over the stage */
+:where(.errbox) { display: grid; gap: 10px; justify-items: start; padding: 14px; font-size: 13px;
+                  color: var(--fg); background: var(--bg); border: 2px solid var(--line); }
+:where(.errbox p) { margin: 0; font-weight: 700; }
+
+/* .note: small dim help text under a control or a result */
+:where(.note) { color: var(--dim); font-size: var(--fs-sm); }
+
+/* .credit: the data and licence line at the foot of a piece */
+:where(.credit) { color: var(--dim); font-size: var(--fs-xs); margin-block-start: 18px; }
+
+/* Fields: selects and text inputs on the lab's field colour with an ink border.
+   Pieces that style their own fields keep theirs */
+:where(select, textarea, input:is(:not([type]), [type=text], [type=search], [type=url], [type=email], [type=number], [type=tel], [type=password])) {
+  font: var(--fs-md) var(--mono); color: var(--fg); background: var(--field);
+  border: 2px solid var(--line); border-radius: 0; padding: 8px 10px; }
+
 /* ---------- Touch baseline: no tap flash, no double-tap delay, press feedback, no iOS input zoom ---------- */
 html { -webkit-tap-highlight-color: transparent; }
 button, a, .btn, summary { touch-action: manipulation; }
 button, .btn, summary { -webkit-user-select: none; user-select: none; }
-button, .btn { transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
+/* The press still shows under reduced motion; it just snaps instead of easing */
+@media (prefers-reduced-motion: no-preference) { button, .btn { transition: transform 160ms cubic-bezier(.23, 1, .32, 1); } }
 button:active, .btn:active { transform: scale(.97); }
 button:disabled, .btn[aria-disabled=true] { opacity: .4; cursor: not-allowed; pointer-events: none; }
 @media (pointer: coarse) {
@@ -95,7 +163,8 @@ button:disabled, .btn[aria-disabled=true] { opacity: .4; cursor: not-allowed; po
      Same values as the light :root above; this block comes later, so it wins without !important.
      Background graphics stay the user's choice: a piece that needs exact fills opts in itself. */
   :root, :root[data-theme] { --bg: #e9e6df; --fg: #111; --dim: #57544f; --line: #111; --field: #f4f2ed;
-          --acc-text: #c2210b; --focus: #c2210b; color-scheme: light !important; }
+          --acc-text: #c2210b; --focus: #c2210b; --paper: #fbfaf6; --err: #b42318; --ok: #0b6b43;
+          color-scheme: light !important; }
   html, body { background: #fff !important; color: #000 !important; }
   body { font-size: 11pt; }
 
