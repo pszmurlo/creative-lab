@@ -91,9 +91,9 @@
   <div class="controls">
     <fieldset><legend>Location</legend><div class="seg" id="presets"></div></fieldset>
     <div class="coords">
-      <label for="lat">Lat °<input type="number" id="lat" min="-85" max="85" step="0.01" inputmode="decimal"></label>
-      <label for="lon">Lon °<input type="number" id="lon" min="-180" max="180" step="0.01" inputmode="decimal"></label>
-      <label for="mer"><span class="lbl-row"><span>Zone °</span><span class="tz-tag" id="merUtc"></span></span><input type="number" id="mer" min="-180" max="180" step="7.5" inputmode="decimal"></label>
+      <label for="lat">Lat °<input type="number" id="lat" min="-85" max="85" step="0.01"></label>
+      <label for="lon">Lon °<input type="number" id="lon" min="-180" max="180" step="0.01"></label>
+      <label for="mer"><span class="lbl-row"><span>Zone °</span><span class="tz-tag" id="merUtc"></span></span><input type="number" id="mer" min="-180" max="210" step="any"></label>
     </div>
     <div class="seg" style="margin-bottom:14px">
       <button type="button" id="geo">Geolocate</button>
@@ -134,6 +134,7 @@
 const $ = id => document.getElementById(id);
 const RAD = Math.PI / 180, DEG = 180 / Math.PI;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const MER_MIN = -180, MER_MAX = 210; // zone meridian °: UTC−12 … UTC+14 (Kiritimati)
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const PRESETS = [
@@ -141,6 +142,7 @@ const PRESETS = [
   ['Tokyo', 35.68, 139.65, 135], ['Reykjavik', 64.15, -21.94, 0], ['Quito', -0.18, -78.47, -75], ['Sydney', -33.87, 151.21, 150],
   ['Cape Town', -33.92, 18.42, 30],
 ].map(([name, lat, lon, mer]) => ({ name, lat, lon, mer }));
+const isPresetAt = (q, st) => Math.abs(q.lat - st.lat) < 0.006 && Math.abs(q.lon - st.lon) < 0.006;
 const PAPERS = { A4: [210, 297], Letter: [215.9, 279.4] };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MDAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -234,7 +236,8 @@ const GLYPHS = {
   '%': [4.6, '0.4,6 4.2,0|0.6,0.4 1.6,0.4 1.6,1.6 0.6,1.6 0.6,0.4|3,4.4 4,4.4 4,5.6 3,5.6 3,4.4'],
   ' ': [2.6, ''],
 };
-const normGlyphStr = s => String(s).replace(/ł/g, 'l').replace(/Ł/g, 'L').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+const GLYPH_MAP = { ł: 'l', Ł: 'L', ø: 'o', Ø: 'O', æ: 'ae', Æ: 'AE', œ: 'oe', Œ: 'OE', đ: 'd', Đ: 'D', ð: 'd', Ð: 'D', þ: 'th', Þ: 'TH', ß: 'ss', ı: 'i' };
+const normGlyphStr = s => String(s).replace(/[łŁøØæÆœŒđĐðÐþÞßı]/g, c => GLYPH_MAP[c]).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
 function measureVec(s, sz, track = 1.0) {
   const str = normGlyphStr(s); if (!str.length) return 0;
   let u = 0; for (let i = 0; i < str.length; i++) u += (GLYPHS[str[i]] || GLYPHS[' '])[0] + (i ? track : 0);
@@ -279,7 +282,8 @@ function buildSheetSVG(st) {
     ? (eqDst ? `CLOCK TIME · SUMMER ${fmtUTC(st.mer, true)} DST · WINTER ${fmtUTC(st.mer, false)}`
       : st.dst ? `CLOCK TIME · ${fmtUTC(st.mer, true)} (DST)` : `CLOCK TIME · ${fmtUTC(st.mer, false)}`)
     : 'SOLAR TIME';
-  t(M, M + 5.4, `PAPER SUNDIAL · ${st.name.toUpperCase()}`, 4.8, { sw: '0.52', maxW: W });
+  const nm = normGlyphStr(st.name).replace(/\s/g, ''), drawable = [...nm].filter(c => GLYPHS[c]).length;
+  t(M, M + 5.4, `PAPER SUNDIAL · ${drawable * 2 >= nm.length && nm.length ? st.name.toUpperCase() : 'CUSTOM'}`, 4.8, { sw: '0.52', maxW: W });
   t(PW - M, M + 9.4, `${fmtCoord(st.lat, 'N', 'S')} ${fmtCoord(st.lon, 'E', 'W')} · ${typeLabel} · ${timeLabel}`, 2.05, { align: 'right', maxW: W });
   line(hrs, M, M + 11.4, PW - M, M + 11.4);
 
@@ -364,10 +368,10 @@ function buildSheetSVG(st) {
     if (isH) {
       poly(hrs, [[cx - 1.8, py + 9.7], [cx, py + 6.5], [cx + 1.8, py + 9.7]], false);
       t(cx + 3.5, py + 9.3, `TRUE ${pole}`, 2.3, { bold: true });
-      t(M + 6, py + ph - 5.3, `GNOMON ${absLat.toFixed(1)}° · ALIGN SLOT TO TRUE ${pole}`, 2.0, { maxW: W * 0.58 });
+      t(M + 6, py + ph - 5.3, `GNOMON ${gAngle.toFixed(1)}°${absLat < 1 ? ' (1° MIN)' : ''} · ALIGN SLOT TO TRUE ${pole}`, 2.0, { maxW: W * 0.58 });
     } else {
       t(cx, py + 9.5, `MOUNT PLUMB ON TRUE ${wallFace}-FACING WALL`, 2.35, { align: 'center', bold: true, maxW: W - 12 });
-      t(M + 6, py + ph - 5.3, `GNOMON STANDOFF ${(90 - absLat).toFixed(1)}° FROM WALL`, 2.0, { maxW: W * 0.55 });
+      t(M + 6, py + ph - 5.3, `GNOMON STANDOFF ${gAngle.toFixed(1)}° FROM WALL`, 2.0, { maxW: W * 0.55 });
     }
     const zoneFoot = st.timeMode === 'clock'
       ? (st.dst ? `DST ${fmtUTC(st.mer, true)} (${fmtCoord(effMer(st), 'E', 'W')})` : `ZONE ${fmtUTC(st.mer, false)} (${fmtCoord(st.mer, 'E', 'W')})`)
@@ -410,7 +414,9 @@ function buildSheetSVG(st) {
   const edx = rx + (st.doy - 1) / 364 * rw, edy = midY - ephemeris(st.doy).eot / 20 * (ch / 2 - 2);
   hrs.push(`M${(edx - 1.2).toFixed(2)} ${edy.toFixed(2)}a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0`);
   for (let m = 0; m < 12; m++) t(rx + (m + 0.5) / 12 * rw, cy0 + ch + 3.2, MONTHS[m][0], 1.85, { align: 'center' });
-  t(rx + 1.5, cy0 + 3.6, '+15 FAST', 1.8); t(rx + 1.5, cy0 + ch - 2.0, '−15 SLOW', 1.8);
+  const e15 = 15 / 20 * (ch / 2 - 2), lx15 = rx + rw * 0.44; // ±15 min gridlines on the same scale as the curve; labels sit mid-year where |EoT| < 7
+  for (const yy of [midY - e15, midY + e15]) lbl.push(`<path d="M${rx.toFixed(2)} ${yy.toFixed(2)}L${(rx + rw).toFixed(2)} ${yy.toFixed(2)}" stroke="#666" stroke-width="0.18" stroke-dasharray="0.6 1.4"/>`);
+  t(lx15, midY - e15 - 0.7, '+15 FAST', 1.8, { align: 'center' }); t(lx15, midY + e15 + 2.5, '−15 SLOW', 1.8, { align: 'center' });
   const formulaNote = st.timeMode === 'clock'
     ? (st.dst ? 'CLOCK (DST) = DIAL − EOT' : 'CLOCK = DIAL − EOT (+1H IN SUMMER DST)')
     : `CLOCK${st.dst ? ' (DST)' : ''} = DIAL − EOT ${fmtSign(4 * (effMer(st) - st.lon), 'M')}${st.dst ? '' : ' (+1H DST)'}`;
@@ -573,13 +579,13 @@ function updateAlignReadout() {
   const markMins = state.timeMode === 'clock' ? zoneMins + r.eot : r.solarMins, zLbl = state.dst ? 'DST' : 'zone';
   if (r.alt <= 0.2) $('alignText').innerHTML = `<b>Align by shadow:</b> Sun is below the horizon in ${esc(state.name)} right now (${fmtTime(zoneMins)} ${zLbl} time). In daylight, rotate the sheet until the shadow hits the live mark — or point the arrow True ${pole}.`;
   else if (state.type === 'vertical' && (-(state.lat >= 0 ? 1 : -1) * r.sN <= 0.01)) $('alignText').innerHTML = `<b>Align by shadow:</b> Sun is behind the ${wall} wall right now (Az ${r.az.toFixed(0)}°). Mount plumb on a True ${wall}-facing wall.`;
-  else $('alignText').innerHTML = `<b>Align by shadow right now:</b> At ${fmtTime(zoneMins)} ${zLbl} time, rotate the dial on a level sill until the shadow falls on <b>${fmtTime(markMins)}</b> (${state.timeMode}${state.dst && state.timeMode === 'clock' ? ' DST' : ''} dial · EoT ${fmtSign(r.eot, 'm')}).`;
+  else $('alignText').innerHTML = `<b>Align by shadow right now:</b> At ${fmtTime(zoneMins)} ${zLbl} time, ${state.type === 'vertical' ? `mount the dial on a wall facing due ${wall}, check it is plumb, and the shadow should fall on <b>${fmtTime(markMins)}</b> — if it misses, the wall is not facing due ${wall}` : `rotate the dial on a level sill until the shadow falls on <b>${fmtTime(markMins)}</b>`} (${state.timeMode}${state.dst && state.timeMode === 'clock' ? ' DST' : ''} dial · EoT ${fmtSign(r.eot, 'm')}).`;
 }
 
 function render() {
   const vBtn = $('dialType').querySelector('[data-v="vertical"]');
   if (vBtn) vBtn.textContent = state.lat >= 0 ? 'South wall' : 'North wall';
-  $('presets').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.name === state.name)));
+  $('presets').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.name === state.name && isPresetAt(PRESETS.find(q => q.name === b.dataset.name), state))));
   for (const [id, k] of [['dialType', 'type'], ['timeMode', 'timeMode'], ['paper', 'paper'], ['view', 'view']])
     $(id).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state[k])));
   $('dstBtn').setAttribute('aria-pressed', String(state.dst));
@@ -589,6 +595,7 @@ function render() {
   const sol = solarPos(state.lat, state.lon, effMer(state), state.doy, state.mins);
   $('todv').textContent = `${fmtTime(state.mins)} ${state.dst ? 'clock (DST)' : 'clock'} · ${fmtTime(sol.solarMins)} solar`;
   $('doyv').textContent = `${fmtDate(state.doy)} (δ ${sol.declDeg >= 0 ? '+' : '−'}${Math.abs(sol.declDeg).toFixed(1)}°)`;
+  $('tod').setAttribute('aria-valuetext', $('todv').textContent); $('doy').setAttribute('aria-valuetext', $('doyv').textContent);
   const eqBad = state.type === 'horizontal' && Math.abs(state.lat) < 8;
   $('eqWarn').hidden = !eqBad;
   if (eqBad) $('eqWarn').innerHTML = '<b>Low-latitude note:</b> Below 8° latitude a horizontal gnomon lies nearly flat. Switch to <b>Equatorial</b> for a crisp shadow.';
@@ -612,9 +619,9 @@ function render() {
 }
 
 /* ---------- Inputs, Drag Scrub, Geolocate, Compass & Export ---------- */
-$('lat').onchange = e => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) { state.lat = clamp(v, -85, 85); state.name = 'Custom'; render(); } };
-$('lon').onchange = e => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) { state.lon = clamp(v, -180, 180); state.name = 'Custom'; render(); } };
-$('mer').onchange = e => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) { state.mer = clamp(v, -180, 180); render(); } };
+$('lat').onchange = e => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) { state.lat = clamp(v, -85, 85); state.name = 'Custom'; render(); } else e.target.value = state.lat; };
+$('lon').onchange = e => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) { state.lon = clamp(v, -180, 180); state.name = 'Custom'; render(); } else e.target.value = state.lon; };
+$('mer').onchange = e => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) { state.mer = clamp(v, MER_MIN, MER_MAX); render(); } else e.target.value = state.mer; };
 $('tod').oninput = e => { state.mins = +e.target.value; render(); };
 $('doy').oninput = e => { state.doy = +e.target.value; render(); };
 $('nowBtn').onclick = () => {
@@ -627,7 +634,7 @@ $('geo').onclick = () => {
   navigator.geolocation.getCurrentPosition(p => {
     const y = new Date().getFullYear(), stdOff = Math.max(new Date(y, 0, 1).getTimezoneOffset(), new Date(y, 6, 1).getTimezoneOffset());
     state.lat = +clamp(p.coords.latitude, -85, 85).toFixed(2); state.lon = +clamp(p.coords.longitude, -180, 180).toFixed(2);
-    state.mer = clamp(-stdOff / 4, -180, 180); state.name = 'Here';
+    state.mer = clamp(-stdOff / 4, MER_MIN, MER_MAX); state.name = 'Here';
     $('status').textContent = `Calibrated to ${fmtCoord(state.lat, 'N', 'S')}, ${fmtCoord(state.lon, 'E', 'W')} (${fmtUTC(state.mer)}).`; render();
   }, err => { $('status').textContent = `Could not read location (${err.message}).`; }, { timeout: 8000 });
 };
@@ -637,13 +644,16 @@ $('stage3d').addEventListener('pointerdown', e => { dragX = e.clientX; dragStart
 $('stage3d').addEventListener('pointermove', e => { if (dragX !== null) { state.mins = clamp(Math.round(dragStart + (e.clientX - dragX) * 1.4), 240, 1260); render(); } });
 $('stage3d').addEventListener('pointerup', () => { dragX = null; }); $('stage3d').addEventListener('pointercancel', () => { dragX = null; });
 
-let compassOn = false;
+let compassOn = false, sawAbsolute = false;
 function onOrient(e) {
-  const h = typeof e.webkitCompassHeading === 'number' ? e.webkitCompassHeading : typeof e.alpha === 'number' ? (360 - e.alpha) % 360 : null;
+  const ios = typeof e.webkitCompassHeading === 'number';
+  if (!ios && (e.type === 'deviceorientationabsolute' || e.absolute === true)) sawAbsolute = true;
+  else if (!ios && sawAbsolute && e.absolute !== true) return; // Android's plain deviceorientation is relative: ignore once absolute readings arrive
+  const h = ios ? e.webkitCompassHeading : typeof e.alpha === 'number' ? (360 - e.alpha) % 360 : null;
   if (h === null) return;
   const diff = (((state.lat >= 0 ? 0 : 180) - h + 540) % 360) - 180;
   const turn = Math.abs(diff) < 3 ? 'ALIGNED ✓' : diff > 0 ? `turn ${diff.toFixed(0)}° right →` : `← turn ${Math.abs(diff).toFixed(0)}° left`;
-  $('compassOut').textContent = `Heading ${h.toFixed(0)}° · True ${state.lat >= 0 ? 'N' : 'S'}: ${turn}`;
+  $('compassOut').textContent = `Heading ${h.toFixed(0)}° · Magnetic ${state.lat >= 0 ? 'N' : 'S'}: ${turn} (true north differs by your local magnetic declination)`;
 }
 $('compassBtn').onclick = async () => {
   if (compassOn) {
@@ -656,7 +666,7 @@ $('compassBtn').onclick = async () => {
     if (typeof DeviceOrientationEvent.requestPermission === 'function' && await DeviceOrientationEvent.requestPermission() !== 'granted') {
       $('compassOut').textContent = 'Compass permission denied — use Align by Shadow above.'; return;
     }
-    compassOn = true; $('compassBtn').setAttribute('aria-pressed', 'true');
+    compassOn = true; sawAbsolute = false; $('compassBtn').setAttribute('aria-pressed', 'true');
     $('compassOut').textContent = 'Listening for compass sensor… (phones & tablets only)';
     window.addEventListener('deviceorientationabsolute', onOrient, true); window.addEventListener('deviceorientation', onOrient, true);
   } catch { $('compassOut').textContent = 'Compass unavailable — use Align by Shadow above.'; }
@@ -675,8 +685,9 @@ function loadHash() {
   if (Number.isFinite(lat)) state.lat = clamp(lat, -85, 85);
   if (Number.isFinite(lon)) state.lon = clamp(lon, -180, 180);
   if (['horizontal', 'equatorial', 'vertical'].includes(p[2])) state.type = p[2];
-  state.mer = Number.isFinite(mer) ? clamp(mer, -180, 180) : Math.round(state.lon / 15) * 15;
+  state.mer = Number.isFinite(mer) ? clamp(mer, MER_MIN, MER_MAX) : Math.round(state.lon / 15) * 15;
   if (p[4]) { try { state.name = decodeURIComponent(p[4]).slice(0, 28) || 'Custom'; } catch {} }
+  else state.name = (PRESETS.find(q => isPresetAt(q, state)) || { name: 'Custom' }).name;
   state.timeMode = ['solar', 'clock'].includes(p[5]) ? p[5] : 'solar';
   state.paper = PAPERS[p[6]] ? p[6] : 'A4';
   state.dst = p[7] === 'dst' || p[7] === '1';
