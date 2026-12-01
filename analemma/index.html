@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Analemma</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../lab.css">
+<style id="pagesize">@page { size: 210mm 297mm; margin: 0; }</style>
+<style>
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 32px max(16px, 3vw) 72px; }
+  .wrap.stage-first { --side: 330px; gap: 0 34px; }
+  @media (max-width: 860px) { .wrap.stage-first { gap: 0 0; } }
+
+  h1 { font: 400 clamp(38px, 4.6vw, 58px)/.88 var(--display); text-transform: uppercase; margin: 12px 0 10px; letter-spacing: .01em; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); margin: 0 0 20px; text-wrap: pretty; }
+  h2, legend, label.field { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+  h2 { margin: 0 0 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  h2 span { color: var(--dim); font-weight: 400; }
+  fieldset { border: 0; padding: 0; margin: 0 0 16px; min-width: 0; }
+  legend { margin-bottom: 8px; padding: 0; }
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+  .seg button { flex: 1 1 auto; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .field { display: block; margin: 0 0 10px; }
+  .field span { display: block; margin: 0 0 4px; color: var(--dim); font: 700 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+  input[type=number] { width: 100%; font: 13px var(--mono); color: var(--fg); background: var(--field);
+    border: 2px solid var(--line); padding: 8px 10px; min-height: 44px; }
+  input[type=range] { width: 100%; accent-color: var(--acc); min-height: 44px; }
+  label.inline { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 13px; cursor: pointer; }
+  label.inline input { accent-color: var(--acc); width: 17px; height: 17px; margin: 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .status { min-height: 1.5em; color: var(--dim); font-size: 12px; margin: 10px 0 0; }
+  .note { color: var(--dim); font-size: 12px; margin: 16px 0 0; text-wrap: pretty; }
+  .note + .note { margin-top: 8px; }
+  .readout { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 14px 0 0; border-top: 1px solid var(--line); padding-top: 10px; }
+  .readout b { display: block; font: 400 21px/1 var(--display); letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+  .readout span { display: block; color: var(--dim); font: 700 9px var(--mono); letter-spacing: .08em; text-transform: uppercase; margin-top: 4px; }
+
+  .stagewrap { min-width: 0; }
+  .sheet-wrap { background: var(--paper); border: 2px solid var(--line); box-shadow: 8px 8px 0 color-mix(in srgb, var(--fg) 12%, transparent); }
+  #poster { display: block; width: 100%; height: auto; }
+
+  @media print {
+    html, body { background: #fff; margin: 0; padding: 0; }
+    .wrap { display: block; padding: 0; max-width: none; margin: 0; }
+    .intro, .controls, .back, .note, .status, .readout { display: none !important; }
+    .stagewrap { display: block; line-height: 0; }
+    .sheet-wrap { border: 0; box-shadow: none; margin: 0 !important; padding: 0; line-height: 0; }
+    #poster { display: block; width: 99.9%; height: auto; }
+    @page { margin: 0; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap stage-first">
+  <div class="intro">
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>Analemma<span>.</span></h1>
+    <p class="lede">The sun at the same mean solar time, every day of the year: a figure eight of equation of time against declination. A plotter poster and a short explanation.</p>
+  </div>
+
+  <aside class="controls" aria-label="Analemma controls">
+    <fieldset>
+      <legend>Place</legend>
+      <div class="two">
+        <label class="field"><span>Latitude</span><input id="lat" type="number" step="0.01" min="-90" max="90" value="52.23" inputmode="decimal"></label>
+        <label class="field"><span>Longitude</span><input id="lon" type="number" step="0.01" min="-180" max="180" value="21.01" inputmode="decimal"></label>
+      </div>
+      <label class="field"><span>Year</span><input id="year" type="number" step="1" min="1900" max="2100" value="2026" inputmode="numeric"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Day</legend>
+      <input id="day" type="range" min="1" max="365" value="335" aria-label="Day of year">
+      <div class="row">
+        <button id="today" type="button">Today</button>
+        <button id="mar" type="button">Mar</button>
+        <button id="jun" type="button">Jun</button>
+        <button id="sep" type="button">Sep</button>
+        <button id="dec" type="button">Dec</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Paper</legend>
+      <div class="seg" id="paper" role="group" aria-label="Paper size">
+        <button type="button" data-paper="a4" aria-pressed="true">A4</button>
+        <button type="button" data-paper="a3" aria-pressed="false">A3</button>
+      </div>
+    </fieldset>
+
+    <label class="inline"><input type="checkbox" id="grid" checked> Grid</label>
+    <label class="inline"><input type="checkbox" id="labels" checked> Month labels</label>
+    <label class="inline"><input type="checkbox" id="markers" checked> Event markers</label>
+
+    <div class="row">
+      <button class="primary" id="print" type="button">Print</button>
+      <button id="svg" type="button">SVG</button>
+      <button id="png" type="button">PNG</button>
+    </div>
+
+    <div class="readout" aria-live="polite">
+      <div><b id="r-eot">—</b><span>EOT · min</span></div>
+      <div><b id="r-decl">—</b><span>Declination</span></div>
+      <div><b id="r-alt">—</b><span>Noon altitude</span></div>
+    </div>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+    <p class="note">The eight plots the sun's height against the equation of time. Earth's tilted axis draws the shape; the elliptical orbit tilts it and makes the loops unequal, because the planet moves fastest near the January perihelion. Latitude changes only the noon altitude, not the shape.</p>
+    <p class="note">Print at 100%. The SVG keeps five named layers for a plotter: frame, grid, curve, labels, accent. NOAA approximation, no ephemeris, no network.</p>
+  </aside>
+
+  <section class="stagewrap" aria-label="Analemma poster">
+    <div class="sheet-wrap">
+      <svg id="poster" xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" role="img" aria-label="Analemma plotter poster"></svg>
+    </div>
+  </section>
+</main>
+
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var PAPERS = { a4: { w: 210, h: 297 }, a3: { w: 297, h: 420 } };
+var MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+var MDAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+var X0 = -17, X1 = 19, Y0 = -24.5, Y1 = 24.5;
+var state = { lat: 52.23, lon: 21.01, year: 2026, day: 335, paper: 'a4', grid: true, labels: true, markers: true };
+var nowDate = new Date();
+
+/* ---------- Single-stroke vector font (Hershey-like drafting glyphs, 0..4 x 0..8) ---------- */
+var GLYPH_RAW = {
+  A: '08 20 48,15 35', B: '08 00 30 41 43 34 04,34 45 47 38 08', C: '41 30 10 01 07 18 38 47',
+  D: '08 00 20 42 46 28 08', E: '40 00 08 48,04 34', F: '40 00 08,04 34',
+  G: '41 30 10 01 07 18 38 47 44 24', H: '00 08,40 48,04 44', I: '00 20,10 18,08 28',
+  J: '10 40,30 37 28 18 07', K: '00 08,40 04 48', L: '00 08 48',
+  M: '08 00 35 60 68', N: '08 00 48 40', O: '10 30 41 47 38 18 07 01 10',
+  P: '08 00 30 41 43 34 04', Q: '10 30 41 47 38 18 07 01 10,26 48', R: '08 00 30 41 43 34 04,24 48',
+  S: '41 30 10 01 03 14 34 45 47 38 18 07', T: '00 40,20 28', U: '00 07 18 38 47 40',
+  V: '00 28 40', W: '00 18 33 58 60', X: '00 48,40 08', Y: '00 24 40,24 28', Z: '00 40 08 48',
+  0: '10 30 41 47 38 18 07 01 10', 1: '12 20 28,08 48', 2: '02 10 30 41 43 08 48',
+  3: '01 10 30 41 43 34 14,34 45 47 38 18 07', 4: '38 30 05 45', 5: '40 00 03 33 44 47 38 18 07',
+  6: '30 10 02 07 18 38 47 45 34 04', 7: '00 40 18', 8: '14 03 01 10 30 41 43 34 14 05 07 18 38 47 45 34',
+  9: '44 14 03 01 10 30 41 46 38 18', '.': '07 17 18 08 07', ',': '17 18 09',
+   ':': '02 12 13 03 02,06 16 17 07 06', '-': '04 34', '–': '04 44', '·': '13 23 24 14 13',
+  '°': '00 10 21 12 01 00', '/': '08 40', '+': '22 26,04 44', '(': '20 12 16 28', ')': '00 12 16 08',
+  "'": '10 12', '"': '00 02,20 22', '?': '01 10 30 41 43 34 24 25,27 28', '!': '10 15,17 18',
+  '&': '48 03 01 10 20 31 32 05 07 18 28 45'
+};
+var GLYPHS = {};
+(function () {
+  for (var ch in GLYPH_RAW) {
+    var maxX = 0;
+    var strokes = GLYPH_RAW[ch].split(',').map(function (part) {
+      return part.trim().split(' ').map(function (tok) {
+        var gx = +tok[0], gy = +tok[1];
+        if (gx > maxX) maxX = gx;
+        return [gx, gy];
+      });
+    });
+    GLYPHS[ch] = { adv: maxX + 1.8, strokes: strokes };
+  }
+})();
+
+function normText(str) {
+  return String(str)
+    .replace(/[ŁłØøĐđßÆæŒœ]/g, function (c) {
+      return ({ 'Ł': 'L', 'ł': 'L', 'Ø': 'O', 'ø': 'O', 'Đ': 'D', 'đ': 'D', 'ß': 'SS', 'Æ': 'AE', 'æ': 'AE', 'Œ': 'OE', 'œ': 'OE' })[c];
+    })
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/—/g, '–').replace(/[’‘]/g, "'").replace(/[“”„]/g, '"')
+    .toUpperCase();
+}
+
+function measureText(str, capH, tracking) {
+  tracking = tracking == null ? 0.55 : tracking;
+  var s = capH / 8, txt = normText(str), units = 0;
+  for (var i = 0; i < txt.length; i++) {
+    var ch = txt[i];
+    if (ch === ' ') { units += 3.6 + tracking; continue; }
+    var g = GLYPHS[ch];
+    units += (g ? g.adv : 4) + tracking;
+  }
+  return Math.max(0, (units - 1.8 - tracking) * s);
+}
+
+function textPath(str, x, baselineY, capH, align, tracking, rotate) {
+  tracking = tracking == null ? 0.55 : tracking;
+  var s = capH / 8, txt = normText(str);
+  var total = align === 'left' ? 0 : measureText(txt, capH, tracking);
+  var cx = align === 'center' ? x - total / 2 : align === 'right' ? x - total : x;
+  var top = baselineY - capH;
+  var d = '';
+  function pt(px, py) {
+    if (!rotate) return [px, py];
+    var a = rotate[2] * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+    var dx = px - rotate[0], dy = py - rotate[1];
+    return [rotate[0] + dx * ca - dy * sa, rotate[1] + dx * sa + dy * ca];
+  }
+  for (var i = 0; i < txt.length; i++) {
+    var ch = txt[i];
+    if (ch === ' ') { cx += (3.6 + tracking) * s; continue; }
+    var g = GLYPHS[ch];
+    if (!g) { cx += (4 + tracking) * s; continue; }
+    for (var k = 0; k < g.strokes.length; k++) {
+      var st = g.strokes[k];
+      for (var j = 0; j < st.length; j++) {
+        var q = pt(cx + st[j][0] * s, top + st[j][1] * s);
+        d += (j ? 'L' : 'M') + f(q[0]) + ' ' + f(q[1]);
+      }
+    }
+    cx += (g.adv + tracking) * s;
+  }
+  return d;
+}
+
+/* ---------- Solar model ---------- */
+function f(n) { return Math.round(n * 100) / 100; }
+function isLeap(y) { return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; }
+function daysInYear(y) { return isLeap(y) ? 366 : 365; }
+function monthLen(y, m) { return MDAYS[m] + (m === 1 && isLeap(y) ? 1 : 0); }
+
+function solar(n, year) {
+  var N = daysInYear(year);
+  var gamma = 2 * Math.PI / N * (n - 1);
+  var eot = 229.18 * (0.000075 + 0.001868 * Math.cos(gamma) - 0.032077 * Math.sin(gamma)
+    - 0.014615 * Math.cos(2 * gamma) - 0.040849 * Math.sin(2 * gamma));
+  var decl = 0.006918 - 0.399912 * Math.cos(gamma) + 0.070257 * Math.sin(gamma)
+    - 0.006758 * Math.cos(2 * gamma) + 0.000907 * Math.sin(2 * gamma)
+    - 0.002697 * Math.cos(3 * gamma) + 0.00148 * Math.sin(3 * gamma);
+  return { eot: eot, decl: decl * 180 / Math.PI };
+}
+
+function monthStart(year, m) {
+  var n = 1;
+  for (var i = 0; i < m; i++) n += monthLen(year, i);
+  return n;
+}
+
+function dateFromDay(year, n) {
+  var m = 0, d = n;
+  while (m < 12) {
+    var len = monthLen(year, m);
+    if (d <= len) break;
+    d -= len; m++;
+  }
+  return { m: m, d: d };
+}
+
+function dateLabel(year, n) {
+  var o = dateFromDay(year, n);
+  return MONTHS[o.m] + ' ' + o.d;
+}
+
+function todayDay(year) {
+  var m = nowDate.getMonth(), d = nowDate.getDate();
+  if (m === 1 && d === 29 && !isLeap(year)) d = 28;
+  var n = d;
+  for (var i = 0; i < m; i++) n += monthLen(year, i);
+  return n;
+}
+
+function isToday() {
+  return state.year === nowDate.getFullYear() && state.day === todayDay(state.year);
+}
+
+function findExtremes(year) {
+  var N = daysInYear(year), maxN = 1, minN = 1, maxV = -99, minV = 99;
+  for (var n = 1; n <= N; n++) {
+    var v = solar(n, year).decl;
+    if (v > maxV) { maxV = v; maxN = n; }
+    if (v < minV) { minV = v; minN = n; }
+  }
+  return { maxN: maxN, minN: minN, maxV: maxV, minV: minV };
+}
+
+function findEquinoxes(year) {
+  var N = daysInYear(year), out = [], prev = solar(1, year).decl;
+  for (var n = 2; n <= N; n++) {
+    var cur = solar(n, year).decl;
+    if ((prev < 0 && cur >= 0) || (prev > 0 && cur <= 0)) {
+      var t = Math.abs(prev) / (Math.abs(prev) + Math.abs(cur));
+      out.push({ n: n - 1 + t, rising: prev < 0 });
+    }
+    prev = cur;
+  }
+  return out;
+}
+
+/* ---------- Poster ---------- */
+function render() {
+  var paper = PAPERS[state.paper] || PAPERS.a4;
+  var k = paper.w / 210;
+  var margin = 18 * k;
+  var innerX = margin, innerW = paper.w - margin * 2;
+  var titleCap = 15.5 * k;
+  var plot = { x: margin + 18 * k, y: 46 * k, w: paper.w - margin * 2 - 24 * k, h: 190 * k };
+  var plotBottom = plot.y + plot.h;
+  var N = daysInYear(state.year);
+
+  function sx(eot) { return plot.x + (eot - X0) / (X1 - X0) * plot.w; }
+  function sy(decl) { return plot.y + (Y1 - decl) / (Y1 - Y0) * plot.h; }
+
+  var L = { frame: [], grid: [], curve: [], labels: [], accent: [] };
+
+  function text(str, x, baselineY, capH, align, tracking, sw, target, rot) {
+    var d = textPath(str, x, baselineY, capH, align || 'left', tracking == null ? 0.55 : tracking, rot);
+    L[target || 'labels'].push('<path d="' + d + '" stroke-width="' + f(sw) + '"/>');
+  }
+  function dot(x, y, r, color, target) {
+    L[target || 'curve'].push('<circle cx="' + f(x) + '" cy="' + f(y) + '" r="' + f(r) + '" fill="' + color + '" stroke="none"/>');
+  }
+  function ring(x, y, r, sw, target) {
+    L[target || 'curve'].push('<circle cx="' + f(x) + '" cy="' + f(y) + '" r="' + f(r) + '" stroke-width="' + f(sw) + '"/>');
+  }
+  function square(x, y, s, sw, target) {
+    L[target || 'curve'].push('<rect x="' + f(x - s / 2) + '" y="' + f(y - s / 2) + '" width="' + f(s) + '" height="' + f(s) + '" stroke-width="' + f(sw) + '"/>');
+  }
+
+  /* frame: poster border, plot border, ticks, rules */
+  L.frame.push('<rect x="' + f(margin) + '" y="' + f(35 * k) + '" width="' + f(innerW) + '" height="' + f(paper.h - 35 * k - margin) + '" stroke-width="' + f(0.5 * k) + '"/>');
+  L.frame.push('<rect x="' + f(plot.x) + '" y="' + f(plot.y) + '" width="' + f(plot.w) + '" height="' + f(plot.h) + '" stroke-width="' + f(0.34 * k) + '"/>');
+
+  for (var tx = -15; tx <= 15; tx += 5) {
+    var x = sx(tx);
+    L.frame.push('<line x1="' + f(x) + '" y1="' + f(plotBottom) + '" x2="' + f(x) + '" y2="' + f(plotBottom + 2.4 * k) + '" stroke-width="' + f(0.3 * k) + '"/>');
+    text((tx > 0 ? '+' : '') + tx, x, plotBottom + 7.2 * k, 2.1 * k, 'center', 0.4, 0.26 * k);
+  }
+  for (var ty = -20; ty <= 20; ty += 10) {
+    var y = sy(ty);
+    L.frame.push('<line x1="' + f(plot.x - 2.4 * k) + '" y1="' + f(y) + '" x2="' + f(plot.x) + '" y2="' + f(y) + '" stroke-width="' + f(0.3 * k) + '"/>');
+    text((ty > 0 ? '+' : '') + ty + '°', plot.x - 4.3 * k, y + 0.9 * k, 2.1 * k, 'right', 0.4, 0.26 * k);
+  }
+  text('EQUATION OF TIME (MIN)', plot.x + plot.w / 2, plotBottom + 14.5 * k, 2.2 * k, 'center', 0.8, 0.42 * k);
+  text('SOLAR DECLINATION (°)', margin + 5 * k, plot.y + plot.h / 2, 2.0 * k, 'center', 0.8, 0.4 * k, 'labels', [margin + 5 * k, plot.y + plot.h / 2, -90]);
+
+  /* grid */
+  if (state.grid) {
+    for (var gx = -15; gx <= 15; gx += 5) {
+      L.grid.push('<line x1="' + f(sx(gx)) + '" y1="' + f(plot.y) + '" x2="' + f(sx(gx)) + '" y2="' + f(plotBottom) + '" stroke-width="' + f(0.14 * k) + '" stroke-dasharray="' + f(1.2 * k) + ' ' + f(1.8 * k) + '"/>');
+    }
+    for (var gy = -20; gy <= 20; gy += 10) {
+      L.grid.push('<line x1="' + f(plot.x) + '" y1="' + f(sy(gy)) + '" x2="' + f(plot.x + plot.w) + '" y2="' + f(sy(gy)) + '" stroke-width="' + f(0.14 * k) + '" stroke-dasharray="' + f(1.2 * k) + ' ' + f(1.8 * k) + '"/>');
+    }
+    L.grid.push('<line x1="' + f(sx(0)) + '" y1="' + f(plot.y) + '" x2="' + f(sx(0)) + '" y2="' + f(plotBottom) + '" stroke-width="' + f(0.3 * k) + '"/>');
+    L.grid.push('<line x1="' + f(plot.x) + '" y1="' + f(sy(0)) + '" x2="' + f(plot.x + plot.w) + '" y2="' + f(sy(0)) + '" stroke-width="' + f(0.3 * k) + '"/>');
+  }
+
+  /* curve */
+  var points = [];
+  for (var n = 1; n <= N; n++) {
+    var s = solar(n, state.year);
+    points.push({ n: n, x: sx(s.eot), y: sy(s.decl), eot: s.eot, decl: s.decl });
+  }
+  var d = '';
+  for (var i = 0; i < points.length; i++) d += (i ? 'L' : 'M') + f(points[i].x) + ' ' + f(points[i].y);
+  d += 'Z';
+  L.curve.push('<path d="' + d + '" stroke-width="' + f(0.65 * k) + '"/>');
+
+  /* month ticks and labels */
+  if (state.labels) {
+    for (var m = 0; m < 12; m++) {
+      var mn = monthStart(state.year, m);
+      var p = points[Math.min(points.length - 1, mn - 1)];
+      var p0 = points[Math.max(0, mn - 2)], p1 = points[Math.min(points.length - 1, mn)];
+      var ang = Math.atan2(p1.y - p0.y, p1.x - p0.x) * 180 / Math.PI;
+      if (ang > 90) ang -= 180;
+      if (ang < -90) ang += 180;
+      var rad = ang * Math.PI / 180;
+      var nx = -Math.sin(rad), ny = Math.cos(rad);
+      var cx = plot.x + plot.w / 2, cy = plot.y + plot.h / 2;
+      if ((cx - p.x) * nx + (cy - p.y) * ny < 0) { nx = -nx; ny = -ny; }
+      var halfW = measureText(MONTHS[m], 2.1 * k, 0.6) / 2 + 1.2 * k;
+      var best = null, done = false;
+      var ca = Math.cos(ang * Math.PI / 180), sa = Math.sin(ang * Math.PI / 180);
+      var shifts = [0, 1, -1];
+      for (var oi = 0; oi < 3 && !done; oi++) {
+        var off = (6.5 + oi * 3) * k;
+        for (var side = 0; side < 2 && !done; side++) {
+          for (var si = 0; si < 3; si++) {
+            var sgn = side === 0 ? 1 : -1;
+            var sh = shifts[si] * (halfW - 1.2 * k);
+            var lx = p.x + nx * sgn * off + ca * sh, ly = p.y + ny * sgn * off + sa * sh;
+            var out = lx - halfW < plot.x + 1 * k || lx + halfW > plot.x + plot.w - 1 * k
+              || ly - 2.2 * k < plot.y + 1 * k || ly + 2.2 * k > plotBottom - 1 * k;
+            var nearest = Infinity;
+            for (var t = -1; t <= 1; t += 0.5) {
+              var qx = lx + ca * halfW * t, qy = ly + sa * halfW * t;
+              for (var pi = 0; pi < points.length; pi += 2) {
+                var ddx = qx - points[pi].x, ddy = qy - points[pi].y;
+                var d2 = ddx * ddx + ddy * ddy;
+                if (d2 < nearest) nearest = d2;
+              }
+            }
+            var hit = Math.sqrt(nearest) < 3.2 * k;
+            var score = (out ? 1000 : 0) + (hit ? 100 : 0) + oi * 3 + si;
+            if (!best || score < best.score) best = { lx: lx, ly: ly, score: score };
+            if (score === 0) { done = true; break; }
+          }
+        }
+      }
+      dot(p.x, p.y, 0.62 * k, '#111');
+      var skip = false;
+      var dd = Math.abs(mn - state.day);
+      dd = Math.min(dd, N - dd);
+      if (dd < 13) skip = true;
+      if (!skip) {
+        if (best.score > 0) {
+          var hw = measureText(MONTHS[m], 2.1 * k, 0.6);
+          var left = p.x + 8 * k + hw < plot.x + plot.w - 2 * k;
+          var hx = left ? p.x + 8 * k : p.x - 8 * k;
+          L.labels.push('<line x1="' + f(left ? p.x + 1.4 * k : p.x - 1.4 * k) + '" y1="' + f(p.y) + '" x2="' + f(left ? p.x + 7.4 * k : p.x - 7.4 * k) + '" y2="' + f(p.y) + '" stroke-width="' + f(0.2 * k) + '"/>');
+          text(MONTHS[m], hx, p.y + 1.05 * k, 2.1 * k, left ? 'left' : 'right', 0.6, 0.3 * k);
+        } else {
+          text(MONTHS[m], best.lx, best.ly + 1.05 * k, 2.1 * k, 'center', 0.6, 0.3 * k, 'labels', [best.lx, best.ly, ang]);
+        }
+      }
+    }
+  }
+
+  /* event markers */
+  if (state.markers) {
+    var ex = findExtremes(state.year);
+    var eq = findEquinoxes(state.year);
+    var events = [];
+    events.push({ n: ex.maxN, kind: 'dot' });
+    events.push({ n: ex.minN, kind: 'dot' });
+    if (eq.length > 0) events.push({ n: eq[0].n, kind: 'ring' });
+    if (eq.length > 1) events.push({ n: eq[1].n, kind: 'ring' });
+    events.push({ n: monthStart(state.year, 0) + 2, kind: 'square' });
+    events.push({ n: monthStart(state.year, 6) + 3, kind: 'square' });
+    for (var e = 0; e < events.length; e++) {
+      var pt = points[Math.max(0, Math.min(points.length - 1, Math.round(events[e].n) - 1))];
+      if (events[e].kind === 'dot') dot(pt.x, pt.y, 1.05 * k, '#111');
+      else if (events[e].kind === 'ring') ring(pt.x, pt.y, 1.2 * k, 0.42 * k);
+      else square(pt.x, pt.y, 2.1 * k, 0.34 * k);
+    }
+  }
+
+  /* selected day */
+  var sel = points[Math.max(0, Math.min(points.length - 1, state.day - 1))];
+  L.accent.push('<circle cx="' + f(sel.x) + '" cy="' + f(sel.y) + '" r="' + f(2.4 * k) + '" stroke-width="' + f(0.55 * k) + '"/>');
+  dot(sel.x, sel.y, 0.9 * k, '#ff3b1f', 'accent');
+  L.accent.push('<line x1="' + f(sel.x - 6.5 * k) + '" y1="' + f(sel.y) + '" x2="' + f(sel.x + 6.5 * k) + '" y2="' + f(sel.y) + '" stroke-width="' + f(0.3 * k) + '"/>');
+  L.accent.push('<line x1="' + f(sel.x) + '" y1="' + f(sel.y - 6.5 * k) + '" x2="' + f(sel.x) + '" y2="' + f(sel.y + 6.5 * k) + '" stroke-width="' + f(0.3 * k) + '"/>');
+
+  /* header */
+  var title = 'ANALEMMA';
+  var titleW = measureText(title, titleCap, 0.9);
+  text(title, margin, 24 * k, titleCap, 'left', 0.9, 0.95 * k);
+  L.accent.push('<rect x="' + f(margin + titleW + 2.4 * k) + '" y="' + f(24 * k - 3.0 * k) + '" width="' + f(3.0 * k) + '" height="' + f(3.0 * k) + '" fill="#ff3b1f" stroke="none"/>');
+  var sub = state.lat.toFixed(2) + '°' + (state.lat >= 0 ? 'N' : 'S') + ' · ' + Math.abs(state.lon).toFixed(2) + '°' + (state.lon >= 0 ? 'E' : 'W') + ' · ' + state.year;
+  text(sub, margin, 32 * k, 2.45 * k, 'left', 0.7, 0.3 * k);
+
+  /* footer key */
+  var keyY = plotBottom + 22.5 * k;
+  var keyCap = 1.95 * k;
+  var keyItems = [];
+  if (state.markers) {
+    var kex = findExtremes(state.year);
+    var keq = findEquinoxes(state.year);
+    var junD = dateFromDay(state.year, kex.maxN), decD = dateFromDay(state.year, kex.minN);
+    var marD = dateFromDay(state.year, keq.length ? Math.round(keq[0].n) : 80);
+    var sepD = dateFromDay(state.year, keq.length > 1 ? Math.round(keq[1].n) : 266);
+    keyItems = [
+      { shape: 'dot', text: 'SOLSTICE ' + MONTHS[junD.m] + ' ' + junD.d + ' · ' + MONTHS[decD.m] + ' ' + decD.d },
+      { shape: 'ring', text: 'EQUINOX ' + MONTHS[marD.m] + ' ' + marD.d + ' · ' + MONTHS[sepD.m] + ' ' + sepD.d },
+      { shape: 'square', text: 'PERIHELION JAN 3 · APHELION JUL 4' }
+    ];
+  }
+  if (keyItems.length) {
+    var gap = 8 * k, symW = 4.8 * k;
+    var widths = keyItems.map(function (it) { return symW + measureText(it.text, keyCap, 0.55); });
+    var totalW = widths.reduce(function (a, b) { return a + b; }, 0) + gap * (keyItems.length - 1);
+    var kx = plot.x + plot.w / 2 - totalW / 2;
+    for (var ki = 0; ki < keyItems.length; ki++) {
+      var cy = keyY - keyCap / 2;
+      if (keyItems[ki].shape === 'dot') dot(kx + 1.6 * k, cy, 0.95 * k, '#111', 'labels');
+      else if (keyItems[ki].shape === 'ring') ring(kx + 1.6 * k, cy, 1.0 * k, 0.4 * k, 'labels');
+      else square(kx + 1.6 * k, cy, 1.9 * k, 0.34 * k, 'labels');
+      text(keyItems[ki].text, kx + symW, keyY, keyCap, 'left', 0.55, 0.27 * k);
+      kx += widths[ki] + gap;
+    }
+  }
+  L.frame.push('<line x1="' + f(margin) + '" y1="' + f(plotBottom + 26.5 * k) + '" x2="' + f(paper.w - margin) + '" y2="' + f(plotBottom + 26.5 * k) + '" stroke-width="' + f(0.3 * k) + '"/>');
+
+  /* captions */
+  var capY = plotBottom + 32 * k;
+  var capX = margin + 3 * k;
+  text('SUN AT MEAN SOLAR NOON · NOAA APPROXIMATION · DATES APPROXIMATE', capX, capY, 1.95 * k, 'left', 0.55, 0.27 * k);
+  text('X: EQUATION OF TIME (MIN) · Y: SOLAR DECLINATION (°)', capX, capY + 4.3 * k, 1.95 * k, 'left', 0.55, 0.27 * k);
+  text('PEN 1 FRAME · 2 GRID · 3 CURVE · 4 LABELS · 5 ACCENT', capX, capY + 8.6 * k, 1.95 * k, 'left', 0.55, 0.27 * k);
+
+  var todayTxt = (isToday() ? 'TODAY' : 'SELECTED') + ' · ' + dateLabel(state.year, state.day);
+  var todayW = measureText(todayTxt, 1.95 * k, 0.55);
+  var todayX = paper.w - margin - 3 * k;
+  text(todayTxt, todayX, capY, 1.95 * k, 'right', 0.55, 0.4 * k, 'accent');
+  L.accent.push('<circle cx="' + f(todayX - todayW - 3.2 * k) + '" cy="' + f(capY - 1.0 * k) + '" r="' + f(1.15 * k) + '" stroke-width="' + f(0.45 * k) + '"/>');
+
+  /* compose */
+  function group(id, label, body, color, sw) {
+    return '<g id="layer-' + id + '" inkscape:groupmode="layer" inkscape:label="' + label + '" fill="none" stroke="' + color + '" stroke-width="' + f(sw) + '" stroke-linecap="round" stroke-linejoin="round">' + body.join('') + '</g>';
+  }
+  var svg = '<rect width="' + paper.w + '" height="' + paper.h + '" fill="#fff" stroke="none"/>';
+  svg += group('frame', '1 frame', L.frame, '#111', 0.34 * k);
+  svg += group('grid', '2 grid', L.grid, '#111', 0.14 * k);
+  svg += group('curve', '3 curve', L.curve, '#111', 0.6 * k);
+  svg += group('labels', '4 labels', L.labels, '#111', 0.28 * k);
+  svg += group('accent', '5 accent', L.accent, '#ff3b1f', 0.45 * k);
+
+  var el = $('poster');
+  el.setAttribute('viewBox', '0 0 ' + paper.w + ' ' + paper.h);
+  el.setAttribute('width', paper.w + 'mm');
+  el.setAttribute('height', paper.h + 'mm');
+  el.setAttribute('aria-label', 'Analemma poster for ' + sub + ', ' + dateLabel(state.year, state.day) + ' marked');
+  el.innerHTML = svg;
+
+  $('pagesize').textContent = '@page { size: ' + paper.w + 'mm ' + paper.h + 'mm; margin: 0; }';
+  $('r-eot').textContent = (sel.eot >= 0 ? '+' : '') + sel.eot.toFixed(1);
+  $('r-decl').textContent = (sel.decl >= 0 ? '+' : '') + sel.decl.toFixed(1) + '°';
+  var alt = 90 - Math.abs(state.lat - sel.decl);
+  $('r-alt').textContent = alt.toFixed(1) + '°';
+  $('status').textContent = dateLabel(state.year, state.day) + ' · ' + (isToday() ? 'today' : 'selected day') + ' · ' + state.paper.toUpperCase();
+  var pcs = document.querySelectorAll('#paper button');
+  for (var q = 0; q < pcs.length; q++) pcs[q].setAttribute('aria-pressed', String(pcs[q].dataset.paper === state.paper));
+
+  $('day').max = String(N);
+  $('day').value = String(state.day);
+  $('lat').value = String(state.lat);
+  $('lon').value = String(state.lon);
+  $('year').value = String(state.year);
+  $('grid').checked = state.grid;
+  $('labels').checked = state.labels;
+  $('markers').checked = state.markers;
+
+  var hash = '#lat=' + state.lat + '&lon=' + state.lon + '&year=' + state.year + '&day=' + state.day
+    + '&paper=' + state.paper + '&grid=' + (state.grid ? 1 : 0) + '&labels=' + (state.labels ? 1 : 0) + '&markers=' + (state.markers ? 1 : 0);
+  if (location.hash !== hash) history.replaceState(null, '', hash);
+}
+
+/* ---------- Controls ---------- */
+function setDay(n) {
+  state.day = Math.max(1, Math.min(daysInYear(state.year), Math.round(n)));
+  render();
+}
+
+function readHash() {
+  var h = new URLSearchParams(location.hash.slice(1));
+  function num(key, min, max, fallback) {
+    if (!h.has(key)) return fallback;
+    var v = Number(h.get(key));
+    return Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
+  }
+  state.lat = num('lat', -90, 90, state.lat);
+  state.lon = num('lon', -180, 180, state.lon);
+  state.year = Math.round(num('year', 1900, 2100, state.year));
+  state.day = Math.round(num('day', 1, daysInYear(state.year), state.day));
+  if (PAPERS[h.get('paper')]) state.paper = h.get('paper');
+  if (h.has('grid')) state.grid = h.get('grid') === '1';
+  if (h.has('labels')) state.labels = h.get('labels') === '1';
+  if (h.has('markers')) state.markers = h.get('markers') === '1';
+}
+
+$('lat').addEventListener('change', function (e) {
+  state.lat = Math.max(-90, Math.min(90, Number(e.target.value) || 0));
+  render();
+});
+$('lon').addEventListener('change', function (e) {
+  state.lon = Math.max(-180, Math.min(180, Number(e.target.value) || 0));
+  render();
+});
+$('year').addEventListener('change', function (e) {
+  state.year = Math.max(1900, Math.min(2100, Math.round(Number(e.target.value) || nowDate.getFullYear())));
+  state.day = Math.min(state.day, daysInYear(state.year));
+  render();
+});
+$('day').addEventListener('input', function (e) { setDay(Number(e.target.value)); });
+$('today').addEventListener('click', function () { setDay(todayDay(state.year)); });
+$('mar').addEventListener('click', function () {
+  var eq = findEquinoxes(state.year);
+  setDay(eq.length ? eq[0].n : 80);
+});
+$('jun').addEventListener('click', function () { setDay(findExtremes(state.year).maxN); });
+$('sep').addEventListener('click', function () {
+  var eq = findEquinoxes(state.year);
+  setDay(eq.length > 1 ? eq[1].n : 266);
+});
+$('dec').addEventListener('click', function () { setDay(findExtremes(state.year).minN); });
+document.querySelectorAll('#paper button').forEach(function (b) {
+  b.addEventListener('click', function () { state.paper = b.dataset.paper; render(); });
+});
+$('grid').addEventListener('change', function (e) { state.grid = e.target.checked; render(); });
+$('labels').addEventListener('change', function (e) { state.labels = e.target.checked; render(); });
+$('markers').addEventListener('change', function (e) { state.markers = e.target.checked; render(); });
+$('print').addEventListener('click', function () { window.print(); });
+
+function download(blob, name) {
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+}
+
+$('svg').addEventListener('click', function () {
+  var svg = $('poster').cloneNode(true);
+  svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  if (!svg.getAttribute('xmlns:inkscape')) svg.setAttribute('xmlns:inkscape', 'http://www.inkscape.org/namespaces/inkscape');
+  var blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });
+  download(blob, 'analemma-' + state.year + '-' + state.paper + '.svg');
+});
+
+$('png').addEventListener('click', function () {
+  var paper = PAPERS[state.paper], dpi = 300;
+  var c = document.createElement('canvas');
+  c.width = Math.round(paper.w / 25.4 * dpi);
+  c.height = Math.round(paper.h / 25.4 * dpi);
+  var x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  var svg = $('poster').cloneNode(true);
+  svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  var blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });
+  var url = URL.createObjectURL(blob);
+  var img = new Image();
+  img.onload = function () {
+    x.drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url);
+    c.toBlob(function (b) {
+      if (b) download(b, 'analemma-' + state.year + '-' + state.paper + '.png');
+      else $('status').textContent = 'Could not render the PNG. Try the SVG.';
+    }, 'image/png');
+  };
+  img.onerror = function () { URL.revokeObjectURL(url); $('status').textContent = 'Could not render the PNG. Try the SVG.'; };
+  img.src = url;
+});
+
+/* ---------- Init ---------- */
+state.year = Math.max(1900, Math.min(2100, nowDate.getFullYear()));
+state.day = todayDay(state.year);
+readHash();
+render();
+</script>
+</body>
+</html>
