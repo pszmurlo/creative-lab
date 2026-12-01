@@ -57,7 +57,7 @@
 </head>
 <body>
 <header class="bar">
-  <a class="back" href="./">← Brick Room</a>
+  <a class="back" id="back" href="../brick-block/index.html#mode=rooms">← Brick Block</a>
   <b>Booklet</b>
   <select id="model" aria-label="Model"></select>
   <label class="inline">Bag size <select id="bagsize"><option value="60">small (~60)</option><option value="100" selected>medium (~100)</option><option value="160">large (~160)</option></select></label>
@@ -135,9 +135,10 @@ function partIcon(b) { // one part on its own, drawn by the same renderer
   return icons.get(key);
 }
 function render(m, o) { const c = document.createElement('canvas'); c.width = c.height = 1100; drawModel(c.getContext('2d'), 1100, m, { bg: '#ffffff', ...o }); return c.toDataURL('image/jpeg', .9); }
-function partsHtml(list) {
-  return partsList(list).map(({ b, n }) => `<div class="part"><img src="${partIcon(b)}" alt=""><b>${n}×</b><span>${COLORS[b.c][0]} ${partName(b)}</span></div>`).join('');
+function partCards(grouped) {
+  return grouped.map(({ b, n }) => `<div class="part"><img src="${partIcon(b)}" alt=""><b>${n}×</b><span>${COLORS[b.c][0]} ${partName(b)}</span></div>`).join('');
 }
+function partsHtml(list) { return partCards(partsList(list)); }
 
 /* ---------- Booklet ---------- */
 function build() {
@@ -155,16 +156,21 @@ function build() {
   const inv = partsList(m.bricks);
   for (let i = 0; i < inv.length; i += 30) {
     html.push(`<section class="page"><h2>Inventory${inv.length > 30 ? ` ${i / 30 + 1}/${Math.ceil(inv.length / 30)}` : ''}</h2>
-      <div class="inv">${inv.slice(i, i + 30).map(({ b, n }) => `<div class="part"><img src="${partIcon(b)}" alt=""><b>${n}×</b><span>${COLORS[b.c][0]} ${partName(b)}</span></div>`).join('')}</div>
+      <div class="inv">${partCards(inv.slice(i, i + 30))}</div>
       <p class="note" style="margin-top:auto">Plus a ${m.base || '32 × 32'} baseplate. ${inv.length} different parts, ${m.bricks.length} in all.</p>${foot('Inventory', pageNo++)}</section>`);
   }
   // Bags and steps
   const before = new Set();
   bs.forEach((bag, bi) => {
     const bagParts = bag.steps.flatMap(s => steps[s].parts).map(i => m.bricks[i]);
-    html.push(`<section class="page bag"><span class="bagtag">Bag ${bi + 1} of ${bs.length}</span><h2 style="margin-top:6mm">Bag ${bi + 1}</h2>
-      <p class="note">Steps ${bag.steps[0] + 1}–${bag.steps.at(-1) + 1} · ${bagParts.length} parts. Sort these into one bag before you start.</p>
-      <div class="callout">${partsHtml(bagParts)}</div>${foot(`Bag ${bi + 1}`, pageNo++)}</section>`);
+    const bagGroups = partsList(bagParts);
+    const bagPages = Math.ceil(bagGroups.length / 30);
+    for (let i = 0; i < bagGroups.length; i += 30) {
+      const heading = bagPages > 1 ? `Bag ${bi + 1} · parts (${i / 30 + 1}/${bagPages})` : `Bag ${bi + 1}`;
+      html.push(`<section class="page bag"><span class="bagtag">Bag ${bi + 1} of ${bs.length}</span><h2 style="margin-top:6mm">${heading}</h2>
+        <p class="note">Steps ${bag.steps[0] + 1}–${bag.steps.at(-1) + 1} · ${bagParts.length} parts. Sort these into one bag before you start.</p>
+        <div class="callout">${partCards(bagGroups.slice(i, i + 30))}</div>${foot(heading, pageNo++)}</section>`);
+    }
     for (const s of bag.steps) {
       const st = steps[s], now = new Set(st.parts);
       const img = render(m, { show: b => before.has(b.i) || now.has(b.i), fresh: b => now.has(b.i) });
@@ -177,12 +183,17 @@ function build() {
   $('pages').innerHTML = html.join('');
   $('status').textContent = `${pageNo - 1} pages · ${steps.length} steps in ${bs.length} bags`;
   history.replaceState(null, '', `#m=${mi}&bag=${$('bagsize').value}`);
+  $('back').href = `../brick-block/index.html#mode=rooms&m=${mi}`;
 }
 
 /* ---------- Controls ---------- */
 MODELS.forEach((m, i) => $('model').add(new Option(m.name, i)));
 const h = new URLSearchParams(location.hash.slice(1));
-if (h.has('m') && MODELS[+h.get('m')]) $('model').value = +h.get('m'); // no hash: keep the first model, not a blank select
+if (h.has('m')) {
+  const mv = h.get('m').toLowerCase();
+  const idx = /^\d+$/.test(mv) && MODELS[+mv] ? +mv : MODELS.findIndex(m => m.name.toLowerCase().startsWith(mv));
+  if (idx >= 0) $('model').value = idx;
+} // no hash: keep the first model, not a blank select
 if (['60', '100', '160'].includes(h.get('bag'))) $('bagsize').value = h.get('bag');
 $('model').onchange = build; $('bagsize').onchange = build;
 $('print').onclick = () => print();

@@ -1,54 +1,60 @@
-:root {
-  color-scheme: light;
-  --bg: #e9e5db; --fg: #192f39; --line: #253d45; --dim: #4c5b5c;
-  --primary: #a63528; --focus: #982d21; --acc-text: #982d21;
-  --paper: #fff8e9; --mono: "Courier Prime", "Courier New", monospace;
-}
+/* Chrome (nav, tools, credit) uses lab.css. The postcard is the artwork: it keeps its own
+   airmail type and palette, and stays paper in dark mode. Inside it the lab tokens are re-scoped
+   to the card's light values, so lab buttons and focus rings read correctly on paper. */
 * { box-sizing: border-box; }
-body { background-image: repeating-linear-gradient(105deg, transparent 0 3px, #263a3905 3px 4px); }
 main { width: min(960px, 92%); margin: auto; padding-bottom: 42px; }
-nav, .overline, .readout, .note, .caption p, .feedback { font: 12px/1.4 var(--mono); }
-nav { display: flex; align-items: center; justify-content: space-between; padding: 18px 0; text-transform: uppercase; letter-spacing: .08em; }
-.card { position: relative; background: var(--paper); padding: clamp(22px,4vw,46px); border: 1px solid #b6b1a4; box-shadow: 3px 5px 0 #9c978526; }
+nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; }
+nav span { color: var(--dim); font-size: var(--fs-xs); letter-spacing: .1em; text-transform: uppercase; }
+
+.card {
+  --pc-paper: #fff8e9; --pc-ink: #192f39; --pc-red: #a63528; --pc-dim: #4c5b5c; --pc-rule: #cbc4b4;
+  --pc-serif: "Baskervville", Georgia, serif; --pc-mono: "Courier Prime", "Courier New", monospace;
+  --bg: var(--pc-paper); --fg: var(--pc-ink); --line: var(--pc-ink); --dim: var(--pc-dim);
+  --focus: #c2210b; --acc-text: #c2210b; --primary: #c2210b;
+  color-scheme: light; position: relative; background: var(--pc-paper); color: var(--pc-ink);
+  padding: clamp(22px,4vw,46px); border: 1px solid #b6b1a4; box-shadow: 3px 5px 0 #9c978526;
+}
 .card::before { content: ""; position: absolute; inset: 0 0 auto; height: 7px; background: repeating-linear-gradient(128deg,#ae4637 0 18px,transparent 18px 32px,#355465 32px 50px,transparent 50px 64px); }
-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.overline { color: var(--primary); text-transform: uppercase; letter-spacing: .18em; font-weight: bold; margin: 4px 0 12px; }
-h1, h2 { font-family: "Baskervville", Georgia, serif; font-weight: normal; }
-h1 { font-size: clamp(42px,7.5vw,78px); line-height: .96; letter-spacing: -.055em; margin: 0; }
-h1 em { color: var(--primary); }
+.card header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.overline, .caption p, .readout { font: 12px/1.4 var(--pc-mono); }
+.overline { color: var(--pc-red); text-transform: uppercase; letter-spacing: .18em; font-weight: bold; margin: 4px 0 12px; }
+.card h1, .card h2 { font-family: var(--pc-serif); font-weight: normal; }
+.card h1 { font-size: clamp(42px,7.5vw,78px); line-height: .96; letter-spacing: -.055em; margin: 0; }
+.card h1 em { color: var(--pc-red); }
 .postmark { color: #34605c; width: 88px; aspect-ratio: 1; flex: none; display: grid; align-content: center; justify-items: center; border: 4px double currentColor; border-radius: 50%; transform: rotate(12deg); opacity: .82; margin: 6px 5px; }
-.postmark span { text-transform: uppercase; font: bold 10px/1 var(--mono); letter-spacing: .1em; }
-.postmark b { font: 34px/1.1 Georgia, serif; }
-.intro, .tools section > p:not(.feedback) { font: 17px/1.45 Georgia, serif; }
-.intro { margin: 17px 0 23px; }
+.postmark span { text-transform: uppercase; font: bold 10px/1 var(--pc-mono); letter-spacing: .1em; }
+.postmark b { font: 34px/1.1 var(--pc-serif); }
+.intro { font: 17px/1.45 var(--pc-serif); margin: 17px 0 23px; }
 .rooms { list-style: none; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; padding: 0; margin: 0; }
 .scene { aspect-ratio: 1.45; background-image: url(rooms.webp); background-size: 300% auto; background-position: left center; background-color: #d6bd97; }
 .pool { background-position: center; }
 .abbey { background-position: right; }
-.caption { padding: 9px 0; border-bottom: 2px solid #cbc4b4; }
-.rooms .current .caption { border-color: var(--primary); color: var(--primary); }
-h2 { font-size: clamp(21px,2.8vw,30px); line-height: 1.12; margin: 0; letter-spacing: -.035em; }
-.caption p { margin: 5px 0 0; color: var(--dim); }
+.caption { padding: 9px 0; border-bottom: 2px solid var(--pc-rule); }
+.rooms .current .caption { border-color: var(--pc-red); color: var(--pc-red); }
+.card h2 { font-size: clamp(21px,2.8vw,30px); line-height: 1.12; margin: 0; letter-spacing: -.035em; }
+.caption p { margin: 5px 0 0; color: var(--pc-dim); }
+
+/* Transport: lab controls on the card */
 .transport { margin-top: 20px; display: flex; gap: 24px; align-items: center; }
-button, .btn { min-height: 40px; border-width: 1px; font-size: 12px; padding: 9px 15px; }
-#play { min-width: 155px; }
+#play { min-width: 175px; }
 #play::before { content: "▶"; margin-right: 8px; }
 #play.playing::before { content: "Ⅱ"; }
 .timeline { flex: 1; min-width: 0; }
 .track { background: #d4cebf; height: 4px; }
-#progress { width: 100%; height: 100%; background: var(--primary); transform-origin: left; transform: scaleX(0); }
+#progress { width: 100%; height: 100%; background: var(--pc-red); transform-origin: left; transform: scaleX(0); }
 .readout { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 11px; }
-.note { margin: 13px 0 0; color: var(--dim); }
-.tools { display: grid; grid-template-columns: 1fr 1fr; margin: 24px 0 0; }
+
+/* Tools: lab chrome */
+.tools { display: grid; grid-template-columns: 1fr 1fr; margin: 28px 0 0; }
 .tools section { padding: 0 26px 0 0; }
-.tools section + section { border-left: 1px solid #b5b2a6; padding: 0 0 0 26px; }
-.tools section > p:not(.feedback) { font-size: 16px; margin: 7px 0 13px; }
+.tools section + section { border-left: 1px solid var(--line); padding: 0 0 0 26px; }
+.tools h2 { font: 400 var(--fs-xl)/1 var(--display); text-transform: uppercase; letter-spacing: .01em; margin: 0; }
+.tools section > p:not(.status) { margin: 10px 0 14px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.feedback { margin: 8px 0 0; }
-.feedback:empty { display: none; }
+.tools .status { margin: 10px 0 0; }
+
 @media (max-width: 600px) {
-  main { width: 94%; }
-  nav { padding: 8px 2px; }
+  main { width: auto; margin: 0 16px; }
   .card { padding: 23px 16px 17px; }
   .postmark { width: 60px; margin: 7px 0; }
   .postmark b { font-size: 23px; }
@@ -60,6 +66,6 @@ button, .btn { min-height: 40px; border-width: 1px; font-size: 12px; padding: 9p
   .transport { gap: 12px; }
   #play { min-width: 0; }
   .readout { flex-wrap: wrap; }
-  .tools { grid-template-columns: 1fr; gap: 18px; margin: 20px 8px; }
+  .tools { grid-template-columns: 1fr; gap: 22px; }
   .tools section, .tools section + section { border: 0; padding: 0; }
 }

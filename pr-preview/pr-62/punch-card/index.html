@@ -187,28 +187,36 @@ const PRESETS = [
 /* ---------- State & URL hash persistence ---------- */
 const state = { scale: 15, steps: 48, bpm: 118, bar: 6, paper: 'A4', title: 'Satie Waltz', guard: true, mode: 'compose', holes: new Set() };
 const key = (s, l) => `${s}:${l}`, parseKey = k => k.split(':').map(Number);
+// Bar size the melody was written in; kept whenever it divides the strip length, else the other one (6 or 8) that does
+let barPref = 6;
+const fitBar = () => { state.bar = state.steps % barPref === 0 ? barPref : state.steps % 8 ? 6 : 8; };
 function loadPreset(p) {
-  warnFlash = null; Object.assign(state, { scale: p.scale, steps: p.steps, bpm: p.bpm, bar: p.bar, title: p.name, holes: new Set() });
+  warnFlash = null; barPref = p.bar; Object.assign(state, { scale: p.scale, steps: p.steps, bpm: p.bpm, bar: p.bar, title: p.name, holes: new Set() });
   const midis = SCALES[p.scale].midis;
   for (const [s, m] of p.notes) { const l = midis.indexOf(m); if (l >= 0 && s < state.steps) state.holes.add(key(s, l)); }
-  syncUI(); persist(); changed();
+  syncUI(); changed(); persist();
 }
 function setScale(nextScale) {
   if (nextScale === state.scale) return;
   warnFlash = null;
   const oldM = SCALES[state.scale].midis, newM = SCALES[nextScale].midis, next = new Set();
   for (const k of state.holes) { const [s, l] = parseKey(k), nl = newM.indexOf(oldM[l]); if (nl >= 0) next.add(key(s, nl)); }
-  state.scale = nextScale; state.holes = next; syncUI(); persist(); changed();
+  state.scale = nextScale; state.holes = next; syncUI(); changed(); persist();
 }
-function persist() {
+// URL writes are debounced (Safari throws SecurityError past ~100 replaceState calls / 10 s) and never block the UI update
+let persistTimer = 0;
+function writeHash() {
+  clearTimeout(persistTimer); persistTimer = 0;
   const p = [...state.holes].map(k => { const [s, l] = parseKey(k); return s.toString(36) + '.' + l.toString(36); }).join(',');
-  history.replaceState(null, '', '#' + new URLSearchParams({ s: state.scale, n: state.steps, b: state.bpm, r: state.bar, t: state.title, p }));
+  try { history.replaceState(null, '', '#' + new URLSearchParams({ s: state.scale, n: state.steps, b: state.bpm, r: state.bar, t: state.title, p })); } catch {}
 }
+function persist(now = false) { clearTimeout(persistTimer); if (now) writeHash(); else persistTimer = setTimeout(writeHash, 250); }
+const flushPersist = () => { if (persistTimer) writeHash(); };
 function restoreHash() {
   const h = new URLSearchParams(location.hash.slice(1)), sc = +h.get('s');
   if (!SCALES[sc]) return false;
   state.scale = sc; state.steps = [32,48,64,96].includes(+h.get('n')) ? +h.get('n') : 48;
-  state.bpm = Math.max(60, Math.min(200, +h.get('b') || 120)); state.bar = +h.get('r') === 6 ? 6 : 8;
+  state.bpm = Math.max(60, Math.min(200, +h.get('b') || 120)); barPref = +h.get('r') === 6 ? 6 : 8; fitBar();
   state.title = (h.get('t') || 'Custom Strip').slice(0, 28); state.holes = new Set();
   const maxL = SCALES[sc].midis.length;
   for (const tok of (h.get('p') || '').split(',').filter(Boolean)) {
@@ -263,7 +271,17 @@ function pluckTine(ctx, dest, noiseBuf, midi, t, vel = .75) {
 }
 const previewNote = m => { ensureAudio(); pluckTine(actx, liveBus, livePluckNoise, m, actx.currentTime, .65); };
 
+let wavBusy = false;
 async function exportWav() {
+  if (wavBusy) return;
+  const btn = $('wav'), hadFocus = document.activeElement === btn; wavBusy = true; btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = 'Rendering…';
+  setStatus('Rendering WAV…');
+  try { await renderWav(); }
+  catch { setStatus('WAV export failed. Try a shorter strip or another browser.', true); }
+  finally { wavBusy = false; btn.disabled = false; btn.removeAttribute('aria-busy'); btn.textContent = 'Save WAV';
+    if (hadFocus && document.activeElement === document.body) btn.focus(); }
+}
+async function renderWav() {
   const rate = 44100, stepDur = 30 / state.bpm, dur = state.steps * stepDur, tail = 2.8;
   const ctx = new OfflineAudioContext(2, Math.ceil((dur + tail) * rate), rate);
   const bus = makeBus(ctx), noise = makeNoise(ctx), midis = SCALES[state.scale].midis;
@@ -412,7 +430,7 @@ function applyPunch(cell, action) {
     state.holes.add(k); previewNote(SCALES[state.scale].midis[cell.l]);
   } else if (!state.holes.delete(k)) return false;
   if (PRESETS.some(p => p.name === state.title)) { state.title = state.title.replace(/ \*$/, '') + ' *'; syncUI(); }
-  persist(); changed();
+  changed(); persist();
   return true;
 }
 function endPointer(e) {
@@ -423,7 +441,7 @@ function endPointer(e) {
       applyPunch(tap.cell, state.holes.has(key(tap.cell.s, tap.cell.l)) ? 'del' : 'add');
     }
   }
-  dragAction = null;
+  dragAction = null; flushPersist();
 }
 function cancelPointer(e) {
   if (touchTap && (e.pointerId == null || e.pointerId === touchTap.id)) touchTap = null;
@@ -568,6 +586,9 @@ function updatePrintSheet() {
 const scanCv = $('scan'), sctx = scanCv.getContext('2d');
 const frameCv = document.createElement('canvas'); frameCv.width = scanCv.width = 960; frameCv.height = scanCv.height = 540;
 const fctx = frameCv.getContext('2d', { willReadFrequently: true });
+// Displayed-to-intrinsic width ratio of the reader canvas, so note labels stay >= 11 CSS px on phones
+let scanRatio = 1;
+new ResizeObserver(([e]) => { if (e.contentRect.width > 0) scanRatio = e.contentRect.width / scanCv.width; }).observe(scanCv);
 const video = document.createElement('video'); video.playsInline = true; video.muted = true;
 const reader = { cam: false, sim: false, mirror: false, threshold: 118, speed: 1.0, raf: 0, simPos: 0, lastTs: 0,
                  armed: new Uint8Array(30), lastTrig: new Float64Array(30), flash: new Float32Array(30), recent: [], totalHits: 0 };
@@ -618,10 +639,14 @@ function opticalStep(ts) {
   // Dashed rail alignment guides + crisp scanline + dark note-label rail for high contrast over cream paper
   sctx.strokeStyle = 'rgba(255,59,31,.88)'; sctx.lineWidth = 2; sctx.setLineDash([8, 6]);
   sctx.beginPath(); sctx.moveTo(0, g.railTop); sctx.lineTo(g.W, g.railTop); sctx.moveTo(0, g.railBot); sctx.lineTo(g.W, g.railBot); sctx.stroke(); sctx.setLineDash([]);
-  sctx.fillStyle = 'rgba(17,17,16,.84)'; sctx.fillRect(g.scanX - 44, g.railTop + 8, 34, g.railBot - g.railTop - 16);
+  const baseFont = state.scale === 15 ? 11 : 9, fontPx = Math.ceil(Math.max(baseFont, 11 / scanRatio));
+  const laneGap = g.sc.pitchMm * g.pxPerMm, roomy = fontPx * 1.15 <= laneGap, stride = Math.ceil(fontPx * 1.15 / laneGap); // thin labels when they'd overlap
+  sctx.font = `700 ${fontPx}px "Space Mono", monospace`;
+  const labelW = Math.ceil(sctx.measureText('C#5').width) + 14;
+  sctx.fillStyle = 'rgba(17,17,16,.84)'; sctx.fillRect(g.scanX - 10 - labelW, g.railTop + 8, labelW, g.railBot - g.railTop - 16);
   sctx.strokeStyle = '#ff3b1f'; sctx.lineWidth = 2.5; sctx.beginPath(); sctx.moveTo(g.scanX, 18); sctx.lineTo(g.scanX, g.H - 18); sctx.stroke();
 
-  sctx.font = `700 ${state.scale === 15 ? 11 : 9}px "Space Mono", monospace`; sctx.textBaseline = 'middle'; sctx.textAlign = 'right';
+  sctx.textBaseline = 'middle'; sctx.textAlign = 'right';
   const midis = g.sc.midis;
   for (let l = 0; l < g.N; l++) {
     const y = Math.round(g.laneY(l)); let lum = 255;
@@ -642,7 +667,7 @@ function opticalStep(ts) {
     reader.flash[l] *= .86; const f = reader.flash[l];
     sctx.beginPath(); sctx.arc(g.scanX, y, f > .1 ? 7 : 3.5, 0, Math.PI * 2);
     sctx.fillStyle = (f > .1 || lum < reader.threshold) ? '#ff3b1f' : '#f2f0eb'; sctx.fill();
-    if (state.scale === 15 || l % 2 === 0 || midis[l] % 12 === 0 || l === g.N - 1) {
+    if (roomy ? state.scale === 15 || l % 2 === 0 || midis[l] % 12 === 0 || l === g.N - 1 : l % stride === 0) {
       sctx.fillStyle = f > .15 ? '#ff6248' : '#f2f0eb'; sctx.fillText(noteName(midis[l]), g.scanX - 14, y);
     }
   }
@@ -708,7 +733,7 @@ const setStatus = (msg, warn = false) => { $('status').textContent = msg; $('sta
 function setMode(m) {
   state.mode = m; $('m-compose').setAttribute('aria-pressed', String(m === 'compose')); $('m-scan').setAttribute('aria-pressed', String(m === 'scan'));
   $('compose-pane').hidden = m !== 'compose'; $('scan-pane').hidden = m !== 'scan';
-  if (m === 'scan') { stopPlay(); reader.lastTs = 0; cancelAnimationFrame(reader.raf); reader.raf = requestAnimationFrame(opticalStep); }
+  if (m === 'scan') { stopPlay(); scanRatio = scanCv.clientWidth / scanCv.width || scanRatio; reader.lastTs = 0; cancelAnimationFrame(reader.raf); reader.raf = requestAnimationFrame(opticalStep); }
   else { const wasSim = reader.sim; cancelAnimationFrame(reader.raf); stopSim(); stopCam(true); if (wasSim) setStatus('Simulated feed stopped.'); drawTape(); }
 }
 function syncUI() {
@@ -737,12 +762,13 @@ $('svg').onclick = () => {
   a.download = `punch-card-${slug(state.title)}-${state.scale}n.svg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   setStatus(`Saved 3-layer SVG (1 cut, 2 punch, 3 labels · ${state.paper} mm).`);
 };
-$('steps').onchange = e => { state.steps = +e.target.value; state.bar = state.steps === 48 ? 6 : 8; for (const k of [...state.holes]) if (parseKey(k)[0] >= state.steps) state.holes.delete(k); persist(); changed(); };
+$('steps').onchange = e => { state.steps = +e.target.value; fitBar(); for (const k of [...state.holes]) if (parseKey(k)[0] >= state.steps) state.holes.delete(k); changed(); persist(); };
 $('paper').onchange = e => { state.paper = e.target.value; changed(); };
-$('bpm').oninput = e => { state.bpm = +e.target.value; $('bpm-v').textContent = `${state.bpm} BPM`; persist(); changed(); };
+$('bpm').oninput = e => { state.bpm = +e.target.value; $('bpm-v').textContent = `${state.bpm} BPM`; changed(); persist(); };
+$('bpm').onchange = flushPersist;
 $('guard').onchange = e => { state.guard = e.target.checked; drawTape(); };
-$('clear').onclick = () => { stopPlay(); state.holes.clear(); state.title = 'Custom Strip'; syncUI(); persist(); changed(); setStatus('Strip cleared.'); };
-$('copy').onclick = async () => { persist(); try { await navigator.clipboard.writeText(location.href); setStatus('Composition link copied to clipboard.'); } catch { setStatus('Composition saved in the page URL hash.'); } };
+$('clear').onclick = () => { stopPlay(); state.holes.clear(); state.title = 'Custom Strip'; syncUI(); changed(); persist(); setStatus('Strip cleared.'); };
+$('copy').onclick = async () => { persist(true); try { await navigator.clipboard.writeText(location.href); setStatus('Composition link copied to clipboard.'); } catch { setStatus('Composition saved in the page URL hash.'); } };
 $('sim').onclick = toggleSim; $('cam').onclick = toggleCam;
 $('mirror').onclick = () => { reader.mirror = !reader.mirror; $('mirror').setAttribute('aria-pressed', String(reader.mirror)); };
 $('thr').oninput = e => { reader.threshold = +e.target.value; $('thr-v').textContent = e.target.value; };
@@ -753,7 +779,8 @@ window.addEventListener('keydown', e => {
   }
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', drawTape);
-window.addEventListener('hashchange', () => { stopPlay(); warnFlash = null; if (!restoreHash()) loadPreset(PRESETS[0]); else { syncUI(); changed(); } });
+window.addEventListener('pagehide', flushPersist);
+window.addEventListener('hashchange', () => { clearTimeout(persistTimer); persistTimer = 0; stopPlay(); warnFlash = null; if (!restoreHash()) loadPreset(PRESETS[0]); else { syncUI(); changed(); } });
 if (!restoreHash()) loadPreset(PRESETS[0]); else { syncUI(); changed(); }
 </script>
 </body>
