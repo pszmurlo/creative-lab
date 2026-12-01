@@ -57,7 +57,7 @@
 </head>
 <body>
 <header class="bar">
-  <a class="back" href="./">← Brick Room</a>
+  <a class="back" id="back" href="../brick-block/index.html#mode=rooms">← Brick Block</a>
   <b>Booklet</b>
   <select id="model" aria-label="Model"></select>
   <label class="inline">Bag size <select id="bagsize"><option value="60">small (~60)</option><option value="100" selected>medium (~100)</option><option value="160">large (~160)</option></select></label>
@@ -183,6 +183,7 @@ function build() {
   $('pages').innerHTML = html.join('');
   $('status').textContent = `${pageNo - 1} pages · ${steps.length} steps in ${bs.length} bags`;
   history.replaceState(null, '', `#m=${mi}&bag=${$('bagsize').value}`);
+  $('back').href = `../brick-block/index.html#mode=rooms&m=${mi}`;
 }
 
 /* ---------- Controls ---------- */
