@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Morphogenesis</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 28px max(16px, 3vw) 72px; }
+  .stage-first { --side: 360px; display: grid; gap: 0 32px; align-items: start;
+                 grid-template-columns: minmax(0, var(--side)) minmax(0, 1fr); grid-template-rows: auto 1fr;
+                 grid-template-areas: "intro stage" "controls stage"; }
+  .stage-first > .intro { grid-area: intro; }
+  .stage-first > .controls { grid-area: controls; }
+  .stage-first > .stagewrap { grid-area: stage; min-width: 0; }
+  @media (max-width: 900px) {
+    .stage-first { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "intro" "stage" "controls"; }
+    .stage-first > .stagewrap { margin-bottom: 24px; }
+  }
+  body { overflow-wrap: break-word; }
+  h1 { font: 400 clamp(44px, 5.2vw, 68px)/.88 var(--display); text-transform: uppercase; margin: 14px 0 12px; text-wrap: balance; }
+  h1 span { color: var(--acc); }
+  h2 { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; margin: 20px 0 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; text-wrap: balance; }
+  h2 span { color: var(--dim); font-weight: 400; }
+  p, li { text-wrap: pretty; }
+  .lede { color: var(--dim); margin: 0 0 20px; }
+  fieldset { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: 6px; min-width: 0; }
+  legend, label:not(.btn) { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 0; }
+  label:not(.btn) { display: grid; gap: 5px; margin-bottom: 12px; }
+  label output { font-weight: 400; color: var(--dim); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+  input[type=range] { width: 100%; accent-color: var(--acc); margin: 0; }
+  select { font: 13px var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 7px 8px; border-radius: 0; }
+  .note, .status { color: var(--dim); font-size: 12px; margin: 8px 0 0; }
+  .status { min-height: 1.5em; }
+  .stage { position: relative; background: var(--field); border: 3px solid var(--line); overflow: hidden; }
+  .stage canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+  .stage-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; }
+  .meta { color: var(--dim); font-size: 12px; }
+  .meta b { color: var(--fg); }
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+  .seg button { padding: 7px 10px; font-size: 11px; }
+  .kbd-hint { font-size: 11px; color: var(--dim); }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <a class="back" href="../">← Creative Lab</a>
+  <div class="stage-first">
+    <div class="intro">
+      <h1>Morpho<br>genesis<span>.</span></h1>
+      <p class="lede">Turing patterns grown on the GPU: a reaction-diffusion simulation (Gray-Scott) running entirely in your browser via WebGL2. Paint with the mouse, change chemistry, watch spots, stripes and labyrinths self-organise. No server, no model — just two chemicals and a Laplacian.</p>
+    </div>
+    <div class="stagewrap">
+      <div class="stage" id="stage">
+        <canvas id="canvas" width="512" height="512" aria-label="Reaction-diffusion simulation"></canvas>
+      </div>
+      <div class="stage-bar">
+        <div class="meta" id="meta">grid <b>512×512</b> · <b id="fps">0</b> fps · <b id="iters">0</b> iters/frame</div>
+        <div class="row">
+          <button type="button" id="pauseBtn" aria-pressed="false">Pause</button>
+          <button type="button" id="resetBtn">Reset</button>
+          <button type="button" id="randomBtn">Random seed</button>
+          <button type="button" id="pngBtn" class="primary">Export PNG</button>
+        </div>
+      </div>
+      <p class="status" id="status">Drag on the canvas to paint. Scroll? no. Space toggles pause.</p>
+    </div>
+    <div class="controls">
+      <h2>Chemistry</h2>
+      <fieldset>
+        <label>Feed (f) <output id="fOut">0.034</output>
+          <input type="range" id="f" min="0.01" max="0.1" step="0.001" value="0.034"></label>
+        <label>Kill (k) <output id="kOut">0.058</output>
+          <input type="range" id="k" min="0.03" max="0.08" step="0.001" value="0.058"></label>
+        <label>Diffusion U (Du) <output id="duOut">0.14</output>
+          <input type="range" id="du" min="0.05" max="0.3" step="0.005" value="0.14"></label>
+        <label>Diffusion V (Dv) <output id="dvOut">0.06</output>
+          <input type="range" id="dv" min="0.01" max="0.2" step="0.005" value="0.06"></label>
+        <label>Time step (dt) <output id="dtOut">1.0</output>
+          <input type="range" id="dt" min="0.5" max="2.0" step="0.1" value="1.0"></label>
+        <label>Iterations / frame <output id="itOut">10</output>
+          <input type="range" id="it" min="1" max="30" step="1" value="10"></label>
+      </fieldset>
+      <h2>Presets</h2>
+      <div class="seg" id="presets">
+        <button type="button" data-f="0.034" data-k="0.058">Spots</button>
+        <button type="button" data-f="0.037" data-k="0.060">Stripes</button>
+        <button type="button" data-f="0.040" data-k="0.060">Labyrinth</button>
+        <button type="button" data-f="0.055" data-k="0.062">Coral</button>
+        <button type="button" data-f="0.028" data-k="0.054">Mitosis</button>
+        <button type="button" data-f="0.078" data-k="0.061">Worms</button>
+      </div>
+      <h2>Appearance</h2>
+      <fieldset>
+        <label>Colour mode
+          <select id="palette">
+            <option value="ink">Ink on paper</option>
+            <option value="cyanotype">Cyanotype</option>
+            <option value="thermal">Thermal red</option>
+            <option value="mono">Monochrome</option>
+          </select></label>
+        <label>Brush size <output id="brOut">12</output>
+          <input type="range" id="brush" min="4" max="40" step="1" value="12"></label>
+      </fieldset>
+      <h2>How it works</h2>
+      <p class="note">Two chemicals U and V on a 512×512 grid. U feeds in, V reacts (U·V²), both diffuse at different rates, V decays. Where diffusion and reaction balance, stable patterns emerge — Turing's 1952 mechanism, computed 512×512×10 times per frame on the GPU. WebGL2 fragment shaders ping-pong between two floating-point textures; painting seeds V=1.</p>
+    </div>
+  </div>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('canvas');
+  const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true });
+  if (!gl) { $('status').textContent = 'WebGL2 not available in this browser.'; return; }
+
+  // Floating-point colour buffer support
+  let texType = gl.UNSIGNED_BYTE;
+  let texInternal = gl.RGBA8;
+  const half = gl.getExtension('EXT_color_buffer_half_float');
+  const full = gl.getExtension('EXT_color_buffer_float');
+  if (half) { texType = gl.HALF_FLOAT; texInternal = gl.RGBA16F; }
+  else if (full) { texType = gl.FLOAT; texInternal = gl.RGBA32F; }
+
+  const N = 512;
+  const VS = `#version 300 es
+  in vec2 a_pos;
+  out vec2 v_uv;
+  void main(){ v_uv = a_pos*0.5+0.5; gl_Position = vec4(a_pos,0,1); }`;
+
+  const SIM_FS = `#version 300 es
+  precision highp float;
+  in vec2 v_uv;
+  out vec4 outColor;
+  uniform sampler2D u_tex;
+  uniform vec2 u_texel;
+  uniform float u_Du,u_Dv,u_f,u_k,u_dt;
+  uniform vec3 u_brush; // xy in uv, radius in uv; z>0 active
+  void main(){
+    vec2 c = texture(u_tex, v_uv).rg;
+    float U = c.r, V = c.g;
+    float uL = texture(u_tex, v_uv + vec2(-u_texel.x,0.0)).r;
+    float uR = texture(u_tex, v_uv + vec2( u_texel.x,0.0)).r;
+    float uU = texture(u_tex, v_uv + vec2(0.0, u_texel.y)).r;
+    float uD = texture(u_tex, v_uv + vec2(0.0,-u_texel.y)).r;
+    float vL = texture(u_tex, v_uv + vec2(-u_texel.x,0.0)).g;
+    float vR = texture(u_tex, v_uv + vec2( u_texel.x,0.0)).g;
+    float vU = texture(u_tex, v_uv + vec2(0.0, u_texel.y)).g;
+    float vD = texture(u_tex, v_uv + vec2(0.0,-u_texel.y)).g;
+    float lapU = uL+uR+uU+uD - 4.0*U;
+    float lapV = vL+vR+vU+vD - 4.0*V;
+    float uvv = U*V*V;
+    float nU = U + (u_Du*lapU - uvv + u_f*(1.0-U))*u_dt;
+    float nV = V + (u_Dv*lapV + uvv - (u_f+u_k)*V)*u_dt;
+    nU = clamp(nU,0.0,1.0);
+    nV = clamp(nV,0.0,1.0);
+    if (u_brush.z > 0.0) {
+      float d = distance(v_uv, u_brush.xy);
+      if (d < u_brush.z) { nV = 1.0; nU = 0.0; }
+    }
+    outColor = vec4(nU,nV,0.0,1.0);
+  }`;
+
+  const DISP_FS = `#version 300 es
+  precision highp float;
+  in vec2 v_uv;
+  out vec4 outColor;
+  uniform sampler2D u_tex;
+  uniform int u_palette;
+  void main(){
+    float V = texture(u_tex, v_uv).g;
+    float U = texture(u_tex, v_uv).r;
+    vec3 col;
+    if (u_palette == 0) { // ink on paper
+      float t = smoothstep(0.05,0.45,V);
+      col = mix(vec3(0.95,0.94,0.90), vec3(0.07,0.07,0.07), t);
+    } else if (u_palette == 1) { // cyanotype
+      float t = smoothstep(0.05,0.45,V);
+      col = mix(vec3(0.92,0.95,0.98), vec3(0.05,0.18,0.42), t);
+    } else if (u_palette == 2) { // thermal red
+      float t = smoothstep(0.05,0.45,V);
+      col = mix(vec3(0.96,0.93,0.88), vec3(0.72,0.12,0.05), t);
+    } else {
+      float t = smoothstep(0.05,0.45,V);
+      col = mix(vec3(0.95), vec3(0.05), t);
+    }
+    outColor = vec4(col,1.0);
+  }`;
+
+  function compile(type, src){ const s = gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s); if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){ console.error(gl.getShaderInfoLog(s)); } return s; }
+  const progSim = gl.createProgram();
+  gl.attachShader(progSim, compile(gl.VERTEX_SHADER, VS));
+  gl.attachShader(progSim, compile(gl.FRAGMENT_SHADER, SIM_FS));
+  gl.linkProgram(progSim);
+  const progDisp = gl.createProgram();
+  gl.attachShader(progDisp, compile(gl.VERTEX_SHADER, VS));
+  gl.attachShader(progDisp, compile(gl.FRAGMENT_SHADER, DISP_FS));
+  gl.linkProgram(progDisp);
+
+  const quad = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+
+  function bindQuad(prog){ const a = gl.getAttribLocation(prog,'a_pos'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0); }
+
+  // Textures + FBOs
+  function makeTex(){ const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,t); gl.texImage2D(gl.TEXTURE_2D,0,texInternal,N,N,0,gl.RGBA,texType,null); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT); return t; }
+  function makeFBO(tex){ const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER,f); gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0); return f; }
+
+  let texA = makeTex(), texB = makeTex();
+  let fboA = makeFBO(texA), fboB = makeFBO(texB);
+  let cur = 0; // 0 -> A is current, render to B
+
+  function seedRandom() {
+    // write initial state: U=1, V=0, with random V seeds
+    const data = new Float32Array(N*N*4);
+    for (let i=0;i<N*N;i++){ data[i*4]=1; data[i*4+1]=0; data[i*4+2]=0; data[i*4+3]=1; }
+    // random seeds
+    for (let s=0;s<12;s++){
+      const cx = Math.floor(Math.random()*N), cy = Math.floor(Math.random()*N);
+      const r = 8 + Math.floor(Math.random()*12);
+      for (let y=-r;y<=r;y++) for (let x=-r;x<=r;x++){
+        if (x*x+y*y>r*r) continue;
+        const ix = (cx+x+N)%N, iy = (cy+y+N)%N;
+        const i = (iy*N+ix)*4;
+        data[i]=0; data[i+1]=1;
+      }
+    }
+    const t = texA;
+    gl.bindTexture(gl.TEXTURE_2D,t);
+    // upload as float via typed array matching texType
+    if (texType === gl.HALF_FLOAT) {
+      // convert float32 -> uint16 half
+      const half = new Uint16Array(N*N*4);
+      for (let i=0;i<data.length;i++) half[i] = floatToHalf(data[i]);
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,N,N,gl.RGBA,gl.HALF_FLOAT,half);
+    } else if (texType === gl.FLOAT) {
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,N,N,gl.RGBA,gl.FLOAT,data);
+    } else {
+      const u8 = new Uint8Array(N*N*4);
+      for (let i=0;i<data.length;i++) u8[i]=Math.round(data[i]*255);
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,N,N,gl.RGBA,gl.UNSIGNED_BYTE,u8);
+    }
+  }
+
+  function floatToHalf(val){
+    // standard conversion
+    const f = new Float32Array([val]);
+    const i = new Uint32Array(f.buffer)[0];
+    let s = (i >> 16) & 0x8000;
+    let e = ((i >> 23) & 0xff) - 127 + 15;
+    let m = i & 0x7fffff;
+    if (e <= 0) {
+      if (e < -10) return s;
+      m = (m | 0x800000) >> (1 - e);
+      return s | (m >> 13);
+    } else if (e >= 31) {
+      return s | 0x7c00 | (m ? 0x200 : 0);
+    }
+    return s | (e << 10) | (m >> 13);
+  }
+
+  function reset(){
+    // U=1, V=0 everywhere
+    const data = new Float32Array(N*N*4);
+    for (let i=0;i<N*N;i++){ data[i*4]=1; }
+    const upload = (t) => {
+      gl.bindTexture(gl.TEXTURE_2D,t);
+      if (texType === gl.HALF_FLOAT) {
+        const half = new Uint16Array(N*N*4);
+        for (let i=0;i<data.length;i++) half[i]=floatToHalf(data[i]);
+        gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,N,N,gl.RGBA,gl.HALF_FLOAT,half);
+      } else if (texType === gl.FLOAT) {
+        gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,N,N,gl.RGBA,gl.FLOAT,data);
+      } else {
+        const u8 = new Uint8Array(N*N*4);
+        for (let i=0;i<data.length;i++) u8[i]=Math.round(data[i]*255);
+        gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,N,N,gl.RGBA,gl.UNSIGNED_BYTE,u8);
+      }
+    };
+    upload(texA); upload(texB);
+    cur = 0;
+  }
+
+  // State params
+  const state = {
+    f: 0.035, k: 0.065, Du: 0.16, Dv: 0.08, dt: 1.0, iters: 10,
+    palette: 0, brush: 12, paused: false,
+    brushUV: [0,0,0] // x,y,radius (in uv), active flag in z
+  };
+
+  // bind inputs
+  function bindRange(id, key, outId, parse=parseFloat){
+    const el = $(id); const out = $(outId);
+    const upd = () => { state[key]=parse(el.value); if(out) out.textContent = el.value; };
+    el.addEventListener('input', upd); upd();
+  }
+  bindRange('f','f','fOut'); bindRange('k','k','kOut');
+  bindRange('du','Du','duOut'); bindRange('dv','Dv','dvOut');
+  bindRange('dt','dt','dtOut'); bindRange('it','iters','itOut',parseInt);
+  bindRange('brush','brush','brOut',parseInt);
+  $('palette').addEventListener('change', e => {
+    const m = { ink:0, cyanotype:1, thermal:2, mono:3 };
+    state.palette = m[e.target.value];
+  });
+  $('presets').addEventListener('click', e => {
+    const b = e.target.closest('button[data-f]'); if(!b) return;
+    $('f').value = b.dataset.f; $('k').value = b.dataset.k;
+    state.f = parseFloat(b.dataset.f); state.k = parseFloat(b.dataset.k);
+    $('fOut').textContent = b.dataset.f; $('kOut').textContent = b.dataset.k;
+  });
+
+  // painting
+  let painting = false;
+  function uvFromEvent(e){
+    const rect = canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width;
+    const y = 1 - (e.clientY - rect.top) / rect.height;
+    return [Math.max(0,Math.min(1,x)), Math.max(0,Math.min(1,y))];
+  }
+  canvas.addEventListener('pointerdown', e => { painting=true; canvas.setPointerCapture(e.pointerId); const [x,y]=uvFromEvent(e); state.brushUV=[x,y,state.brush/N,1]; });
+  canvas.addEventListener('pointermove', e => { if(!painting) return; const [x,y]=uvFromEvent(e); state.brushUV=[x,y,state.brush/N,1]; });
+  const stopPaint = () => { painting=false; state.brushUV[3]=0; };
+  canvas.addEventListener('pointerup', stopPaint); canvas.addEventListener('pointercancel', stopPaint); canvas.addEventListener('pointerleave', stopPaint);
+
+  $('pauseBtn').addEventListener('click', e => { state.paused=!state.paused; e.target.setAttribute('aria-pressed', String(state.paused)); e.target.textContent = state.paused?'Resume':'Pause'; });
+  $('resetBtn').addEventListener('click', () => { reset(); $('status').textContent='Reset.'; });
+  $('randomBtn').addEventListener('click', () => { seedRandom(); $('status').textContent='New random seed.'; });
+
+  $('pngBtn').addEventListener('click', async () => {
+    renderDisplay();
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+    const file = new File([blob], 'morphogenesis.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'Morphogenesis' }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    if (window.showSaveFilePicker) {
+      try {
+        const handle = await window.showSaveFilePicker({ suggestedName: 'morphogenesis.png', types: [{ description: 'PNG', accept: { 'image/png': ['.png'] } }] });
+        const w = await handle.createWritable(); await w.write(blob); await w.close(); return;
+      } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a');
+    a.download = 'morphogenesis.png';
+    a.href = URL.createObjectURL(blob);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+
+  // Simulation step
+  const texel = [1/N, 1/N];
+  let last = performance.now(), frames=0, fpsAcc=0;
+  // Rework step with proper ping-pong
+  function step2(){
+    if (state.paused){ requestAnimationFrame(loop); return; }
+    gl.useProgram(progSim);
+    for (let i=0;i<state.iters;i++){
+      const srcTex = cur===0 ? texA : texB;
+      const dstFBO = cur===0 ? fboB : fboA;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, dstFBO);
+      gl.viewport(0,0,N,N);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, srcTex);
+      gl.uniform1i(gl.getUniformLocation(progSim,'u_tex'),0);
+      gl.uniform2f(gl.getUniformLocation(progSim,'u_texel'), texel[0], texel[1]);
+      gl.uniform1f(gl.getUniformLocation(progSim,'u_Du'), state.Du);
+      gl.uniform1f(gl.getUniformLocation(progSim,'u_Dv'), state.Dv);
+      gl.uniform1f(gl.getUniformLocation(progSim,'u_f'), state.f);
+      gl.uniform1f(gl.getUniformLocation(progSim,'u_k'), state.k);
+      gl.uniform1f(gl.getUniformLocation(progSim,'u_dt'), state.dt);
+      const r = (painting || state.brushUV[3]>0) ? state.brushUV[2] : 0.0;
+      gl.uniform3f(gl.getUniformLocation(progSim,'u_brush'), state.brushUV[0], state.brushUV[1], r);
+      bindQuad(progSim);
+      gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+      cur = cur===0 ? 1 : 0;
+    }
+    renderDisplay();
+    // fps
+    frames++;
+    const now = performance.now();
+    fpsAcc += now - last; last = now;
+    if (frames % 10 === 0){ $('fps').textContent = Math.round(10000/(fpsAcc/10)); fpsAcc=0; }
+    $('iters').textContent = state.iters;
+    requestAnimationFrame(loop);
+  }
+
+  function renderDisplay(){
+    const srcTex = cur===0 ? texA : texB;
+    gl.useProgram(progDisp);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0,0,canvas.width,canvas.height);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, srcTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.uniform1i(gl.getUniformLocation(progDisp,'u_tex'),0);
+    gl.uniform1i(gl.getUniformLocation(progDisp,'u_palette'), state.palette);
+    bindQuad(progDisp);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    // restore nearest for sim textures
+    gl.bindTexture(gl.TEXTURE_2D, texA); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+    gl.bindTexture(gl.TEXTURE_2D, texB); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  }
+
+  function loop(){ step2(); }
+
+  // init: start with a random seed pattern
+  reset();
+  seedRandom();
+  // copy texA -> texB so both buffers agree
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fboA);
+  gl.bindTexture(gl.TEXTURE_2D, texB);
+  gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, N, N);
+
+  requestAnimationFrame(loop);
+
+  // keyboard
+  document.addEventListener('keydown', e => {
+    if (e.target.closest('input, select, textarea')) return;
+    if (e.code === 'Space') { e.preventDefault(); $('pauseBtn').click(); }
+  });
+})();
+</script>
+</body>
+</html>
