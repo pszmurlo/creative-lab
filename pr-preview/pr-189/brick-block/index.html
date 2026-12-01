@@ -1,0 +1,1312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Brick Block</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  /* Layout: title and controls on the left, isometric brick block on the right.
+     Narrow screens put the model first under the title (.stage-first). */
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 32px max(16px, 3vw) 64px; }
+  .stage-first { --side: 360px; display: grid; gap: 0 32px; align-items: start;
+                 grid-template-columns: minmax(0, var(--side)) minmax(0, 1fr); grid-template-rows: auto 1fr;
+                 grid-template-areas: "intro stage" "controls stage"; }
+  .stage-first > .intro { grid-area: intro; }
+  .stage-first > .controls { grid-area: controls; }
+  .stage-first > .stagewrap { grid-area: stage; }
+  @media (max-width: 860px) {
+    .stage-first { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "intro" "stage" "controls"; }
+    .stage-first > .stagewrap { position: static; margin-bottom: 28px; }
+  }
+
+  h1 { font: 400 clamp(52px, 7vw, 92px)/.85 var(--display); text-transform: uppercase; margin: 14px 0 12px; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); margin: 0 0 20px; }
+  h2, label, legend { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 0; }
+  h2 { margin: 20px 0 8px; display: flex; justify-content: space-between; gap: 8px; }
+  h2 span { color: var(--dim); font-weight: 400; }
+  form, fieldset { display: grid; gap: 8px; margin: 0 0 18px; border: 0; padding: 0; min-width: 0; }
+  .row { display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .row.wrap-row { flex-wrap: wrap; }
+  input[type=search], select { flex: 1; min-width: 0; font: 14px var(--mono); color: var(--fg); background: var(--field);
+                               border: 2px solid var(--line); padding: 8px 10px; border-radius: 0; }
+  input[type=range] { flex: 1; min-width: 0; accent-color: var(--acc); }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; }
+  .presets button { padding: 6px 8px; font-size: 11px; }
+  .seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .seg button { padding: 8px 6px; font-size: 11px; text-align: center; }
+  .seg.modes { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 0 22px; }
+  .picker { display: grid; gap: 8px; margin: 0 0 18px; }
+  .picker .note { margin: 0; }
+
+  /* Mode switch: Street block (default) or Rooms. Each control belongs to one mode. */
+  body[data-mode=rooms] .block-only, body:not([data-mode=rooms]) .rooms-only { display: none !important; }
+
+  .pal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .pal-btn { display: grid; gap: 6px; padding: 8px; text-align: left; font-size: 11px; }
+  .pal-dots { display: flex; gap: 3px; }
+  .pal-dots i { display: block; width: 12px; height: 10px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); }
+
+  /* Stage */
+  .stagewrap { position: sticky; top: 16px; min-width: 0; }
+  @media (min-width: 861px) {
+    .stagewrap { width: min(100%, max(440px, 100svh - 210px)); }
+  }
+  .stage { position: relative; }
+  canvas#c { display: block; box-sizing: border-box; width: 100%; height: auto; aspect-ratio: 1; border: 3px solid var(--line);
+             background: var(--field); transition: opacity 220ms cubic-bezier(.23, 1, .32, 1); }
+  canvas#c.loading { opacity: .45; transition-delay: 200ms; }
+
+  /* Status chip / banner */
+  .msg { min-height: 1.5em; margin: 8px 0 0; color: var(--dim); font-size: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .msg p { margin: 0; }
+  .msg[data-state=warn], .msg[data-state=error] { color: var(--acc-text); }
+  .msg[data-state=loading] { position: absolute; top: 14px; left: 14px; margin: 0; padding: 6px 10px;
+                             color: var(--fg); background: var(--bg); border: 2px solid var(--line); pointer-events: none; }
+  .msg[data-state=fallback] { color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 8px 10px; }
+  .msg button { padding: 4px 8px; font-size: 11px; }
+
+  /* Live stats strip */
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 2px solid var(--line);
+           margin-top: 10px; background: var(--field); }
+  .stat { padding: 8px 10px; border-right: 1px solid color-mix(in srgb, var(--line) 25%, transparent); min-width: 0; }
+  .stat:last-child { border-right: 0; }
+  .stat b { display: block; font: 400 24px/1 var(--display); letter-spacing: .02em; }
+  .stat span { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin-top: 2px; }
+  @media (max-width: 520px) {
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stat:nth-child(2) { border-right: 0; }
+    .stat:nth-child(1), .stat:nth-child(2) { border-bottom: 1px solid color-mix(in srgb, var(--line) 25%, transparent); }
+  }
+
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+  .icon { font-size: 20px; line-height: 1; padding: 6px 10px; min-inline-size: 44px; }
+  .angle { font-size: 11px; font-weight: 700; color: var(--dim); min-width: 3.5ch; text-align: center; }
+  .tools .hint { color: var(--dim); font-size: 12px; margin-left: auto; }
+
+  /* Step scrubber & parts list */
+  .stepno { font: 400 42px/1 var(--display); min-width: 2.6ch; text-align: center; }
+  ul.parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; max-height: 280px; overflow-y: auto; padding-right: 4px; }
+  ul.parts li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 13px; }
+  .sw { width: 22px; height: 14px; border: 1px solid color-mix(in srgb, var(--fg) 35%, transparent); }
+  .qty { font-weight: 700; }
+  .note { color: var(--dim); font-size: 12px; margin: 6px 0 0; }
+  details { border-top: 2px solid var(--line); margin-top: 20px; padding-top: 4px; }
+  summary { cursor: pointer; font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 8px 0; }
+  .diorama-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 16px; font-size: 12px; font-weight: 700;
+                  letter-spacing: .06em; text-transform: uppercase; text-decoration: none; border-bottom: 2px solid var(--line); padding-bottom: 2px; }
+  @media (hover: hover) and (pointer: fine) { .diorama-link:hover { color: var(--acc-text); border-color: var(--acc-text); } }
+  .credit { color: var(--dim); font-size: 11px; margin-top: 18px; }
+
+  /* ---------- Built-in A4 Instruction Booklet ---------- */
+  #booklet { min-height: 100vh; }
+  .bar { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 3px solid var(--line);
+         padding: 12px max(16px, 3vw); display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+  .bar .btitle { font: 400 24px/1 var(--display); text-transform: uppercase; margin-right: auto; }
+  .bar .bstatus { font-size: 12px; color: var(--dim); }
+  .pages { display: grid; gap: 24px; justify-content: safe center; padding: 24px 12px 64px; overflow-x: auto; max-width: 100%; box-sizing: border-box; }
+
+  .page { width: 210mm; height: 297mm; box-sizing: border-box; padding: 14mm; background: #fff; color: #111;
+          position: relative; overflow: hidden; box-shadow: 0 14px 30px -18px rgb(0 0 0 / .45);
+          display: flex; flex-direction: column; flex-shrink: 0; }
+  .page .foot { position: absolute; bottom: 8mm; left: 14mm; right: 14mm; display: flex; justify-content: space-between;
+                font-size: 9pt; color: #57544f; border-top: 1px solid #d8d5ce; padding-top: 2mm; }
+  .page img.render { width: 100%; flex: 1; min-height: 0; object-fit: contain; margin-bottom: 6mm; }
+  .cover h1 { font: 400 54pt/.88 var(--display); text-transform: uppercase; margin: 0 0 4mm; color: #111; }
+  .cover h1 span { color: #ff3b1f; }
+  .cover .coords { font: 700 10pt var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #57544f; margin: 0 0 5mm; }
+  .cover .meta { display: flex; flex-wrap: wrap; gap: 8mm; font-size: 10pt; margin-bottom: 5mm; border-top: 2px solid #111; border-bottom: 2px solid #111; padding: 3mm 0; }
+  .cover .meta b { display: block; font: 400 26pt/1 var(--display); }
+  .page h2 { font: 400 28pt/1 var(--display); text-transform: uppercase; margin: 0 0 4mm; display: block; letter-spacing: normal; color: #111; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 6mm; margin-bottom: 3mm; }
+  .step-badge { flex-shrink: 0; max-width: 50mm; }
+  .step-badge .stepno-p { font: 400 62pt/.85 var(--display); margin-bottom: 2mm; color: #111; }
+  .step-badge .steptag { display: inline-block; font: 700 9pt var(--mono); letter-spacing: .1em; text-transform: uppercase;
+                         border: 2px solid #111; padding: 1mm 2.5mm; }
+  .step-badge .steptag span { white-space: nowrap; }
+  .callout { border: 2px solid #111; padding: 2.5mm; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+             gap: 2mm; flex: 1; max-width: 132mm; }
+  .part { display: grid; justify-items: center; align-content: start; font-size: 7.5pt; line-height: 1.2; text-align: center; }
+  .part img { width: 16mm; height: 16mm; object-fit: contain; }
+  .part b { font: 700 10pt var(--mono); margin-top: 1px; }
+  .inv { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3mm 2.5mm; align-content: start; }
+  .inv .part img { width: 20mm; height: 20mm; }
+  .inv-note { font-size: 9pt; color: #57544f; margin: auto 0 6mm; }
+
+  @page { size: A4 portrait; margin: 0; }
+  @media print {
+    body { background: #fff !important; color: #111 !important; }
+    #viewer, .bar { display: none !important; }
+    #booklet { display: block !important; min-height: 0; }
+    .pages { display: block !important; padding: 0 !important; overflow: visible !important; }
+    .page { box-shadow: none !important; break-after: page; page-break-after: always; }
+    .page:last-child { break-after: auto; page-break-after: auto; }
+    /* Rooms print from their own booklet page; printing the viewer prints the viewer */
+    body[data-mode=rooms] #viewer { display: grid !important; }
+    body[data-mode=rooms] #booklet { display: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<main id="viewer" class="wrap stage-first">
+  <header class="intro">
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>Brick<br>Block<span>.</span></h1>
+    <p class="lede" id="lede">Any street block on Earth voxelized into a buildable brick set, with an isometric view, parts list and printable instruction booklet.</p>
+    <div class="seg modes" id="modes" role="group" aria-label="Mode">
+      <button type="button" data-mode="block" aria-pressed="true">Street block</button>
+      <button type="button" data-mode="rooms" aria-pressed="false">Rooms</button>
+    </div>
+  </header>
+
+  <div class="stagewrap">
+    <div class="stage">
+      <canvas id="c" tabindex="0" role="img" aria-label="Isometric brick block"></canvas>
+      <div class="msg" id="msg"><p id="status" role="status"></p><button type="button" id="retry" hidden>Retry live map</button></div>
+    </div>
+    <div class="stats" aria-label="Model summary">
+      <div class="stat"><b id="st-bricks">—</b><span id="st-bricks-label">Bricks</span></div>
+      <div class="stat"><b id="st-unique">—</b><span>Unique parts</span></div>
+      <div class="stat"><b id="st-steps">—</b><span id="st-steps-label">Layers</span></div>
+      <div class="stat"><b id="st-size">24×24</b><span>Studs</span></div>
+    </div>
+    <div class="tools">
+      <button type="button" class="icon" id="rl" aria-label="Turn left 90 degrees">⟲</button>
+      <span class="angle" id="angle" aria-live="polite">0°</span>
+      <button type="button" class="icon" id="rr" aria-label="Turn right 90 degrees">⟳</button>
+      <button type="button" id="png">Save PNG</button>
+      <button type="button" id="xml">BrickLink XML</button>
+      <button type="button" class="primary block-only" id="open-booklet">Print Booklet</button>
+      <a class="btn primary rooms-only" id="room-booklet" href="../brick-room/booklet.html#m=0">Booklet &amp; parts order</a>
+      <span class="hint kbd-hint">← → steps · [ ] turn</span>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="picker rooms-only">
+      <label for="model">Model</label>
+      <div class="row"><select id="model"></select></div>
+      <p class="note" id="mnote"></p>
+    </div>
+
+    <form id="search" class="block-only">
+      <label for="q">Place</label>
+      <div class="row">
+        <input id="q" type="search" placeholder="Street, square, landmark…" autocomplete="off" required>
+        <button class="primary" type="submit">Go</button>
+      </div>
+      <div class="presets" id="presets"></div>
+    </form>
+
+    <fieldset class="block-only">
+      <legend>Footprint</legend>
+      <div class="seg" id="sizes" role="group" aria-label="Footprint size">
+        <button type="button" data-size="16" aria-pressed="false">16 × 16</button>
+        <button type="button" data-size="24" aria-pressed="true">24 × 24</button>
+        <button type="button" data-size="32" aria-pressed="false">32 × 32</button>
+      </div>
+    </fieldset>
+
+    <fieldset class="block-only">
+      <legend>Palette</legend>
+      <div class="pal-grid" id="palettes" role="group" aria-label="Brick color palette"></div>
+    </fieldset>
+
+    <h2>Build step <span id="steptotal"></span></h2>
+    <div class="row">
+      <button type="button" class="icon" id="prev" aria-label="Previous step">←</button>
+      <div class="stepno" id="stepno" aria-live="polite">✓</div>
+      <button type="button" class="icon" id="next" aria-label="Next step">→</button>
+      <input type="range" id="step" min="1" max="1" value="1" aria-label="Build step">
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button type="button" id="all" aria-pressed="true">Show finished model</button>
+    </div>
+
+    <h2><span id="steptitle" style="color:var(--fg);font-weight:700">This step</span> <span id="stepcount"></span></h2>
+    <ul class="parts" id="stepparts"></ul>
+
+    <details>
+      <summary>Full parts list <span id="totalcount"></span></summary>
+      <p class="note" id="summary-note"></p>
+      <ul class="parts" id="allparts" style="margin-top:8px"></ul>
+      <div class="row wrap-row" style="margin-top:12px">
+        <button type="button" id="copy">Copy list</button>
+        <button type="button" id="csv">Download CSV</button>
+      </div>
+    </details>
+
+    <a class="diorama-link block-only" id="diorama-link" href="../diorama/index.html">See in Street Diorama →</a>
+
+    <p class="credit block-only">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Tiles from <a href="https://openfreemap.org">OpenFreeMap</a>, search by <a href="https://nominatim.org">Nominatim</a>.</p>
+  </div>
+</main>
+
+<section id="booklet" hidden aria-label="Printable A4 instruction booklet">
+  <header class="bar">
+    <button type="button" id="close-booklet">← Back to Viewer</button>
+    <span class="btitle" id="b-title">Instruction Booklet</span>
+    <span class="bstatus" id="b-status" role="status"></span>
+    <button type="button" id="b-xml">BrickLink XML</button>
+    <button type="button" class="primary" id="b-print">Print / PDF</button>
+  </header>
+  <div class="pages" id="pages"></div>
+</section>
+
+<script src="../diorama/osm.js"></script>
+<script src="../brick-room/models.js"></script>
+<script src="../brick-room/render.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  /* ---------- Curated presets (matching diorama/index.html) ---------- */
+  const PRESETS = [
+    ['Warsaw Old Town', 52.2497, 21.0122],
+    ['Flatiron, NYC', 40.7411, -73.9897],
+    ['Eixample, Barcelona', 41.3936, 2.1630],
+    ['Rialto, Venice', 45.4380, 12.3359],
+    ['Shibuya, Tokyo', 35.6595, 139.7005],
+    ['City of London', 51.5134, -0.0890],
+  ];
+
+  // Footprint size -> real-world cut-out half-width R (metres) & Street Diorama R match
+  const SIZE_CFG = {
+    16: { R: 100, dioramaR: 120, maxCourses: 7, base: '16 × 16' },
+    24: { R: 140, dioramaR: 200, maxCourses: 9, base: '32 × 32' },
+    32: { R: 195, dioramaR: 320, maxCourses: 10, base: '32 × 32' },
+  };
+
+  /* ---------- Four brick color palettes mapped strictly onto brick-room COLORS ---------- */
+  const PALETTES = {
+    architectural: {
+      label: 'Architectural',
+      swatches: ['white', 'lightgray', 'tan', 'lightblue', 'darkgray'],
+      ground: 'tan', pad: 'lightgray', road: 'darkgray', rail: 'black', water: 'lightblue',
+      green: 'sandgreen', tree: 'green',
+      walls: ['white', 'lightgray', 'tan', 'white'],
+      tallWalls: ['white', 'lightgray'],
+      roofs: ['lightgray', 'darkgray', 'white'],
+      roofKind: 'plate',
+    },
+    terracotta: {
+      label: 'Terracotta',
+      swatches: ['tan', 'orange', 'red', 'green', 'blue'],
+      ground: 'tan', pad: 'darktan', road: 'darktan', rail: 'brown', water: 'blue',
+      green: 'green', tree: 'lime',
+      walls: ['tan', 'white', 'yellow', 'darktan'],
+      tallWalls: ['tan', 'white'],
+      roofs: ['red', 'orange', 'brown', 'red'],
+      roofKind: 'plate',
+    },
+    primary: {
+      label: 'Classic Primary',
+      swatches: ['red', 'yellow', 'blue', 'green', 'white'],
+      ground: 'lightgray', pad: 'tan', road: 'darkgray', rail: 'black', water: 'blue',
+      green: 'green', tree: 'lime',
+      walls: ['white', 'yellow', 'red', 'blue', 'lightblue'],
+      tallWalls: ['white', 'blue', 'yellow'],
+      roofs: ['red', 'blue', 'yellow', 'darkgray'],
+      roofKind: 'plate',
+    },
+    night: {
+      label: 'Night Signal',
+      swatches: ['black', 'darkgray', 'darkblue', 'red', 'orange'],
+      ground: 'black', pad: 'darkgray', road: 'darkgray', rail: 'red', water: 'darkblue',
+      green: 'darkgray', tree: 'sandgreen',
+      walls: ['darkgray', 'darkblue', 'black', 'darkgray'],
+      tallWalls: ['darkblue', 'black'],
+      roofs: ['darkgray', 'red', 'orange', 'darkgray'],
+      roofKind: 'tile',
+    },
+  };
+
+  /* ---------- BrickLink part numbers & color IDs (same catalog as brick-room/booklet.html) ---------- */
+  const PART_IDS = {
+    brick: { '1x1': '3005', '1x2': '3004', '1x3': '3622', '1x4': '3010', '1x6': '3009', '1x8': '3008', '2x2': '3003', '2x3': '3002', '2x4': '3001', '2x6': '2456', '2x8': '3007' },
+    plate: { '1x1': '3024', '1x2': '3023', '1x3': '3623', '1x4': '3710', '1x6': '3666', '1x8': '3460', '2x2': '3022', '2x3': '3021', '2x4': '3020', '2x6': '3795', '2x8': '3034' },
+    tile:  { '1x1': '3070b', '1x2': '3069b', '1x3': '63864', '1x4': '2431', '1x6': '6636', '1x8': '4162', '2x2': '3068b', '2x3': '26603', '2x4': '87079', '2x6': '69729' },
+  };
+  const SUBSTITUTE = { 'tile|2x8': [['tile', '2x4', 2]] };
+  const BL_COLORS = {
+    white: 1, lightgray: 86, darkgray: 85, black: 11, red: 5, yellow: 3, blue: 7, darkblue: 63,
+    green: 6, lime: 34, tan: 2, darktan: 69, brown: 88, orange: 4, sandgreen: 48, pink: 104, lightblue: 105,
+  };
+
+  /* ---------- Deterministic offline Fallback Block (Warsaw courtyard quarter) ---------- */
+  function fallbackBlock(R) {
+    const s = R / 140; // scale cleanly to 16×16, 24×24, or 32×32
+    const rect = (x0, y0, x1, y1) => [[x0 * s, y0 * s], [x1 * s, y0 * s], [x1 * s, y1 * s], [x0 * s, y1 * s]];
+    const bldg = (x0, y0, x1, y1, h, hole = null) => {
+      const outer = rect(x0, y0, x1, y1);
+      const rings = hole ? [outer, rect(...hole).reverse()] : [outer];
+      return { rings, h, mh: 0, cx: (x0 + x1) * 0.5 * s, cy: (y0 + y1) * 0.5 * s, seams: { x: [], y: [] } };
+    };
+    const buildings = [
+      // Market Square perimeter townhouses (Rynek courtyard ring)
+      bldg(-58, 22, -26, 56, 17),
+      bldg(-24, 24, 6, 56, 20),
+      bldg(8, 22, 42, 56, 16),
+      bldg(-58, -22, -26, 20, 15),
+      bldg(16, -18, 46, 20, 19),
+      bldg(-56, -58, -18, -24, 18),
+      bldg(-16, -58, 22, -26, 22),
+      bldg(24, -58, 52, -22, 15),
+      // Clock tower / church spire on the north-east corner
+      bldg(24, 24, 48, 48, 44),
+      // Outer historic courtyard blocks (with hollow inner courtyards)
+      bldg(-128, 36, -74, 118, 21, [-112, 54, -90, 98]),
+      bldg(-60, 74, 44, 126, 18, [-40, 88, 22, 110]),
+      bldg(62, 50, 102, 118, 26),
+      bldg(-128, -50, -76, 18, 16, [-112, -34, -92, 4]),
+      bldg(64, -36, 100, 32, 32),
+      bldg(-46, -124, 48, -74, 20, [-26, -108, 28, -90]),
+      bldg(64, -120, 102, -56, 14),
+    ];
+    const roads = [
+      // Main N-S and E-W avenues framing the Old Town square
+      { a: [-66 * s, -140 * s], b: [-66 * s, 140 * s], cls: 'secondary' },
+      { a: [56 * s, -140 * s], b: [56 * s, 140 * s], cls: 'primary' },
+      { a: [-140 * s, 64 * s], b: [110 * s, 64 * s], cls: 'secondary' },
+      { a: [-140 * s, -66 * s], b: [110 * s, -66 * s], cls: 'secondary' },
+      { a: [-140 * s, 24 * s], b: [-66 * s, 24 * s], cls: 'minor' },
+      { a: [56 * s, 40 * s], b: [112 * s, 40 * s], cls: 'minor' },
+      { a: [-66 * s, -66 * s], b: [-66 * s, 64 * s], cls: 'tertiary' },
+    ];
+    const water = [
+      // Vistula embankment canal along the east side
+      [rect(108, -140, 140, 140)],
+    ];
+    const green = [
+      // Pocket park in the south-west corner + riverside promenade
+      [rect(-136, -134, -74, -74)],
+      [rect(98, -140, 110, 140)],
+    ];
+    return { buildings, roads, water, green, R, fallback: true };
+  }
+
+  /* ---------- Geometry helpers for rasterization ---------- */
+  function ringBounds(ring) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of ring) {
+      if (x < x0) x0 = x; if (x > x1) x1 = x;
+      if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    return [x0, y0, x1, y1];
+  }
+  function pointInRings(x, y, rings) {
+    let inside = false;
+    for (const r of rings) {
+      for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+        const [xi, yi] = r[i], [xj, yj] = r[j];
+        if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+      }
+    }
+    return inside;
+  }
+  function distSegSq(px, py, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    let t = l2 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    const qx = ax + t * dx - px, qy = ay + t * dy - py;
+    return qx * qx + qy * qy;
+  }
+  function hash3(a, b, c) {
+    let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return (h ^ (h >>> 16)) >>> 0;
+  }
+
+  const ROAD_HALF = {
+    motorway: 8, trunk: 7, primary: 6.5, secondary: 5.5, tertiary: 4.5, minor: 3.6, service: 2.6, rail: 2.5, transit: 2.5,
+  };
+  const BRIDGE_CLASSES = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'rail', 'transit']);
+
+  function heightToCourses(h, maxCourses) {
+    const stops = [9, 15, 23, 34, 48, 68, 95, 130, 180];
+    let c = 1;
+    while (c <= stops.length && h > stops[c - 1]) c++;
+    return Math.min(maxCourses, Math.max(1, c));
+  }
+
+  /* ---------- Brick packer (2-deep + 1-deep runs using split() from models.js) ---------- */
+  // Packs a size×size grid of { c, kind } cells into standard LEGO parts with staggered seams.
+  // Alternates preferY across z layers so every corner interlocks structurally.
+  function packLayer(model, grid, size, z, preferY, oddSplit, allow2Deep = true) {
+    const used = Array.from({ length: size }, () => new Uint8Array(size));
+    const get = (x, y) => (x >= 0 && y >= 0 && x < size && y < size && !used[y][x]) ? grid[y][x] : null;
+    const sameCell = (a, b) => a && b && a.c === b.c && a.kind === b.kind;
+
+    const emitRun = (x, y, len, deep, alongY, cell) => {
+      for (const [s, n] of split(0, len, oddSplit)) {
+        // Never emit a 2×8 tile (not a standard LEGO element): split into two 2×4 tiles
+        const pieces = (cell.kind === 'tile' && deep === 2 && n === 8) ? [[s, 4], [s + 4, 4]] : [[s, n]];
+        for (const [ps, pn] of pieces) {
+          for (let k = ps; k < ps + pn; k++) {
+            for (let d = 0; d < deep; d++) {
+              if (alongY) used[y + k][x + d] = 1;
+              else used[y + d][x + k] = 1;
+            }
+          }
+          if (alongY) model.add(x, y + ps, z, deep, pn, cell.c, cell.kind);
+          else model.add(x + ps, y, z, pn, deep, cell.c, cell.kind);
+        }
+      }
+    };
+
+    const sweep = (alongY, deep, minLen) => {
+      if (!alongY) {
+        for (let y = 0; y < size; y++) {
+          if (deep === 2 && y + 1 >= size) continue;
+          let x = 0;
+          while (x < size) {
+            const cell = get(x, y);
+            if (!cell || (deep === 2 && !sameCell(cell, get(x, y + 1)))) { x++; continue; }
+            let end = x + 1;
+            while (end < size && sameCell(cell, get(end, y)) && (deep === 1 || sameCell(cell, get(end, y + 1)))) end++;
+            if (end - x >= minLen) emitRun(x, y, end - x, deep, false, cell);
+            x = end;
+          }
+        }
+      } else {
+        for (let x = 0; x < size; x++) {
+          if (deep === 2 && x + 1 >= size) continue;
+          let y = 0;
+          while (y < size) {
+            const cell = get(x, y);
+            if (!cell || (deep === 2 && !sameCell(cell, get(x + 1, y)))) { y++; continue; }
+            let end = y + 1;
+            while (end < size && sameCell(cell, get(x, end)) && (deep === 1 || sameCell(cell, get(x + 1, end)))) end++;
+            if (end - y >= minLen) emitRun(x, y, end - y, deep, true, cell);
+            y = end;
+          }
+        }
+      }
+    };
+
+    // 1) Pack 2-stud-deep runs in primary orientation first (reduces piece count on slabs & 2-wide wings)
+    if (allow2Deep) {
+      sweep(preferY, 2, 2);
+      sweep(!preferY, 2, 2);
+    }
+    // 2) Pack 1-stud-wide runs of length >= 2 in primary orientation (fills cells the 2-wide pass left)
+    sweep(preferY, 1, 2);
+    // 3) Pack perpendicular 1-stud-wide runs of length >= 2
+    sweep(!preferY, 1, 2);
+    // 4) Remaining isolated 1×1 cells
+    sweep(preferY, 1, 1);
+  }
+
+  /* ---------- Seam merge: loadArea clips buildings at tile seams; rejoin the pieces for one colour ---------- */
+  // Pieces on opposite sides of the same seam line, with the same height and overlapping seam edges, are one building.
+  // Returns, per building, the [cx, cy] to hash colours on: the smallest piece centroid of its group (own centroid if unsplit).
+  function seamColourKeys(buildings) {
+    const parent = buildings.map((_, i) => i);
+    const find = i => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+    const lines = new Map();
+    buildings.forEach((b, i) => {
+      const ring = b.rings[0];
+      if (!ring || !b.seams) return;
+      [[0, b.seams.x], [1, b.seams.y]].forEach(([ax, vals]) => vals.forEach(s => {
+        const side = (ax ? b.cy : b.cx) < s ? 0 : 1, o = 1 - ax;
+        for (let k = 0, j = ring.length - 1; k < ring.length; j = k++) {
+          const p = ring[j], q = ring[k];
+          if (Math.abs(p[ax] - s) > 0.01 || Math.abs(q[ax] - s) > 0.01) continue;
+          const key = `${ax}|${s.toFixed(2)}|${b.h}|${b.mh}`;
+          if (!lines.has(key)) lines.set(key, []);
+          lines.get(key).push({ i, side, lo: Math.min(p[o], q[o]), hi: Math.max(p[o], q[o]) });
+        }
+      }));
+    });
+    for (const segs of lines.values()) {
+      for (const a of segs) for (const c of segs) {
+        if (a.side === 0 && c.side === 1 && Math.min(a.hi, c.hi) - Math.max(a.lo, c.lo) > 0.05) parent[find(c.i)] = find(a.i);
+      }
+    }
+    const rep = new Map();
+    buildings.forEach((b, i) => {
+      const r = find(i), cur = rep.get(r), k = [Math.round(b.cx * 2), Math.round(b.cy * 2)];
+      if (!cur || k[0] < cur[0] || (k[0] === cur[0] && k[1] < cur[1])) rep.set(r, k);
+    });
+    return buildings.map((_, i) => rep.get(find(i)));
+  }
+
+  /* ---------- Voxelizer: OSM data -> Model (solid interlocking courses + roof caps) ---------- */
+  function voxelize(data, size, palKey, name) {
+    const pal = PALETTES[palKey] || PALETTES.architectural;
+    const cfg = SIZE_CFG[size] || SIZE_CFG[24];
+    const R = data.R, cellM = (2 * R) / size;
+    const sub = [
+      [0, 0],
+      [-0.26 * cellM, -0.26 * cellM], [0.26 * cellM, -0.26 * cellM],
+      [-0.26 * cellM,  0.26 * cellM], [0.26 * cellM,  0.26 * cellM],
+    ];
+    const centerM = (gx, gy) => [-R + (gx + 0.5) * cellM, R - (gy + 0.5) * cellM];
+    const toGridX = mx => Math.max(0, Math.min(size - 1, Math.floor((mx + R) / cellM)));
+    const toGridY = my => Math.max(0, Math.min(size - 1, Math.floor((R - my) / cellM)));
+
+    // 1) Rasterize baseplate classes: ground, green, road/rail, water
+    const ground = Array.from({ length: size }, () => Array(size).fill('ground'));
+    const bridge = Array.from({ length: size }, () => new Uint8Array(size));
+
+    const rasterPolys = (list, label, checkBridge = false) => {
+      for (const rings of list) {
+        if (!rings.length || !rings[0].length) continue;
+        const [x0, y0, x1, y1] = ringBounds(rings[0]);
+        const gx0 = toGridX(x0), gx1 = toGridX(x1), gy0 = toGridY(y1), gy1 = toGridY(y0);
+        for (let gy = gy0; gy <= gy1; gy++) {
+          for (let gx = gx0; gx <= gx1; gx++) {
+            if (checkBridge && bridge[gy][gx]) continue;
+            const [mx, my] = centerM(gx, gy);
+            let hits = 0;
+            for (const [dx, dy] of sub) if (pointInRings(mx + dx, my + dy, rings)) hits++;
+            if (hits >= 2 || (hits === 1 && pointInRings(mx, my, rings))) ground[gy][gx] = label;
+          }
+        }
+      }
+    };
+
+    rasterPolys(data.green, 'green');
+
+    for (const r of data.roads) {
+      const half = ROAD_HALF[r.cls];
+      if (!half) continue;
+      const thr = Math.max(half, cellM * 0.42), thr2 = thr * thr;
+      const minX = Math.min(r.a[0], r.b[0]) - thr, maxX = Math.max(r.a[0], r.b[0]) + thr;
+      const minY = Math.min(r.a[1], r.b[1]) - thr, maxY = Math.max(r.a[1], r.b[1]) + thr;
+      const gx0 = toGridX(minX), gx1 = toGridX(maxX), gy0 = toGridY(maxY), gy1 = toGridY(minY);
+      const clsLabel = (r.cls === 'rail' || r.cls === 'transit') ? 'rail' : 'road';
+      const isBridge = BRIDGE_CLASSES.has(r.cls);
+      for (let gy = gy0; gy <= gy1; gy++) {
+        for (let gx = gx0; gx <= gx1; gx++) {
+          const [mx, my] = centerM(gx, gy);
+          if (distSegSq(mx, my, r.a[0], r.a[1], r.b[0], r.b[1]) <= thr2) {
+            ground[gy][gx] = clsLabel;
+            if (isBridge) bridge[gy][gx] = 1;
+          }
+        }
+      }
+    }
+
+    rasterPolys(data.water, 'water', true);
+
+    // 2) Rasterize buildings (tallest wins per stud cell)
+    const bGrid = Array.from({ length: size }, () => Array(size).fill(null));
+    let maxCourseFound = 0;
+    const colourKeys = seamColourKeys(data.buildings);
+    data.buildings.forEach((b, bi) => {
+      if (!b.rings.length || !b.rings[0].length) return;
+      const [x0, y0, x1, y1] = ringBounds(b.rings[0]);
+      const gx0 = toGridX(x0), gx1 = toGridX(x1), gy0 = toGridY(y1), gy1 = toGridY(y0);
+      const courses = heightToCourses(b.h, cfg.maxCourses);
+      const h = hash3(colourKeys[bi][0], colourKeys[bi][1], Math.round(b.h));
+      const wallPool = courses >= 6 ? pal.tallWalls : pal.walls;
+      const wallColor = wallPool[h % wallPool.length];
+      const roofColor = (palKey === 'night' && courses >= 6) ? 'red' : pal.roofs[(h >>> 4) % pal.roofs.length];
+
+      for (let gy = gy0; gy <= gy1; gy++) {
+        for (let gx = gx0; gx <= gx1; gx++) {
+          const [mx, my] = centerM(gx, gy);
+          const centerHit = pointInRings(mx, my, b.rings);
+          let hit = centerHit;
+          if (!hit) {
+            let subHits = 0;
+            for (let k = 1; k < sub.length; k++) if (pointInRings(mx + sub[k][0], my + sub[k][1], b.rings)) subHits++;
+            hit = subHits >= 2;
+          }
+          if (hit && (!bGrid[gy][gx] || courses > bGrid[gy][gx].courses)) {
+            bGrid[gy][gx] = { courses, wallColor, roofColor };
+            if (courses > maxCourseFound) maxCourseFound = courses;
+          }
+        }
+      }
+    });
+
+    const model = new Model(name, size, size, `${size} × ${size} studs · ${Math.round(R * 2)} m block · ${pal.label} palette`);
+    model.base = cfg.base;
+
+    // 3) Pack base plate layer (z = 0): smooth tiles for roads/water, studded plates for land/parks/building pads
+    const baseGrid = Array.from({ length: size }, (_, y) => Array.from({ length: size }, (_, x) => {
+      if (bGrid[y][x]) return { c: pal.pad, kind: 'plate' };
+      const g = ground[y][x];
+      if (g === 'water') return { c: pal.water, kind: 'tile' };
+      if (g === 'road') return { c: pal.road, kind: 'tile' };
+      if (g === 'rail') return { c: pal.rail, kind: 'tile' };
+      if (g === 'green') return { c: pal.green, kind: 'plate' };
+      return { c: pal.ground, kind: 'plate' };
+    }));
+    packLayer(model, baseGrid, size, 0, false, false, true);
+
+    // 4) Extrude solid interlocking building courses (z = 1, 4, 7, ...) + 1-plate roof caps at aligned z
+    for (let c = 0; c <= maxCourseFound; c++) {
+      const z = 1 + c * 3;
+      const wallGrid = Array.from({ length: size }, () => Array(size).fill(null));
+      const roofGrid = Array.from({ length: size }, () => Array(size).fill(null));
+      let hasWalls = false, hasRoofs = false;
+
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const cell = bGrid[y][x];
+          if (!cell) continue;
+          if (cell.courses > c) {
+            wallGrid[y][x] = { c: cell.wallColor, kind: 'brick' };
+            hasWalls = true;
+          } else if (cell.courses === c && c > 0) {
+            // 1-plate/tile roof cap sits directly atop solid masonry
+            roofGrid[y][x] = { c: cell.roofColor, kind: pal.roofKind };
+            hasRoofs = true;
+          }
+        }
+      }
+
+      if (hasWalls) packLayer(model, wallGrid, size, z, c % 2 === 1, c % 2 === 1, true);
+      if (hasRoofs) packLayer(model, roofGrid, size, z, c % 2 === 0, c % 2 === 1, true);
+    }
+
+    // 5) Micro park trees on open green cells (1×1 brick at z = 1, spaced cleanly)
+    const treeUsed = Array.from({ length: size }, () => new Uint8Array(size));
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        if (bGrid[y][x] || ground[y][x] !== 'green') continue;
+        if (hash3(x, y, 91) % 5 !== 0) continue;
+        if ((x > 0 && treeUsed[y][x - 1]) || (y > 0 && treeUsed[y - 1][x])) continue;
+        treeUsed[y][x] = 1;
+        model.add(x, y, 1, 1, 1, pal.tree, 'brick');
+      }
+    }
+
+    return model;
+  }
+
+  /* ---------- BrickLink XML & CSV generators ---------- */
+  function orderLines(m) {
+    const lines = new Map();
+    const add = (kind, size, c, n, note = '') => {
+      const k = `${kind}|${size}|${c}`;
+      const e = lines.get(k) || { kind, size, color: c, qty: 0, id: PART_IDS[kind]?.[size], note };
+      e.qty += n; lines.set(k, e);
+    };
+    for (const { b, n } of partsList(m.bricks)) {
+      const sz = `${Math.min(b.w, b.d)}x${Math.max(b.w, b.d)}`, sub = SUBSTITUTE[`${b.kind}|${sz}`];
+      if (sub) for (const [k, s, mult] of sub) add(k, s, b.c, n * mult, `instead of ${n} × ${b.kind} ${sz}`);
+      else add(b.kind, sz, b.c, n);
+    }
+    return [...lines.values()];
+  }
+  function brickLinkXml(m) {
+    const lines = orderLines(m).filter(l => l.id);
+    return '<?xml version="1.0" encoding="UTF-8"?>\n<INVENTORY>\n' + lines.map(l =>
+      `  <ITEM><ITEMTYPE>P</ITEMTYPE><ITEMID>${l.id}</ITEMID><COLOR>${BL_COLORS[l.color]}</COLOR><MINQTY>${l.qty}</MINQTY></ITEM>`
+    ).join('\n') + '\n</INVENTORY>\n';
+  }
+  function partsCsv(m) {
+    const lines = orderLines(m);
+    return 'qty,part,description,colour,bricklink_colour_id,note\n' + lines.map(l =>
+      [l.qty, l.id || '', `${l.kind} ${l.size.replace('x', ' x ')}`, COLORS[l.color][0], BL_COLORS[l.color], l.note]
+        .map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')
+    ).join('\n') + '\n';
+  }
+  function download(filename, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = filename; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  /* ---------- Geocoding via Nominatim ---------- */
+  async function geocode(q) {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(q)}`, {
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const [hit] = await r.json();
+    return hit || null;
+  }
+
+  /* ---------- App State & DOM ---------- */
+  const $ = id => document.getElementById(id);
+  const cv = $('c'), ctx = cv.getContext('2d');
+  const FALLBACK_PLACE = { lat: 52.2497, lon: 21.0122, name: 'Warsaw Courtyard (Offline Preview)' };
+  const state = {
+    requested: { lat: 52.2497, lon: 21.0122, name: 'Warsaw Old Town' },
+    size: 24, palette: 'architectural',
+    view: 0, step: 1, all: true,
+    data: null, dataFor: '', model: null, steps: [],
+    bookletDirty: true, bookletOpen: false,
+    mode: 'block', room: 0, // Rooms mode shows the hand-built models from brick-room/models.js
+  };
+  const rooms = () => state.mode === 'rooms';
+  const activePlace = () => (state.data && state.data.fallback) ? FALLBACK_PLACE : state.requested;
+  const placeKey = (p, size) => `${p.lat.toFixed(5)},${p.lon.toFixed(5)},${size}`;
+
+  let loadId = 0, retryWith = null;
+  const esc = s => String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+  const slug = () => ((rooms() ? MODELS[state.room].name : activePlace().name) || 'brick-block').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'brick-block';
+
+  function setStatus(msg, kind = '', retry = null) {
+    $('status').textContent = msg;
+    if (kind) $('msg').dataset.state = kind; else delete $('msg').dataset.state;
+    if (!retry && document.activeElement === $('retry')) cv.focus();
+    retryWith = retry; $('retry').hidden = !retry;
+  }
+  $('retry').onclick = () => retryWith?.();
+
+  // Controls that rebuild or export state.model stay off while a load or a booklet build is in flight,
+  // so a palette click or export mid-load can't mix the incoming place with the outgoing model.
+  let loading = false, bookletBusy = false;
+  function syncModelControls() {
+    document.querySelectorAll('#sizes button, #palettes button, #png, #xml, #csv, #copy, #open-booklet, #b-xml, #b-print')
+      .forEach(b => (b.disabled = loading || bookletBusy));
+  }
+  function setBusy(on) {
+    loading = on;
+    $('search').setAttribute('aria-busy', String(on));
+    $('retry').disabled = on;
+    cv.classList.toggle('loading', on);
+    document.querySelectorAll('#search button, #presets button').forEach(b => (b.disabled = on));
+    syncModelControls();
+  }
+
+  function updateHashAndLinks() {
+    if (rooms()) { history.replaceState(null, '', `#mode=rooms&m=${state.room}`); return; }
+    const cfg = SIZE_CFG[state.size];
+    const req = state.requested;
+    history.replaceState(null, '', `#${req.lat.toFixed(5)},${req.lon.toFixed(5)},${state.size},${state.palette},${encodeURIComponent(req.name)}`);
+    $('diorama-link').href = `../diorama/index.html#${req.lat.toFixed(5)},${req.lon.toFixed(5)},${cfg.dioramaR},${encodeURIComponent(req.name)}`;
+  }
+
+  function draw(target = ctx, px = cv.width, bgOverride = null) {
+    if (!state.model) return;
+    const bg = bgOverride || getComputedStyle(document.body).getPropertyValue('--field').trim() || '#f4f2ed';
+    drawModel(target, px, state.model, {
+      view: state.view,
+      all: state.all,
+      zStep: state.steps[state.step - 1] ?? 0,
+      bg,
+    });
+  }
+
+  function renderPartsList(ul, list) {
+    ul.replaceChildren(...partsList(list).map(({ b, n }) => {
+      const li = document.createElement('li');
+      const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = COLORS[b.c][1];
+      const label = document.createElement('span'); label.textContent = `${COLORS[b.c][0]} ${partName(b)}`;
+      const qty = document.createElement('span'); qty.className = 'qty'; qty.textContent = `×${n}`;
+      li.append(sw, label, qty);
+      return li;
+    }));
+  }
+
+  function updateUI() {
+    const m = state.model;
+    if (!m) return;
+    const total = m.bricks.length;
+    const inv = partsList(m.bricks);
+    const nSteps = state.steps.length;
+    const room = rooms(), unit = room ? 'parts' : 'bricks';
+
+    $('st-bricks').textContent = total.toLocaleString();
+    $('st-unique').textContent = inv.length;
+    $('st-steps').textContent = nSteps;
+    $('st-steps-label').textContent = room ? 'Steps' : 'Layers';
+    $('st-bricks-label').textContent = room ? 'Parts' : 'Bricks';
+    $('st-size').textContent = `${m.w}×${m.d}`;
+    $('angle').textContent = `${state.view * 90}°`;
+
+    $('step').max = Math.max(1, nSteps);
+    $('step').value = state.step;
+    $('stepno').textContent = state.all ? '✓' : String(state.step);
+    $('steptotal').textContent = `of ${nSteps}`;
+    $('all').setAttribute('aria-pressed', String(state.all));
+    $('prev').disabled = !state.all && state.step <= 1;
+    $('next').disabled = !state.all && state.step >= nSteps;
+
+    const curZ = state.steps[state.step - 1] ?? 0;
+    const now = state.all ? m.bricks : m.bricks.filter(b => b.z === curZ);
+    const stepInv = partsList(now);
+    $('steptitle').textContent = state.all ? 'All pieces'
+      : room ? `Step ${state.step}` : `Layer ${state.step} · ${curZ === 0 ? 'Baseplate' : `z=${curZ}`}`;
+    $('stepcount').textContent = `${now.length} ${unit} (${stepInv.length} types)`;
+    renderPartsList($('stepparts'), now);
+
+    $('totalcount').textContent = `· ${total} ${unit}`;
+    $('summary-note').textContent = room
+      ? `${total} parts across ${inv.length} unique part types (${m.w} × ${m.d} studs).`
+      : `${total} total bricks across ${inv.length} unique part types (${state.size} × ${state.size} studs, ${PALETTES[state.palette].label}). Build on a ${SIZE_CFG[state.size].base} baseplate.`;
+    renderPartsList($('allparts'), m.bricks);
+
+    if (room) cv.setAttribute('aria-label', state.all
+      ? `${m.name}, finished model, ${total} parts.`
+      : `${m.name}, step ${state.step} of ${nSteps}: adds ${now.length} parts.`);
+    else {
+      const place = activePlace();
+      cv.setAttribute('aria-label', state.all
+        ? `Isometric brick block of ${place.name}, ${state.size} by ${state.size} studs, ${total} bricks.`
+        : `Isometric brick block of ${place.name}, layer ${state.step} of ${nSteps}: adds ${now.length} bricks.`);
+    }
+    draw();
+  }
+
+  function rebuildModel(resetStep = false) {
+    if (!state.data || rooms()) return;
+    const place = activePlace();
+    state.model = voxelize(state.data, state.size, state.palette, place.name);
+    state.steps = buildSteps(state.model);
+    if (resetStep) { state.step = 1; state.all = true; }
+    else state.step = Math.min(state.steps.length, Math.max(1, state.step));
+    state.bookletDirty = true;
+    updateHashAndLinks();
+    updateUI();
+    const cfg = SIZE_CFG[state.size];
+    if (state.data.fallback) {
+      const req = state.requested;
+      setStatus(`Offline preview · built-in Warsaw courtyard block (${state.model.bricks.length} bricks).`, 'fallback', () => loadPlace(req.lat, req.lon, req.name));
+    } else if (!$('msg').dataset.state) {
+      const bCount = state.data.buildings.length;
+      setStatus(bCount
+        ? `${place.name} · ${bCount} buildings mapped into ${state.model.bricks.length} bricks (${cfg.R * 2} m).`
+        : `${place.name} has few mapped buildings here · try a denser block or another preset.`);
+    }
+    if (state.bookletOpen) buildBooklet();
+  }
+
+  async function loadPlace(lat, lon, name) {
+    state.requested = { lat, lon, name };
+    const id = ++loadId;
+    const cfg = SIZE_CFG[state.size];
+    setBusy(true);
+    setStatus(`Loading ${name}…`, 'loading');
+    updateHashAndLinks();
+    let data;
+    try {
+      const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000));
+      data = await Promise.race([loadArea(lat, lon, cfg.R), timeout]);
+    } catch {
+      // Only a failed or slow map download falls back to the offline block (rebuildModel sets its status)
+      data = fallbackBlock(cfg.R);
+    }
+    if (id !== loadId) return;
+    try {
+      state.data = data;
+      state.dataFor = placeKey({ lat, lon }, state.size);
+      rebuildModel(true);
+      const bCount = data.buildings.length;
+      if (!data.fallback) setStatus(bCount
+        ? `${name} · ${bCount} buildings mapped into ${state.model.bricks.length} bricks (${cfg.R * 2} m).`
+        : `${name} has few mapped buildings here · try a denser block or another preset.`);
+    } catch (e) {
+      console.error(e);
+      setStatus(`Couldn't build the brick model for ${name} (${e.message}).`, 'error', () => loadPlace(lat, lon, name));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /* ---------- Controls wiring ---------- */
+  for (const [n, la, lo] of PRESETS) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = n;
+    b.onclick = () => loadPlace(la, lo, n);
+    $('presets').append(b);
+  }
+
+  for (const [key, pal] of Object.entries(PALETTES)) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'pal-btn'; b.dataset.pal = key;
+    b.setAttribute('aria-pressed', String(key === state.palette));
+    const dots = document.createElement('span'); dots.className = 'pal-dots';
+    for (const ck of pal.swatches) {
+      const i = document.createElement('i'); i.style.background = COLORS[ck][1]; dots.append(i);
+    }
+    const lbl = document.createElement('span'); lbl.textContent = pal.label;
+    b.append(dots, lbl);
+    b.onclick = () => {
+      state.palette = key;
+      document.querySelectorAll('#palettes button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.pal === key)));
+      rebuildModel(false);
+    };
+    $('palettes').append(b);
+  }
+
+  document.querySelectorAll('#sizes button').forEach(btn => {
+    btn.onclick = () => {
+      const nextSize = +btn.dataset.size;
+      if (nextSize === state.size) return;
+      state.size = nextSize;
+      document.querySelectorAll('#sizes button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.size === nextSize)));
+      const req = state.requested;
+      loadPlace(req.lat, req.lon, req.name);
+    };
+  });
+
+  $('search').addEventListener('submit', async e => {
+    e.preventDefault();
+    const q = $('q').value.trim();
+    if (!q) return;
+    const id = ++loadId;
+    setBusy(true);
+    setStatus(`Searching for “${q}”…`, 'loading');
+    try {
+      const hit = await geocode(q);
+      if (id !== loadId) return; // switched to Rooms (or started another load) meanwhile
+      setBusy(false);
+      if (!hit) return setStatus(`Nothing found for “${q}”. Try a street with its city.`, 'warn');
+      loadPlace(+hit.lat, +hit.lon, hit.name || hit.display_name.split(',')[0]);
+    } catch {
+      if (id !== loadId) return;
+      setBusy(false);
+      setStatus(`Place search unavailable right now. Showing ${activePlace().name}.`, 'warn', () => $('search').requestSubmit());
+    }
+  });
+
+  const goStep = n => {
+    if (!state.steps.length) return;
+    state.all = false;
+    state.step = Math.min(state.steps.length, Math.max(1, n));
+    updateUI();
+  };
+  $('prev').onclick = () => goStep(state.all ? state.steps.length : state.step - 1);
+  $('next').onclick = () => goStep(state.all ? 1 : state.step + 1);
+  $('step').oninput = e => goStep(+e.target.value);
+  $('all').onclick = () => { state.all = !state.all; updateUI(); };
+
+  const turn = d => {
+    state.view = (state.view + d + 4) % 4;
+    state.bookletDirty = true;
+    $('angle').textContent = `${state.view * 90}°`;
+    draw();
+  };
+  $('rl').onclick = () => turn(-1);
+  $('rr').onclick = () => turn(1);
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && state.bookletOpen) { closeBooklet(); return; }
+    if (state.bookletOpen || e.target.closest('input, select, textarea')) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'ArrowRight') { goStep(state.all ? 1 : state.step + 1); e.preventDefault(); }
+    if (e.key === 'ArrowLeft') { goStep(state.all ? state.steps.length : state.step - 1); e.preventDefault(); }
+    if (e.key === '[') turn(-1);
+    if (e.key === ']') turn(1);
+  });
+
+  /* ---------- Exports: PNG, BrickLink XML, CSV, Copy ---------- */
+  $('png').onclick = () => {
+    if (!state.model) return;
+    const out = document.createElement('canvas'); out.width = out.height = 2000;
+    draw(out.getContext('2d'), 2000);
+    out.toBlob(b => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(b);
+      a.download = `brick-block-${slug()}${state.all ? '' : '-step-' + state.step}.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    });
+  };
+
+  const triggerXml = () => {
+    if (!state.model) return;
+    const xml = brickLinkXml(state.model);
+    const count = orderLines(state.model).filter(l => l.id).length;
+    download(`brick-block-${slug()}-bricklink.xml`, xml, 'application/xml');
+    const msg = `BrickLink XML saved (${count} part lines). Upload via Wanted List → Upload.`;
+    if (state.bookletOpen) $('b-status').textContent = msg;
+    else setStatus(msg);
+  };
+  $('xml').onclick = triggerXml;
+  $('b-xml').onclick = triggerXml;
+
+  $('csv').onclick = () => {
+    if (!state.model) return;
+    download(`brick-block-${slug()}-parts.csv`, partsCsv(state.model), 'text/csv');
+  };
+
+  let copyTimer;
+  $('copy').onclick = async e => {
+    if (!state.model) return;
+    const text = partsList(state.model.bricks).map(({ b, n }) => `${n}\t${COLORS[b.c][0]}\t${partName(b)}`).join('\n');
+    const btn = e.currentTarget;
+    try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; }
+    catch { btn.textContent = 'Copy failed'; }
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => (btn.textContent = 'Copy list'), 2000);
+  };
+
+  /* ---------- Built-in A4 Instruction Booklet (paginated at 30 unique parts/page) ---------- */
+  const iconCache = new Map();
+  function partIcon(b) {
+    const key = `${b.kind}|${Math.min(b.w, b.d)}x${Math.max(b.w, b.d)}|${b.c}`;
+    if (!iconCache.has(key)) {
+      const w = Math.max(b.w, b.d), d = Math.min(b.w, b.d);
+      const c = document.createElement('canvas'); c.width = c.height = 180;
+      drawModel(c.getContext('2d'), 180, { w, d, bricks: [{ x: 0, y: 0, z: 0, w, d, h: b.h, c: b.c, kind: b.kind }] }, { all: true, bg: '#ffffff' });
+      iconCache.set(key, c.toDataURL('image/png'));
+    }
+    return iconCache.get(key);
+  }
+  function renderStepImg(m, opts) {
+    const c = document.createElement('canvas'); c.width = c.height = 960;
+    drawModel(c.getContext('2d'), 960, m, { view: state.view, bg: '#ffffff', ...opts });
+    return c.toDataURL('image/jpeg', 0.9);
+  }
+  function partCardsHtml(list) {
+    return partsList(list).map(({ b, n }) =>
+      `<div class="part"><img src="${partIcon(b)}" alt=""><b>${n}×</b><span>${esc(COLORS[b.c][0])} ${esc(partName(b))}</span></div>`
+    ).join('');
+  }
+
+  // Split huge layers so each booklet step callout holds <= 12 unique part types (never overflows A4).
+  // Each step keeps its viewer layer number n and is part k of m within that layer.
+  function bookletSteps(m) {
+    const out = [];
+    buildSteps(m).forEach((z, li) => {
+      const first = out.length;
+      const indices = m.bricks
+        .map((b, i) => [b, i])
+        .filter(([b]) => b.z === z)
+        .sort(([a], [b]) => (a.y + a.x / 100) - (b.y + b.x / 100))
+        .map(([, i]) => i);
+      let chunk = [], uniq = new Set();
+      for (const idx of indices) {
+        const b = m.bricks[idx];
+        const k = `${b.kind}|${Math.min(b.w, b.d)}x${Math.max(b.w, b.d)}|${b.c}`;
+        if (chunk.length && ((!uniq.has(k) && uniq.size >= 12) || chunk.length >= 64)) {
+          out.push({ z, n: li + 1, parts: chunk });
+          chunk = []; uniq = new Set();
+        }
+        chunk.push(idx); uniq.add(k);
+      }
+      if (chunk.length) out.push({ z, n: li + 1, parts: chunk });
+      out.slice(first).forEach((st, k, arr) => { st.k = k + 1; st.m = arr.length; });
+    });
+    return out;
+  }
+
+  function ensureBooklet() {
+    if (!state.model || !state.bookletDirty || rooms()) return; // Rooms use brick-room/booklet.html
+    const m = state.model;
+    const bSteps = bookletSteps(m);
+    const nLayers = bSteps.length ? bSteps.at(-1).n : 0;
+    const inv = partsList(m.bricks);
+    const invPages = Math.ceil(inv.length / 30);
+    const place = activePlace();
+    const latStr = `${Math.abs(place.lat).toFixed(4)}°${place.lat >= 0 ? 'N' : 'S'}`;
+    const lonStr = `${Math.abs(place.lon).toFixed(4)}°${place.lon >= 0 ? 'E' : 'W'}`;
+    const cfg = SIZE_CFG[state.size];
+    const html = [];
+    let pageNo = 1;
+    const foot = (left, n) => `<div class="foot"><span>${esc(left)}</span><span>Page ${n}</span></div>`;
+
+    // 1. Cover page
+    html.push(`<section class="page cover">
+      <h1>${esc(m.name)}<span>.</span></h1>
+      <p class="coords">${latStr} · ${lonStr} · ${cfg.R * 2} M · ${esc(PALETTES[state.palette].label)}</p>
+      <div class="meta">
+        <div><b>${m.bricks.length}</b>bricks</div>
+        <div><b>${inv.length}</b>unique parts</div>
+        <div><b>${nLayers}</b>layers</div>
+        <div><b>${state.size} × ${state.size}</b>studs</div>
+      </div>
+      <img class="render" src="${renderStepImg(m, { all: true })}" alt="Finished brick model of ${esc(m.name)}">
+      ${foot('Brick Block · Creative Lab', pageNo++)}
+    </section>`);
+
+    // 2. Paginated Parts Inventory — strictly 30 unique parts per A4 page
+    for (let i = 0; i < inv.length; i += 30) {
+      const slice = inv.slice(i, i + 30);
+      const idx = i / 30 + 1;
+      html.push(`<section class="page">
+        <h2>Parts Inventory${invPages > 1 ? ` (${idx}/${invPages})` : ''}</h2>
+        <div class="inv">${slice.map(({ b, n }) =>
+          `<div class="part"><img src="${partIcon(b)}" alt=""><b>${n}×</b><span>${esc(COLORS[b.c][0])} ${esc(partName(b))}</span></div>`
+        ).join('')}</div>
+        <p class="inv-note">Showing ${i + 1}–${i + slice.length} of ${inv.length} unique part types (${m.bricks.length} bricks total). Recommended baseplate: ${cfg.base}.</p>
+        ${foot(`${m.name} · Parts Inventory`, pageNo++)}
+      </section>`);
+    }
+
+    // 3. Step-by-step build pages
+    const before = new Set();
+    bSteps.forEach(st => {
+      const now = new Set(st.parts);
+      const img = renderStepImg(m, { show: b => before.has(b.i) || now.has(b.i), fresh: b => now.has(b.i) });
+      // Same "Layer n" as the viewer's step scrubber; layers split across pages add "part k/m"
+      const label = `Layer ${st.n}${st.m > 1 ? ` · part ${st.k}/${st.m}` : ''}`;
+      html.push(`<section class="page">
+        <div class="head">
+          <div class="step-badge">
+            <div class="stepno-p">${st.n}</div>
+            <span class="steptag">${st.m > 1 ? `<span>Layer ${st.n} ·</span> <span>part ${st.k}/${st.m}</span>` : `<span>Layer ${st.n}</span>`}</span>
+          </div>
+          <div class="callout">${partCardsHtml(st.parts.map(i => m.bricks[i]))}</div>
+        </div>
+        <img class="render" src="${img}" alt="${label}: add ${st.parts.length} bricks">
+        ${foot(`${m.name} · Layer ${st.n} of ${nLayers}${st.m > 1 ? ` · part ${st.k}/${st.m}` : ''}`, pageNo++)}
+      </section>`);
+      st.parts.forEach(i => before.add(i));
+    });
+
+    $('pages').innerHTML = html.join('');
+    $('b-title').textContent = `${m.name} · Booklet`;
+    $('b-status').textContent = `${pageNo - 1} A4 pages · ${nLayers} layers · ${inv.length} unique parts`;
+    state.bookletDirty = false;
+  }
+
+  // Rendering the booklet blocks for ~1 s: show a busy state and yield a frame so it paints first
+  async function buildBooklet() {
+    if (!state.model || !state.bookletDirty || bookletBusy) return;
+    const btn = $('open-booklet');
+    bookletBusy = true; syncModelControls();
+    btn.textContent = 'Building booklet…';
+    btn.setAttribute('aria-busy', 'true'); $('booklet').setAttribute('aria-busy', 'true');
+    $('b-status').textContent = 'Building booklet…';
+    await new Promise(r => requestAnimationFrame(() => setTimeout(r)));
+    try { ensureBooklet(); }
+    finally {
+      bookletBusy = false; syncModelControls();
+      btn.textContent = 'Print Booklet';
+      btn.removeAttribute('aria-busy'); $('booklet').removeAttribute('aria-busy');
+    }
+  }
+  async function openBooklet() {
+    await buildBooklet();
+    if (rooms()) return;
+    state.bookletOpen = true;
+    $('viewer').hidden = true;
+    $('booklet').hidden = false;
+    window.scrollTo(0, 0);
+  }
+  function closeBooklet() {
+    state.bookletOpen = false;
+    $('booklet').hidden = true;
+    $('viewer').hidden = false;
+  }
+  $('open-booklet').onclick = openBooklet;
+  $('close-booklet').onclick = closeBooklet;
+  $('b-print').onclick = () => { ensureBooklet(); window.print(); };
+  window.addEventListener('beforeprint', ensureBooklet);
+
+  /* ---------- Modes: Street block (OSM voxelizer) or Rooms (hand-built models from brick-room/models.js) ---------- */
+  const LEDE = {
+    block: $('lede').textContent,
+    rooms: 'Rooms designed as buildable brick models, with step-by-step instructions and a parts list. Describe a room to Claude and it adds a new model here.',
+  };
+  function applyMode(mode) {
+    state.mode = mode;
+    document.body.dataset.mode = mode;
+    document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+    $('lede').textContent = LEDE[mode];
+    document.title = mode === 'rooms' ? 'Brick Block · Rooms' : 'Brick Block';
+    if (state.bookletOpen) closeBooklet();
+  }
+  function loadRoom(i) {
+    const m = MODELS[i];
+    state.room = i; $('model').value = String(i);
+    state.model = m; state.steps = buildSteps(m);
+    state.step = 1; state.all = true;
+    $('mnote').textContent = `${m.note} Build it on a ${m.base || '32 × 32'} baseplate (not in the list).`;
+    $('room-booklet').href = `../brick-room/booklet.html#m=${i}`;
+    updateHashAndLinks();
+    updateUI();
+  }
+  function toRooms(i) {
+    if (loading) { ++loadId; setBusy(false); } // drop an in-flight place load so it can't replace the room
+    applyMode('rooms');
+    setStatus('');
+    loadRoom(i);
+  }
+  function toBlock() {
+    applyMode('block');
+    const req = state.requested;
+    // Reuse the map already fetched for this place and size; otherwise fetch it
+    if (state.data && state.dataFor === placeKey(req, state.size)) rebuildModel(true);
+    else loadPlace(req.lat, req.lon, req.name);
+  }
+  // #mode=rooms&m=<index or name prefix>, the same m= the booklet uses
+  function roomsHash() {
+    const p = new URLSearchParams(location.hash.slice(1));
+    if (p.get('mode') !== 'rooms') return null;
+    const mv = (p.get('m') || '').toLowerCase();
+    const i = /^\d+$/.test(mv) && MODELS[+mv] ? +mv : mv ? MODELS.findIndex(m => m.name.toLowerCase().startsWith(mv)) : -1;
+    return { room: Math.max(0, i) };
+  }
+
+  MODELS.forEach((m, i) => $('model').add(new Option(m.name, i)));
+  $('model').onchange = e => loadRoom(+e.target.value);
+  document.querySelectorAll('#modes button').forEach(b => {
+    b.onclick = () => {
+      if (b.dataset.mode === state.mode) return;
+      if (b.dataset.mode === 'rooms') toRooms(state.room); else toBlock();
+    };
+  });
+
+  /* ---------- Init: canvas resolution, URL hash restore, theme reactivity ---------- */
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  cv.width = cv.height = Math.round(1000 * dpr);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => draw());
+
+  function parseHash() {
+    const raw = location.hash.slice(1);
+    if (!raw) return null;
+    const h = raw.split(',');
+    if (h.length < 4 || h[0] === '' || h[1] === '') return null;
+    const lat = +h[0], lon = +h[1];
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+    const size = [16, 24, 32].includes(+h[2]) ? +h[2] : 24;
+    const palette = PALETTES[h[3]] ? h[3] : 'architectural';
+    const rawName = h.slice(4).join(',');
+    let name = 'Street Block';
+    if (rawName) {
+      try { name = decodeURIComponent(rawName) || 'Street Block'; }
+      catch { name = rawName; }
+    }
+    return { lat, lon, size, palette, name };
+  }
+
+  function applyHash(isInit) {
+    const r = roomsHash();
+    if (r) {
+      if (isInit || !rooms() || r.room !== state.room) toRooms(r.room);
+      return;
+    }
+    const fromRooms = rooms();
+    const parsed = parseHash();
+    if (!parsed) {
+      if (isInit || fromRooms) toBlock();
+      return;
+    }
+    if (fromRooms) applyMode('block');
+    const req = state.requested;
+    const sameArea = !isInit && !loading && state.data && !state.data.fallback &&
+      Math.abs(parsed.lat - req.lat) < 1e-5 &&
+      Math.abs(parsed.lon - req.lon) < 1e-5 &&
+      parsed.size === state.size;
+    if (sameArea && !fromRooms && parsed.palette === state.palette && parsed.name === req.name) return;
+
+    state.size = parsed.size;
+    state.palette = parsed.palette;
+    document.querySelectorAll('#sizes button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.size === parsed.size)));
+    document.querySelectorAll('#palettes button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.pal === parsed.palette)));
+
+    if (sameArea) {
+      state.requested = { ...req, name: parsed.name };
+      rebuildModel(fromRooms);
+    } else {
+      loadPlace(parsed.lat, parsed.lon, parsed.name);
+    }
+  }
+
+  window.addEventListener('hashchange', () => applyHash(false));
+  applyHash(true);
+})();
+</script>
+</body>
+</html>
