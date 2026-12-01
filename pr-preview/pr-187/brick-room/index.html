@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<!-- Brick Room is now the Rooms mode of Brick Block. Old #m=<index or name> links keep their model. -->
+<script>
+const old = new URLSearchParams(location.hash.slice(1)); old.delete('mode');
+const rest = old.toString();
+location.replace('../brick-block/index.html#mode=rooms' + (rest ? '&' + rest : ''));
+</script>
+<meta http-equiv="refresh" content="0; url=../brick-block/index.html#mode=rooms">
+<link rel="canonical" href="../brick-block/index.html">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Brick Room</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  .wrap { max-width: 640px; margin: 0 auto; padding: 32px max(16px, 3vw) 64px; }
+  h1 { font: 400 clamp(52px, 7vw, 92px)/.85 var(--display); text-transform: uppercase; margin: 14px 0 12px; }
+  h1 span { color: var(--acc); }
+  p { color: var(--dim); margin: 0 0 20px; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <a class="back" href="../">← Creative Lab</a>
+  <h1>Brick<br>Room<span>.</span></h1>
+  <p>Brick Room is now the Rooms mode of Brick Block: the same room models, step-by-step view, parts list and booklet.</p>
+  <a class="btn primary" href="../brick-block/index.html#mode=rooms">Open Rooms in Brick Block</a>
+</main>
+</body>
+</html>
