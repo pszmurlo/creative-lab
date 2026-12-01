@@ -4,28 +4,26 @@
 
 <!-- One piece or one concern. If this does two things, split it. -->
 
-## Bar test (new pieces)
+## Bar test (new pieces / new modes)
 
 - **Engine:** <!-- what it computes -->
-- **Object:** <!-- what you print, cut, plot, play or hold -->
+- **Form:** <!-- what you print, cut, plot, keep or see in an unusual way -->
 - **Nobody else:** <!-- why no existing piece already does this -->
 
-## Self-score (1–5; needs 4+ on Innovation and Taste, nothing below 3)
+## Weakest spot
 
-| Value | Innovation | Taste | Technical | Access | Craft |
-|---|---|---|---|---|---|
-|  |  |  |  |  |  |
+<!-- Honest check against .github/QUALITY.md: which axis or edge case is weakest, or what trade-off did you accept? -->
 
 ## Checklist
 
 - [ ] One piece or one concern
-- [ ] `lab.css` + Anton / Space Mono; tokens and primitives, dark mode, 44px targets
+- [ ] `lab.css` + Anton / Space Mono; tokens and primitives, dark mode, 44px targets *(UI)*
 - [ ] No generated imagery; no new `shared/` code without a second consumer
-- [ ] Other pieces' storage keys: missing, old and corrupt data handled
-- [ ] Printed to PDF: page count, true size, dark mode prints as ink on paper
-- [ ] `thumbs/<slug>.webp` at 256×160, result state (new pieces)
-- [ ] No console errors; keyboard path works
+- [ ] Cross-piece storage keys handle missing, old and corrupt data *(if applicable)*
+- [ ] Printed to PDF: page count, true size, dark mode prints as ink on paper *(if printable)*
+- [ ] `thumbs/<slug>.webp` at 256×160, result state *(new pieces)*
+- [ ] No console errors; keyboard path works *(UI)*
 
 ## Evidence
 
-<!-- Screenshots: desktop + phone, light + dark. PDF or photo of the output. What you checked at the edges, and what you couldn't check. -->
+<!-- UI / new pieces: screenshots (desktop + phone, light + dark) and PDF/photo if printable. All PRs: edge cases checked, and what you couldn't test (iOS Safari, printer/plotter, screen reader). -->
