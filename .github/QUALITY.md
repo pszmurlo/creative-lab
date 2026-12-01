@@ -8,6 +8,8 @@ A piece earns its row by doing **one thing exceptionally well**. It can be visua
 
 In Scanimation Studio, slide the striped sheet and a still print moves. In City Score, press Play to hear a building ring as the playhead crosses it. A still image can make its whole case in one frame. For other examples you can print or build, try Paper Sundial, Shadow Plotter, Punch-Card Box and Brick Block in the [gallery](https://pszmurlo.github.io/creative-lab/).
 
+Before building a **new piece**, check the gallery: if an existing piece already does this, make it a mode of that piece.
+
 For a **new mode**, show what someone can now do in the existing piece and why it belongs there. **Maintenance PRs** (bug fixes, accessibility, shared styles, gallery upkeep and docs) skip the creative prompt. Describe the problem and how you verified the change.
 
 ## Ready to ship
