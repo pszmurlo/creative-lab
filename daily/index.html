@@ -119,7 +119,7 @@
     .task input[type=checkbox] { width: 11pt; height: 11pt; accent-color: #000; }
     .task.done label { color: #555; }
   }
-  /* Off the gallery list, still reachable: Morning Slip, Desk and Life Almanac read this page's notes */
+  /* Off the gallery list, still reachable: Morning Slip (slip and Screen views) and Life Almanac read this page's notes */
   .retired { margin: 4px 0 0; color: var(--dim); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
 </style>
 </head>
@@ -485,7 +485,7 @@ $('import').onchange = async e => {
   e.target.value = '';
 };
 // Another tab wrote: reload the data (but never under the cursor)
-// A note still waiting for its save keeps this tab's text, so a task toggled in Desk meanwhile can't undo the typing
+// A note still waiting for its save keeps this tab's text, so a task toggled in Morning Slip's Screen view meanwhile can't undo the typing
 addEventListener('storage', e => {
   if (e.key !== 'daily-page') return;
   try {
