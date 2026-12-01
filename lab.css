@@ -79,3 +79,8 @@ button:disabled, .btn[aria-disabled=true] { opacity: .4; cursor: not-allowed; po
 
 /* Keyboard shortcut hints mean nothing on touch */
 @media (hover: none) { .kbd-hint { display: none; } }
+
+/* ---------- View Transitions (progressive enhancement) ---------- */
+@view-transition { navigation: auto; }
+::view-transition-old(root),
+::view-transition-new(root) { animation-duration: 240ms; animation-timing-function: cubic-bezier(.23, 1, .32, 1); }

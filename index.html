@@ -8,6 +8,8 @@
 <title>Creative Lab</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
 <link rel="stylesheet" href="lab.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
   /* Layout: a numbered index of experiments, newest on top, one row per piece */
   .wrap { max-width: 980px; margin: 0 auto; padding: 40px max(16px, 4vw) 80px; }
@@ -166,5 +168,10 @@
       <span class="tag">webcam · canvas</span></a></li>
   </ol>
 </main>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => { navigator.serviceWorker.register("./sw.js").catch(() => {}); });
+}
+</script>
 </body>
 </html>
