@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#f7f4eb">
 <title>The Impossible Group Photo · Creative Lab</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap">
 <link rel="stylesheet" href="../lab.css">
 <link rel="stylesheet" href="booth.css">
 <script type="module" src="booth.js"></script>
 </head>
 <body>
-<header class="mast"><a class="back" href="../">← Creative Lab</a><span>Photo booth <b>№ 27</b></span></header>
+<header class="mast"><a class="back" href="../">← Creative Lab</a><span>Photo booth <b>№ 29</b></span></header>
 <main>
   <section id="home" class="spread">
     <div class="intro">
-      <h1>The Impossible<br><em>Group Photo.</em></h1>
+      <h1>The Impossible<br>Group Photo<span>.</span></h1>
       <p>A portrait made one person at a time. Match the sliver of the last pose, pass it on, then unfold the whole group.</p>
       <fieldset><legend>Choose your strip</legend>
         <div class="choices">
@@ -22,15 +22,15 @@
           <label><input type="radio" name="size" value="4"><span>Four people<small>Pass the device</small></span></label>
         </div>
       </fieldset>
-      <button class="action" id="start">Start posing <span aria-hidden="true">→</span></button>
-      <button class="link" id="open-file">Open a handoff file</button>
+      <button class="action primary" type="button" id="start">Start posing <span aria-hidden="true">→</span></button>
+      <button class="link" type="button" id="open-file">Open a handoff file</button>
       <input id="handoff-file" type="file" accept=".pose,application/json" hidden>
     </div>
     <figure class="tabletop">
-      <div class="paper-demo" role="img" aria-label="Four friends reach across the folds of a black-and-white accordion portrait">
+      <div class="paper-demo" role="img" aria-label="Staged sample: four people reach across the folds of a black-and-white accordion portrait">
         <div><i></i><span>01</span></div><div><i></i><span>02</span></div><div><i></i><span>03</span></div><div><i></i><span>04</span></div>
       </div>
-      <figcaption><span>Sample strip</span><span>4 frames / 3 folds</span></figcaption>
+      <figcaption><span>Staged sample</span><span>4 frames / 3 folds</span></figcaption>
     </figure>
   </section>
   <section id="booth" hidden aria-labelledby="turn-title">
@@ -40,12 +40,12 @@
         <h2 id="turn-title" tabindex="-1">Strike a pose.</h2>
         <p id="direction"></p>
         <div id="sources" class="buttons">
-          <button id="camera">Use camera</button><button id="upload">Upload photo</button>
+          <button id="camera" type="button">Use camera</button><button id="upload" type="button">Upload photo</button><button id="use-sample" type="button">Staged sample</button>
           <input type="file" id="photo" accept="image/*" hidden>
         </div>
-        <button id="capture" class="action">Seal this pose <span aria-hidden="true">→</span></button>
-        <button id="next" class="action" hidden></button>
-        <button id="save-file" hidden>Download handoff file</button>
+        <button id="capture" class="action primary" type="button">Seal this pose <span aria-hidden="true">→</span></button>
+        <button id="next" class="action primary" type="button" hidden></button>
+        <button id="save-file" type="button" hidden>Download handoff file</button>
       </div>
       <div class="tabletop station">
         <div id="frame-holder">
@@ -59,11 +59,12 @@
   </section>
   <section id="result" hidden aria-labelledby="result-title">
     <div class="result-head"><div><p class="folio">The finished strip</p><h2 id="result-title" tabindex="-1">All together.</h2></div>
-    <div class="buttons"><button id="restart">New strip</button><button class="action" id="print">Print accordion</button></div></div>
+    <div class="buttons"><button id="restart" type="button">New strip</button><button class="action primary" type="button" id="print">Print accordion</button></div></div>
     <div id="portrait"></div>
     <p class="print-note">Cut around the strip. Fold along the numbered seams, alternating mountain and valley.</p>
   </section>
-  <p id="status" role="status" aria-live="polite"></p>
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+  <p class="credit">The staged sample is an AI-generated photo cut into exact quarters, so its poses always meet. Real captures won’t line up as neatly: that’s the game.</p>
 </main>
 </body>
 </html>

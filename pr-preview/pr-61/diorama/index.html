@@ -28,6 +28,7 @@
   form, fieldset { display: grid; gap: 8px; margin: 0 0 18px; border: 0; padding: 0; }
   label, legend { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 0; }
   .row { display: flex; gap: 8px; }
+  .actions { flex-wrap: wrap; }
   input[type=search], select { flex: 1; min-width: 0; font: 14px var(--mono); color: var(--fg); background: var(--field);
           border: 2px solid var(--line); padding: 8px 10px; border-radius: 0; }
   input[type=range] { width: 100%; accent-color: var(--acc); }
@@ -102,8 +103,9 @@
       <label for="hx">Height <span id="hxv"></span></label>
       <input id="hx" type="range" min="1" max="3" step="0.1" value="1.4">
     </fieldset>
-    <div class="row">
+    <div class="row actions">
       <button type="button" id="save">Save PNG</button>
+      <a class="btn" id="hear" href="../city-score/index.html">Hear this block →</a>
     </div>
     <p class="credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Tiles from <a href="https://openfreemap.org">OpenFreeMap</a>, search by <a href="https://nominatim.org">Nominatim</a>.</p>
   </div>
@@ -178,7 +180,7 @@ function draw(target = ctx, scaleTo = cv.width / W) {
   d.green.forEach(r => flat(r, S.green));
   d.water.forEach(r => flat(r, S.water));
   for (const r of d.roads) {
-    const w = ROAD_W[r.cls] ?? 5;
+    const w = Object.hasOwn(ROAD_W, r.cls) ? ROAD_W[r.cls] : 5;
     const [ax, ay] = Pg(r.a, 0), [bx, by] = Pg(r.b, 0);
     c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by);
     c.strokeStyle = r.cls === 'rail' || r.cls === 'transit' ? S.line : S.road;
@@ -258,29 +260,67 @@ for (const [n, la, lo] of PRESETS) {
 }
 for (const [k, v] of Object.entries(STYLES)) $('style').add(new Option(v.label, k));
 
+const RADII = [120, 200, 320];
+function parseNum(v) {
+  if (v == null) return NaN;
+  const s = String(v).trim();
+  if (!s) return NaN;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : NaN;
+}
+function safeDecode(s) { try { return decodeURIComponent(s); } catch { return null; } }
+const MAX_LAT = 85.05; // web-map tiles stop here; nearer the poles the tile range blows up
+function parseHash(hashStr) {
+  const raw = (hashStr || '').replace(/^#/, '').trim();
+  if (!raw || safeDecode(raw) === null) return null;
+  if (/(?:^|&)lat=/.test(raw)) {
+    const p = new URLSearchParams(raw);
+    const lat = parseNum(p.get('lat')), lon = parseNum(p.get('lon'));
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > MAX_LAT || Math.abs(lon) > 180) return null;
+    const r = parseNum(p.get('r'));
+    const R = RADII.includes(r) ? r : 200;
+    const name = (p.get('n') ?? '').trim() || 'Somewhere';
+    return { lat, lon, R, name };
+  }
+  const parts = raw.split(',');
+  if (parts.length < 2) return null;
+  const lat = parseNum(parts[0]), lon = parseNum(parts[1]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > MAX_LAT || Math.abs(lon) > 180) return null;
+  const r = parts.length >= 3 ? parseNum(parts[2]) : NaN;
+  const R = RADII.includes(r) ? r : 200;
+  const rawName = parts.slice(3).join(',');
+  const decoded = rawName ? safeDecode(rawName) : '';
+  if (decoded === null) return null;
+  return { lat, lon, R, name: decoded.trim() || 'Somewhere' };
+}
+function updateBridge() {
+  $('hear').href = '../city-score/index.html#' + new URLSearchParams({ lat: state.lat.toFixed(5), lon: state.lon.toFixed(5), r: state.R, n: state.name });
+}
+
 let loadId = 0, raf = 0;
 const redraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => draw()); };
-async function go(lat, lon, name) {
-  Object.assign(state, { lat, lon, name });
+async function go(lat, lon, name, R = state.R) {
   const id = ++loadId;
   busy(true);
   status(`Loading ${name}…`, 'loading');
   try {
-    const data = await loadArea(lat, lon, state.R);
+    const data = await loadArea(lat, lon, R);
     if (id !== loadId) return;
-    state.data = data;
+    Object.assign(state, { lat, lon, name, R, data });
+    $('radius').value = R;
     status(`${data.buildings.length} building pieces, ${data.roads.length} road segments.`);
-    cv.setAttribute('aria-label', `Isometric diorama of ${name}, ${state.R * 2} metres across, with ${data.buildings.length} buildings.`);
-    history.replaceState(null, '', `#${lat.toFixed(5)},${lon.toFixed(5)},${state.R},${encodeURIComponent(name)}`);
+    cv.setAttribute('aria-label', `Isometric diorama of ${name}, ${R * 2} metres across, with ${data.buildings.length} buildings.`);
+    history.replaceState(null, '', `#${lat.toFixed(5)},${lon.toFixed(5)},${R},${encodeURIComponent(name)}`);
+    updateBridge();
     redraw();
-  } catch (e) { if (id === loadId) status(`Couldn’t load ${name}. ${why(e)}`, 'error', () => go(lat, lon, name)); }
+  } catch (e) { if (id === loadId) { $('radius').value = state.R; status(`Couldn’t load ${name}. ${why(e)}`, 'error', () => go(lat, lon, name, R)); } }
   finally { if (id === loadId) busy(false); }
 }
 // Disable Go and the presets while a place loads, so clicks can't stack Overpass/Nominatim calls
 function busy(on) { $('search').setAttribute('aria-busy', on); $('retry').disabled = on; cv.classList.toggle('loading', on); document.querySelectorAll('#search button, #presets button').forEach(b => (b.disabled = on)); }
 
 async function search(q) {
-  ++loadId; // a search supersedes any place still loading
+  const id = ++loadId; // a search supersedes any place still loading
   busy(true);
   status(`Searching for “${q}”…`, 'loading');
   let hit;
@@ -289,9 +329,13 @@ async function search(q) {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     [hit] = await r.json();
   } catch (e) {
-    busy(false);
-    return status(`Couldn’t search for “${q}”. ${e?.name === 'TimeoutError' ? 'The place search took too long to answer.' : e instanceof TypeError ? 'The place search can’t be reached; check your connection.' : 'The place search had a problem.'}`, 'error', () => search(q));
+    if (id === loadId) {
+      busy(false);
+      status(`Couldn’t search for “${q}”. ${e?.name === 'TimeoutError' ? 'The place search took too long to answer.' : e instanceof TypeError ? 'The place search can’t be reached; check your connection.' : 'The place search had a problem.'}`, 'error', () => search(q));
+    }
+    return;
   }
+  if (id !== loadId) return;
   busy(false);
   if (!hit) return status(`Nothing found for “${q}”. Try a street with its city.`, 'warn');
   go(+hit.lat, +hit.lon, hit.name || hit.display_name.split(',')[0]);
@@ -300,7 +344,7 @@ $('search').addEventListener('submit', e => {
   e.preventDefault();
   const q = $('q').value.trim(); if (q) search(q);
 });
-$('radius').onchange = e => { state.R = +e.target.value; go(state.lat, state.lon, state.name); };
+$('radius').onchange = e => { go(state.lat, state.lon, state.name, +e.target.value); };
 $('style').onchange = e => { state.style = e.target.value; redraw(); };
 const setRot = v => { state.rot = ((Math.round(v) % 360) + 360) % 360; $('rot').value = state.rot; $('rotv').textContent = `${state.rot}°`; redraw(); };
 $('rot').oninput = e => setRot(+e.target.value);
@@ -327,13 +371,15 @@ $('save').onclick = () => {
   out.toBlob(b => { a.href = URL.createObjectURL(b); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
 };
 
-// Start: place from the URL hash if there is one, otherwise the first preset
-sizeCanvas(); setRot(state.rot); setHx(state.hx);
-const h = location.hash.slice(1).split(',');
-if (h.length >= 3 && isFinite(h[0]) && isFinite(h[1])) {
-  state.R = [120, 200, 320].includes(+h[2]) ? +h[2] : 200; $('radius').value = state.R;
-  go(+h[0], +h[1], decodeURIComponent(h.slice(3).join(',') || 'Somewhere'));
-} else go(state.lat, state.lon, state.name);
+// Start: place from the URL hash if valid (supports both #lat,lon,R,name and #lat=&lon=&r=&n=), otherwise the first preset
+function applyHash(fallback) {
+  const p = parseHash(location.hash);
+  if (p) { $('radius').value = p.R; go(p.lat, p.lon, p.name, p.R); }
+  else if (fallback) { updateBridge(); go(state.lat, state.lon, state.name, state.R); }
+}
+sizeCanvas(); setRot(state.rot); setHx(state.hx); updateBridge();
+window.addEventListener('hashchange', () => applyHash(false));
+applyHash(true);
 document.fonts.ready.then(redraw);
 </script>
 </body>

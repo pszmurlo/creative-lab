@@ -57,8 +57,8 @@ async function beginTurn() {
   $('turn-count').textContent = 'Person ' + (index + 1) + ' of ' + size;
   $('turn-title').textContent = index ? 'Meet the edge.' : 'Strike a pose.';
   $('direction').textContent = index
-    ? 'Line up with the sliver on the left. Use your camera, upload a photo, or seal the sample pose.'
-    : 'Reach toward the right edge for the next person. Use your camera, upload a photo, or seal the sample pose.';
+    ? 'Line up with the sliver on the left. Use your camera, upload a photo, or seal the staged sample.'
+    : 'Reach toward the right edge for the next person. Use your camera, upload a photo, or seal the staged sample.';
   $('sources').hidden = $('capture').hidden = $('frame-holder').hidden = false;
   $('next').hidden = $('save-file').hidden = $('closed').hidden = true;
   $('sliver').hidden = index === 0;
@@ -67,22 +67,29 @@ async function beginTurn() {
     // Copy only the last tenth into the viewfinder; the sealed frame stays off-screen.
     edge.getContext('2d').drawImage(poses[index - 1], width - edge.width, 0, edge.width, height, 0, 0, edge.width, height);
   }
-  ctx.clearRect(0, 0, width, height);
-  $('source-name').textContent = 'Loading sample';
   $('frame-count').textContent = 'Frame 0' + (index + 1) + ' / 0' + size;
-  setReady(false);
   focusTitle('turn-title');
+  await loadSample(request);
+}
+
+// The staged sample: a pre-cut quarter of sample.webp, so its poses always meet the sliver.
+async function loadSample(request = ++mediaRequest) {
+  stopCamera();
+  ctx.clearRect(0, 0, width, height);
+  $('source-name').textContent = 'Loading staged sample';
+  setReady(false);
   try {
     await sample.decode();
     if (request !== mediaRequest) return;
     const quarter = sample.naturalWidth / 4;
-    ctx.drawImage(sample, index * quarter, 0, quarter, sample.naturalHeight, 0, 0, width, height);
-    $('source-name').textContent = 'Sample pose';
+    ctx.drawImage(sample, poses.length * quarter, 0, quarter, sample.naturalHeight, 0, 0, width, height);
+    $('source-name').textContent = 'Staged sample';
     setReady(true);
   } catch {
     if (request === mediaRequest) $('source-name').textContent = 'Choose camera or photo';
   }
 }
+$('use-sample').onclick = () => { $('status').textContent = ''; loadSample(); };
 
 $('start').onclick = () => {
   size = Number(document.querySelector('[name=size]:checked').value);
@@ -110,14 +117,19 @@ $('camera').onclick = async () => {
     setReady(true);
     stream.getVideoTracks()[0].onended = () => {
       if (stream !== opened) return;
+      // The preview canvas still holds whatever was there before the camera opened, so sealing
+      // now would capture a stale frame. Block it until a new source is chosen.
+      ++mediaRequest;
       stopCamera();
-      $('source-name').textContent = 'Still preview';
-      $('status').textContent = 'Camera disconnected. Use the preview or upload a photo.';
+      ctx.clearRect(0, 0, width, height);
+      setReady(false);
+      $('source-name').textContent = 'Camera disconnected';
+      $('status').textContent = 'The camera disconnected. Reconnect it, upload a photo, or use the staged sample.';
     };
   } catch {
     if (request !== mediaRequest) return;
     stopCamera();
-    $('status').textContent = 'Camera unavailable. Upload a photo or use the sample pose.';
+    $('status').textContent = 'Camera unavailable. Upload a photo or use the staged sample.';
   }
 };
 
@@ -147,8 +159,13 @@ $('photo').onchange = async event => {
 
 $('capture').onclick = () => {
   if (!ready) return;
+  const live = stream?.getVideoTracks()[0];
+  if (!video.hidden && (!video.videoWidth || live?.readyState !== 'live')) {
+    $('status').textContent = 'The camera has no picture yet. Wait a moment, or upload a photo.';
+    return;
+  }
   ++mediaRequest;
-  if (!video.hidden && video.videoWidth) paint(video, true);
+  if (!video.hidden) paint(video, true);
   stopCamera();
   const frame = document.createElement('canvas');
   frame.width = width;
