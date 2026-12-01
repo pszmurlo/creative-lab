@@ -83,10 +83,36 @@ el('share').onclick = async () => {
   }
 };
 
+// The capture waits for the clap itself instead of a fixed window that starts with the prompt.
+// A prompt read by a screen reader, or a slow reaction, used to eat into that window.
+const TAIL_MS = 1600;      // keep recording this long after the clap so the reflections are captured
+const GIVE_UP_MS = 10000;  // stop listening if no clap arrives
+
 function releaseMic(session) {
   clearTimeout(session.timer);
+  clearInterval(session.listen);
   if (session.recorder?.state === 'recording') session.recorder.stop();
   session.stream?.getTracks().forEach(track => track.stop());
+  if (session.ctx && session.ctx.state !== 'closed') session.ctx.close().catch(() => {});
+}
+
+// Watch the live input and call onClap at the first sharp peak well above the room's noise floor.
+function listenForClap(session, onClap) {
+  const ctx = session.ctx;
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 1024;
+  ctx.createMediaStreamSource(session.stream).connect(analyser);
+  const frame = new Float32Array(analyser.fftSize);
+  const started = performance.now();
+  let floor = 0;
+  session.listen = setInterval(() => {
+    analyser.getFloatTimeDomainData(frame);
+    let peak = 0;
+    for (const v of frame) peak = Math.max(peak, Math.abs(v));
+    const settling = performance.now() - started < 250;
+    if (settling || peak < floor * 2) floor = Math.max(floor * .95, peak);
+    if (!settling && peak > Math.max(.06, floor * 8)) { clearInterval(session.listen); onClap(); }
+  }, 20);
 }
 
 function cancelCapture() {
@@ -101,7 +127,8 @@ function cancelCapture() {
 async function capture() {
   if (recording) return cancelCapture();
   player.pause();
-  const session = {};
+  // Created inside the click so Safari lets it run; it only listens, nothing is played through it
+  const session = {ctx: new AudioContext()};
   recording = session;
   controls();
   el('capture-status').textContent = 'Waiting for microphone permission…';
@@ -119,13 +146,20 @@ async function capture() {
       recorder.onstop = () => resolve(new Blob(chunks, {type: recorder.mimeType}));
       recorder.onstart = () => {
         if (recording !== session) return;
-        el('capture-status').textContent = 'Clap once now, then let the room go quiet.';
-        session.timer = setTimeout(() => releaseMic(session), 3200);
+        el('capture-status').textContent = 'Listening. Clap once whenever you’re ready.';
+        session.ctx.resume().catch(() => {});
+        session.timer = setTimeout(() => { session.noClap = true; releaseMic(session); }, GIVE_UP_MS);
+        listenForClap(session, () => {
+          clearTimeout(session.timer);
+          el('capture-status').textContent = 'Got it. Let the room go quiet…';
+          session.timer = setTimeout(() => releaseMic(session), TAIL_MS);
+        });
       };
       recorder.start();
     });
     if (recording !== session) return;
     releaseMic(session);
+    if (session.noClap) throw new Error('No clap came through. Try again a little closer to the microphone.');
     el('capture-status').textContent = 'Listening for the reflections…';
     const response = await decodeClap(blob);
     if (recording !== session) return;
