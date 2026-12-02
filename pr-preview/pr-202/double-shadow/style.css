@@ -1,0 +1,84 @@
+/* Double Shadow: page rules on top of ../lab.css. Chrome uses lab tokens; the bricks,
+   the dark projection screen and the lit disc keep their own palette as artwork. */
+.exhibit { max-width: 1280px; margin: 0 auto; padding: 32px max(16px, 3vw) 64px; }
+h1, h2, p, figure { margin: 0; }
+
+header { display: flex; justify-content: space-between; align-items: end; gap: 24px; padding-bottom: 24px; }
+h1 { font: 400 clamp(52px, 7vw, 92px)/.85 var(--display); text-transform: uppercase; margin: 14px 0 0; }
+h1 span { color: var(--acc); }
+.lede { color: var(--dim); max-width: 38ch; margin-bottom: 4px; }
+h2 { font: 400 26px/1 var(--display); text-transform: uppercase; letter-spacing: .01em; }
+.panel-title span, .panel-foot, figcaption, output, .step label {
+  font: 700 11px/1.5 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+
+/* Bench: sculpture beside its projection */
+.bench { display: grid; grid-template-columns: 1.12fr 1fr; gap: 10px; }
+.well { border: 3px solid var(--line); overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+.panel-title, .panel-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; }
+.panel-title span { color: var(--dim); }
+.panel-foot { margin-top: auto; padding-block: 8px 12px; }
+.panel-title h2 { font-size: 22px; }
+.object { background-color: var(--field);
+          background-image: radial-gradient(color-mix(in srgb, var(--fg) 20%, transparent) .7px, transparent .9px);
+          background-size: 12px 12px; }
+/* The projection screen is a dark room in both themes, so its labels carry their own light ink */
+.screen { --dim: #aab49d; background: radial-gradient(ellipse at 50% 50%, #455045, #222b26 85%); color: #eef2e4; }
+#sculpture, #projection { display: block; width: 100%; height: clamp(235px, 24vw, 335px); }
+
+/* Light angle */
+.control { display: flex; gap: 16px; align-items: center; padding: 16px 0; border-bottom: 2px solid var(--line); }
+.control h2 { margin-right: auto; }
+.presets, .step { display: flex; gap: 6px; }
+.presets button { padding: 8px 10px; font-size: 11px; }
+.control h2, .step label { white-space: nowrap; }
+input[type=range] { min-width: 0; accent-color: var(--acc); cursor: pointer; }
+#angle { width: clamp(100px, 25vw, 350px); }
+output { min-width: 4ch; text-align: right; }
+
+/* Build layers, plan, print pack */
+.workshop { display: grid; grid-template-columns: 1.15fr .8fr 1fr; gap: 5%; align-items: center; padding-top: 28px; }
+.workshop p { color: var(--dim); max-width: 38ch; margin: 10px 0 16px; }
+.step { align-items: center; gap: 14px; }
+.step button { min-inline-size: 44px; font-size: 20px; line-height: 1; padding: 4px 10px; }
+#layer { display: block; width: min(100%, 220px); margin: 10px 0; }
+figure { text-align: center; }
+#plan svg { display: block; width: min(100%, 175px); margin: auto; }
+#plan .bg { fill: var(--field); }
+#plan .grid { stroke: color-mix(in srgb, var(--fg) 24%, transparent); }
+#plan .brick { fill: #c6d77c; }
+figcaption { margin-top: 6px; font-size: 10px; color: var(--dim); }
+.paper { border-left: 2px solid var(--line); padding-left: 12%; }
+#print span { margin-left: 12px; }
+#print-pack { display: none; }
+
+@media (max-width: 760px) {
+  header { display: block; padding-bottom: 18px; } .lede { max-width: 52ch; margin: 14px 0 0; }
+  .panel-title, .panel-foot { padding-inline: 12px; } .panel-title span { font-size: 10px; }
+  .control { gap: 12px; flex-wrap: wrap; } .workshop { gap: 18px; grid-template-columns: 1.2fr 1fr; }
+  .paper { grid-column: 1/-1; border-left: none; border-top: 2px solid var(--line); padding: 20px 0 0; }
+}
+@media (max-width: 570px) {
+  .bench { gap: 6px; grid-template-columns: 1fr 1fr; } .well { border-width: 2px; }
+  .panel-title { display: block; padding: 10px 9px 0; }
+  .panel-title h2 { font-size: 20px; } .panel-title span, .panel-foot { font-size: 9px; letter-spacing: .06em; }
+  #sculpture, #projection { height: clamp(138px, 42vw, 220px); }
+  .panel-foot { padding: 4px 8px 8px; flex-wrap: wrap; gap: 1px 8px; }
+  .control h2 { flex: 1; } #angle { width: calc(100% - 52px); flex: auto; } .workshop { align-items: start; }
+  .step { gap: 8px; } .step label { letter-spacing: .04em; }
+}
+
+/* Print pack: literal colours, because lab tokens resolve to their dark values when printing from dark mode */
+@page { size: auto; margin: 12mm; }
+@media print {
+  html, body { background: #fff; color: #111; }
+  .exhibit { display: none; }
+  #print-pack { display: block; font: 8.5pt/1.45 var(--mono); color: #111; }
+  .sheet { break-after: page; } .sheet:last-child { break-after: auto; }
+  .sheet h1 { font: 400 26pt/1 var(--display); text-transform: uppercase; letter-spacing: .01em; margin: 0 0 3mm; color: #111; }
+  .sheet h2 { font: 700 9pt/1.3 var(--mono); letter-spacing: .1em; text-transform: uppercase; margin: 3mm 0 2mm; }
+  .sheet p { margin: 1mm 0 2.5mm; }
+  .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5mm 4mm; margin-top: 4mm; }
+  .plans figure { break-inside: avoid; } .plans svg { width: 100%; max-height: 51mm; }
+  .plans figcaption { font-size: 7.5pt; margin: 1mm 0 0; color: #57544f; }
+  .mat { display: block; width: 170mm; height: 170mm; margin: 4mm auto 0; }
+}
