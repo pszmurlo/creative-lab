@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<link rel="icon" href="data:,">
 <title>Morphogenesis</title>
 <link rel="stylesheet" href="../fonts/fonts.css">
 <link rel="stylesheet" href="../lab.css">
@@ -47,7 +48,7 @@
 
     <div class="controls">
       <label class="field"><span class="lbl">Word</span>
-        <input type="text" id="word" value="Grow" maxlength="14" autocomplete="off" spellcheck="false" autocapitalize="characters"></label>
+        <input type="text" id="word" value="Grow" maxlength="16" autocomplete="off" spellcheck="false" autocapitalize="characters"></label>
 
       <div class="field" role="group" aria-labelledby="patLbl">
         <span class="lbl" id="patLbl">Pattern</span>
@@ -135,6 +136,7 @@
 
   const SIM_FS = `#version 300 es
   precision highp float;
+  precision highp sampler2D;
   in vec2 v_uv; out vec4 o;
   uniform sampler2D u_tex, u_mask, u_seed;
   uniform vec2 u_texel, u_in, u_out;
@@ -160,6 +162,7 @@
   // Ink on paper: the same threshold the SVG traces sits mid-ramp
   const DISP_FS = `#version 300 es
   precision highp float;
+  precision highp sampler2D;
   in vec2 v_uv; out vec4 o;
   uniform sampler2D u_tex;
   void main(){
@@ -171,6 +174,7 @@
   // V into an 8-bit target, for reading back on any GPU
   const READ_FS = `#version 300 es
   precision highp float;
+  precision highp sampler2D;
   in vec2 v_uv; out vec4 o;
   uniform sampler2D u_tex;
   void main(){ o = vec4(texture(u_tex, v_uv).g, 0., 0., 1.); }`;
@@ -244,19 +248,38 @@
     return out;
   }
 
+  function layoutLines(word) {
+    if (word.length <= 7) return [word];
+    const words = word.split(/\s+/);
+    if (words.length > 1) {
+      let best = [word], worst = Infinity;
+      for (let i = 1; i < words.length; i++) {
+        const a = words.slice(0, i).join(' '), b = words.slice(i).join(' ');
+        if (Math.max(a.length, b.length) < worst) { worst = Math.max(a.length, b.length); best = [a, b]; }
+      }
+      return best;
+    }
+    const k = Math.ceil(word.length / 2);
+    return [word.slice(0, k) + '-', word.slice(k)];
+  }
+
   function buildMask() {
     const word = state.word;
     mctx.fillStyle = '#000'; mctx.fillRect(0, 0, W, H);
     if (word) {
+      // Past seven letters the word breaks onto two lines, so each letter stays tall enough to hold a pattern
+      const rows = layoutLines(word);
       mctx.fillStyle = '#fff'; mctx.textAlign = 'center'; mctx.textBaseline = 'alphabetic';
-      let size = H * 0.78;
+      mctx.font = '400 100px Anton';
+      const widest = Math.max(...rows.map((r) => mctx.measureText(r).width));
+      const cap = mctx.measureText('H').actualBoundingBoxAscent / 100;
+      const gap = 0.2;
+      const byW = 100 * (W * 0.86) / widest;
+      const byH = (H * 0.72) / (cap * (rows.length + gap * (rows.length - 1)));
+      const size = Math.min(byW, byH), capPx = cap * size;
       mctx.font = `400 ${size}px Anton`;
-      const w = mctx.measureText(word).width;
-      size = Math.min(size, size * (W * 0.84) / w);
-      mctx.font = `400 ${size}px Anton`;
-      const m = mctx.measureText(word);
-      const glyphH = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
-      mctx.fillText(word, W / 2, H / 2 + glyphH / 2 - m.actualBoundingBoxDescent);
+      const top = (H - capPx * (rows.length + gap * (rows.length - 1))) / 2;
+      rows.forEach((r, i) => mctx.fillText(r, W / 2, top + capPx * (i + 1) + capPx * gap * i));
     }
     const px = mctx.getImageData(0, 0, W, H).data;
     const raw = new Float32Array(W * H);
@@ -276,9 +299,10 @@
     gl.bindTexture(gl.TEXTURE_2D, maskTex);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RED, gl.UNSIGNED_BYTE, mask);
+    const pat = PATTERNS[state.pattern].name;
     canvas.setAttribute('aria-label', word
-      ? `A ${PATTERNS[state.pattern].name} pattern growing ${state.where === 'in' ? 'inside' : 'around'} the letters of “${word}”`
-      : 'Blank paper: type a word to grow a pattern');
+      ? `A ${pat} pattern growing ${state.where === 'in' ? 'inside' : 'around'} the letters of “${word}”`
+      : state.where === 'in' ? 'Blank paper: type a word to grow a pattern' : `A ${pat} pattern filling the sheet`);
   }
 
   // Sparse seeds wherever the chemistry can live
@@ -286,7 +310,7 @@
     const s = new Uint8Array(W * H);
     const R = 5;
     for (let y = R; y < H - R; y++) for (let x = R; x < W - R; x++) {
-      if (mask[y * W + x] > 200 && Math.random() < 1 / 900) {
+      if (mask[y * W + x] > 200 && Math.random() < 1 / 350) {
         for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) if (dx * dx + dy * dy <= R * R) s[(y + dy) * W + x + dx] = 255;
       }
     }
@@ -502,14 +526,16 @@
       after();
     });
   }
-  pick('pattern', 'p', 'pattern', () => { buildMask(); seed(); say(`Switched to ${PATTERNS[state.pattern].name}; the new chemistry reshapes what has grown.`); });
+  pick('pattern', 'p', 'pattern', () => { clearChemistry(); buildMask(); seed(); say(`Growing ${PATTERNS[state.pattern].name} from fresh seeds.`); });
   pick('where', 'w', 'where', () => { buildMask(); seed(); say(state.where === 'in' ? 'Growing inside the letters.' : 'Growing around the letters.'); });
 
   let typing;
   $('word').addEventListener('input', (e) => {
     clearTimeout(typing);
-    typing = setTimeout(() => {
+    typing = setTimeout(async () => {
       state.word = e.target.value.trim().toUpperCase();
+      // Anton's latin-ext file loads only when a letter needs it, so wait for it or Ł and Ź come out in a fallback face
+      await document.fonts.load('400 100px Anton', state.word || 'A').catch(() => {});
       buildMask(); seed();
       say(state.word ? `Growing “${state.word}”. Old letters keep their pattern; new ones grow from seeds.` : 'Type a word to grow it.');
     }, 250);
@@ -538,8 +564,8 @@
   for (const ev of ['pointerup', 'pointercancel']) canvas.addEventListener(ev, () => { state.brush = null; });
 
   /* ---------- Start once Anton is ready, or the mask is drawn in a fallback face ---------- */
-  document.fonts.load('400 100px Anton').catch(() => {}).then(() => {
-    state.word = $('word').value.trim().toUpperCase();
+  state.word = $('word').value.trim().toUpperCase();
+  document.fonts.load('400 100px Anton', state.word || 'A').catch(() => {}).then(() => {
     buildMask(); seed();
     say('Growing. Pause when you like it, then download the SVG.');
     requestAnimationFrame(frame);
