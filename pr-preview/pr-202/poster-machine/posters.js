@@ -270,11 +270,17 @@ function todayIsoLocal() {
 function makeBookmarkId() {
   return 'u-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
 }
+function textBookmarkId(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return 't-' + (h >>> 0).toString(36);
+}
 function normalizeLabBookmark(raw) {
   if (!raw || typeof raw !== 'object' || typeof raw.text !== 'string') return null;
   const text = raw.text.trim().slice(0, 400);
   if (!text) return null;
-  const id = typeof raw.id === 'string' && /^[\w-]{1,64}$/.test(raw.id.trim()) ? raw.id.trim() : makeBookmarkId();
+  // An entry without a usable id gets one derived from its text, so it keeps the same id on every load
+  const id = typeof raw.id === 'string' && /^[\w-]{1,64}$/.test(raw.id.trim()) ? raw.id.trim() : textBookmarkId(raw.text);
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 40) : 'You';
   const handle = typeof raw.handle === 'string' && raw.handle.trim()
     ? raw.handle.trim().replace(/^@+/, '').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 24) || 'you'
@@ -303,13 +309,22 @@ function loadLabBookmarks() {
   } catch { return []; }
 }
 function saveLabBookmarks(list) {
+  // Saves adds and deletes only. Entries already stored are written back exactly as they were, so
+  // fields this page doesn't know, long texts and entries it can't read all survive.
   try {
     // A value that isn't a list at all is someone else's: leave it rather than overwrite it
     const prev = readLabBookmarksRaw();
     if (prev === null && localStorage.getItem(LAB_BOOKMARKS_KEY) !== null) return false;
-    const keep = (prev || []).filter(raw => !normalizeLabBookmark(raw));
-    const cleanList = list.map(normalizeLabBookmark).filter(Boolean).map(({ custom, ...entry }) => entry);
-    localStorage.setItem(LAB_BOOKMARKS_KEY, JSON.stringify([...cleanList, ...keep]));
+    const ids = new Set(list.map(b => b && b.id));
+    const stored = new Set();
+    const kept = (prev || []).filter(raw => {
+      const norm = normalizeLabBookmark(raw);
+      if (!norm) return true;
+      stored.add(norm.id);
+      return ids.has(norm.id);
+    });
+    const added = list.filter(b => b && !stored.has(b.id)).map(normalizeLabBookmark).filter(Boolean).map(({ custom, ...entry }) => entry);
+    localStorage.setItem(LAB_BOOKMARKS_KEY, JSON.stringify([...added, ...kept]));
     return true;
   } catch { return false; }
 }
