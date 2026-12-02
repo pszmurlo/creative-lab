@@ -179,6 +179,7 @@
 
     <div class="actions">
       <button type="button" class="primary" id="dl-svg">Download SVG</button>
+      <button type="button" id="do-plot">Plot it</button>
       <button type="button" id="dl-png">Save PNG</button>
       <button type="button" id="do-print">Print</button>
     </div>
@@ -189,6 +190,7 @@
 </main>
 
 <script src="../diorama/osm.js"></script>
+<script src="../plotter.js"></script>
 <script>
 'use strict';
 
@@ -1744,6 +1746,13 @@ $('dl-svg').onclick = () => {
   a.download = `${fileSlug()}.svg`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+
+$('do-plot').onclick = () => {
+  if (!lastPlot) return;
+  optimizePlotForExport(lastPlot);
+  renderStats(lastPlot.stats);
+  if (!Plotter.plot(lastPlot.svg, fileSlug())) alert('This browser has no WebSerial (try Chrome or Edge over HTTPS or localhost), and a USB pen plotter must be connected.');
 };
 
 $('dl-png').onclick = () => {

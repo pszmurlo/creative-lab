@@ -73,6 +73,7 @@
     <div class="seg">
       <button type="button" id="reroll">Reroll<span class="kbd-hint"> (R)</span></button>
       <button type="button" class="primary" id="svg">Download SVG</button>
+      <button type="button" id="plot">Plot it</button>
     </div>
     <p class="stats" id="stats"></p>
     <p class="note">The SVG is sized in millimetres with one layer per pen, ready for Inkscape, AxiDraw or vpype. Printing gives the sheet at true size. For twelve dated sheets, see the <a href="../parking-calendar/">Parking Calendar</a>. Inspired by Simon Blackburn's "The geometry of perfect parking"; the gaps shown here come from this simulation, not his formula.</p>
@@ -80,6 +81,7 @@
 </main>
 
 <script src="plot.js"></script>
+<script src="../plotter.js"></script>
 <script>
 
 /* ---------- UI ---------- */
@@ -120,6 +122,9 @@ $('svg').onclick = () => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([last], { type: 'image/svg+xml' }));
   a.download = `parking-${state.layout}-${state.seed}.svg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+$('plot').onclick = () => {
+  if (!Plotter.plot(last, 'Perfect Parking')) alert('This browser has no WebSerial (try Chrome or Edge over HTTPS or localhost), and a USB pen plotter must be connected.');
 };
 // Restore from the URL so a drawing can be shared
 for (const [k, v] of new URLSearchParams(location.hash.slice(1))) if (k in state) state[k] = typeof state[k] === 'number' ? +v : v;

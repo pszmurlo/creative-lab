@@ -70,6 +70,7 @@
 </main>
 
 <script src="../parking/plot.js"></script>
+<script src="../plotter.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const state = { year: new Date().getFullYear() + (new Date().getMonth() >= 9 ? 1 : 0), paper: 'A3', lang: 'en-GB', pens: 2 };
@@ -125,10 +126,12 @@ function render() {
     const markup = svg(r, o, calendarLayer(state.year, m, state.paper)).replace('role="img" aria-label="Plot of', `role="img" aria-label="${fmt.format(new Date(state.year, m, 1))} ${state.year}: plot of`);
     sheets.push(markup);
     const f = document.createElement('figure'); f.className = 'sheet';
-    f.innerHTML = `<div class="paper">${markup}</div><figcaption><span></span><button type="button">SVG</button></figcaption>`;
+    f.innerHTML = `<div class="paper">${markup}</div><figcaption><span></span><button type="button" class="plot">Plot</button><button type="button">SVG</button></figcaption>`;
     f.querySelector('figcaption span').textContent = `${fmt.format(new Date(state.year, m, 1))} · ${o.layout} · ${o.count} cars`;
-    const b = f.querySelector('button'); b.setAttribute('aria-label', `Download ${fmt.format(new Date(state.year, m, 1))} as SVG`);
+    const b = f.querySelector('button:not(.plot)'); b.setAttribute('aria-label', `Download ${fmt.format(new Date(state.year, m, 1))} as SVG`);
     b.onclick = () => download(m);
+    const pb = f.querySelector('button.plot'); pb.setAttribute('aria-label', `Plot ${fmt.format(new Date(state.year, m, 1))} on a pen plotter`);
+    pb.onclick = () => { if (!Plotter.plot(sheets[m], fmt.format(new Date(state.year, m, 1)) + ' ' + state.year)) alert('This browser has no WebSerial (try Chrome or Edge over HTTPS or localhost), and a USB pen plotter must be connected.'); };
     return f;
   }));
   history.replaceState(null, '', '#' + new URLSearchParams(Object.entries(state)));
