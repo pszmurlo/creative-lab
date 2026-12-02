@@ -32,6 +32,9 @@
   ul.pick { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow: auto; border: 2px solid var(--line); background: var(--field); }
   ul.pick li label { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; margin: 0; padding: 6px 8px; font: 12px/1.35 var(--mono); letter-spacing: 0; text-transform: none; border-bottom: 1px solid color-mix(in srgb, var(--line) 15%, transparent); cursor: pointer; }
   ul.pick li label b { display: block; font-weight: 700; }
+  ul.pick li .tag { margin-left: 6px; font: 700 9px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; border: 1px solid var(--line); padding: 1px 4px; }
+  .pick-note { margin: 6px 0 0; font-size: 11px; color: var(--dim); }
+  .pick-note a { color: inherit; }
   ul.pick input { accent-color: var(--acc); width: 16px; height: 16px; margin: 1px 0 0; }
   ul.chips { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
   ul.chips button { padding: 4px 8px; font-size: 11px; letter-spacing: .02em; text-transform: none; }
@@ -81,6 +84,7 @@
     <h2>Posts <span id="pickcount"></span></h2>
     <ul class="chips" id="chips" aria-label="Chosen posts, in page order"></ul>
     <ul class="pick" id="pick"></ul>
+    <p class="pick-note">Want your own quotes or Daily Page notes? Add them in <a href="../poster-machine/">Poster Machine</a>.</p>
     <div class="row" style="margin-top:14px">
       <button type="button" class="primary" id="print">Print / PDF</button>
       <button type="button" id="png">Save PNG</button>
@@ -107,7 +111,11 @@
 <script src="../poster-machine/posters.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-const all = (window.BOOKMARKS || []).map(b => ({ ...b, seed: 0, layout: null, ink: null }));
+// Bookmarks keep their indices (share links use them); personal notes from Poster Machine follow them
+const builtins = (window.BOOKMARKS || []).map(b => ({ ...b, seed: 0, layout: null, ink: null }));
+let all = [];
+const syncPool = () => { all = [...builtins, ...loadLabBookmarks().map(b => ({ ...b, seed: 0, layout: null, ink: null }))]; };
+syncPool();
 const PAPERS = { A4: [297, 210], Letter: [279.4, 215.9], A3: [420, 297] }; // landscape, mm
 const state = { chosen: [], seed: 1, paper: 'A4' };
 
@@ -157,7 +165,7 @@ function cover(ctx) {
     font(ctx, 26, F.mono); ctx.fillText(line, M, y); y += 42;
   });
   ctx.fillRect(M, H - M - 2, INNER, 3);
-  font(ctx, 18, F.mono); ctx.fillText('A ZINE OF SAVED POSTS', M, H - M + 30);
+  font(ctx, 18, F.mono); ctx.fillText(state.chosen.some(it => it.custom) ? 'A PERSONAL ZINE EDITION' : 'A ZINE OF SAVED POSTS', M, H - M + 30);
 }
 function backCover(ctx) {
   const ink = INKS.newsprint;
@@ -230,9 +238,11 @@ function build() {
 }
 
 /* ---------- Picking posts ---------- */
-// The list is built once; picking only updates it, so keyboard focus stays on the checkbox you used
+// The list is built once; picking only updates it, so keyboard focus stays on the checkbox you used.
+// Personal notes are listed first.
 function buildPick() {
-  $('pick').replaceChildren(...all.map((it, i) => {
+  const order = [...all.keys()].sort((a, b) => (all[b].custom ? 1 : 0) - (all[a].custom ? 1 : 0) || a - b);
+  $('pick').replaceChildren(...order.map(i => { const it = all[i];
     const li = document.createElement('li'), l = document.createElement('label'), cb = document.createElement('input');
     cb.type = 'checkbox'; cb.dataset.i = i;
     cb.onchange = () => {
@@ -245,6 +255,7 @@ function buildPick() {
       changed();
     };
     const t = document.createElement('span'); const b = document.createElement('b'); b.textContent = `@${it.handle}`;
+    if (it.custom) b.append(Object.assign(document.createElement('span'), { className: 'tag', textContent: 'Personal' }));
     t.append(b, document.createTextNode(clean(it.text).slice(0, 90)));
     l.append(cb, t); li.append(l); return li;
   }));
@@ -301,6 +312,14 @@ if (state.chosen.length < 6) shuffle();
 if (+h.get('s')) state.seed = +h.get('s');
 if (PAPERS[h.get('paper')]) { state.paper = h.get('paper'); $('paper').value = state.paper; }
 buildPick(); renderPick();
+// Notes added or deleted in Poster Machine (another tab): rebuild the list, keeping the picks that still exist
+addEventListener('storage', e => {
+  if (e.key !== LAB_BOOKMARKS_KEY) return;
+  const ids = state.chosen.map(it => it.custom ? 'c:' + it.id : builtins.indexOf(it));
+  syncPool();
+  state.chosen = ids.map(k => typeof k === 'number' ? builtins[k] : all.find(it => it.custom && 'c:' + it.id === k)).filter(Boolean);
+  buildPick(); changed();
+});
 Promise.race([Promise.all(['100px Anton', '100px "Archivo Black"', '20px "Space Mono"'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 3000))]).finally(build);
 </script>
 </body>
