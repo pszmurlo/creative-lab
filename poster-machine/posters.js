@@ -63,14 +63,16 @@ function choose(item, idx, o) {
   const r = rng(hash(item.url + item.text) + (item.seed || 0) * 7919 + o.seed * 104729);
   const t = clean(item.text);
   const g = o.layout || 'auto';
-  let layout = item.layout || (g !== 'auto' ? g : null);
+  const has = (obj, key) => !!key && Object.prototype.hasOwnProperty.call(obj, key);
+  let layout = has(draw, item.layout) ? item.layout : (g !== 'auto' && has(draw, g) ? g : null);
   if (!layout) {
     if (benchPairs(t).length >= 2 || (headline(t) && r() < .7)) layout = 'numbers';
     else if (t.split(' ').length <= 6) layout = r() < .75 ? 'shout' : 'ticker';
     else layout = pick(r, ['stack', 'grid', 'ticker', 'stack', 'shout']);
   }
   const gi = o.ink || 'auto';
-  const inkName = item.ink || (gi !== 'auto' ? gi : pick(r, Object.keys(INKS)));
+  // Moodboard's ink exists only when Poster Machine opens with #palette=, and is never picked at random
+  const inkName = has(INKS, item.ink) ? item.ink : has(INKS, gi) ? gi : pick(r, Object.keys(INKS).filter(k => k !== 'moodboard'));
   return { r, t, layout, inkName, ink: INKS[inkName], idx, total: o.total };
 }
 
@@ -79,7 +81,7 @@ function frame(ctx, item, c) {
   const { ink } = c;
   ctx.fillStyle = ink.bg; ctx.fillRect(0, 0, W, H);
   font(ctx, 18, F.mono); ctx.fillStyle = ink.ink; ctx.textBaseline = 'alphabetic';
-  ctx.fillText('BOOKMARKED', M, M - 20);
+  ctx.fillText(item.custom ? 'PERSONAL' : 'BOOKMARKED', M, M - 20);
   const n = `№ ${String(c.idx + 1).padStart(2, '0')}/${String(c.total).padStart(2, '0')}`;
   ctx.textAlign = 'right'; ctx.fillText(n, W - M, M - 20); ctx.textAlign = 'left';
   ctx.fillRect(M, M - 8, W - 2 * M, 3);
@@ -99,10 +101,10 @@ const draw = {
     for (const w of words) { if (lines.length && (lines[lines.length - 1].length + w.length < 7)) lines[lines.length - 1] += ' ' + w; else lines.push(w); }
     const bodyH = 220, availH = BOTTOM - TOP - bodyH;
     const gap = 14;
-    let sizes = lines.map(l => { font(ctx, 100, F.display); return 100 * INNER / ctx.measureText(l).width; });
+    let sizes = lines.map(l => { font(ctx, 100, F.display); return 100 * INNER / Math.max(1, ctx.measureText(l).width); });
     sizes = sizes.map(s => Math.min(s, 560));
     let heights = lines.map((l, i) => { font(ctx, sizes[i], F.display); return ascent(ctx, l); });
-    let total = heights.reduce((a, b) => a + b, 0) + gap * (lines.length - 1);
+    let total = Math.max(1, heights.reduce((a, b) => a + b, 0) + gap * (lines.length - 1));
     const k = Math.min(1, availH / total);
     sizes = sizes.map(s => s * k); heights = heights.map(h => h * k); total = total * k;
     const hi = Math.floor(r() * lines.length);
@@ -132,7 +134,7 @@ const draw = {
     for (let s = 220; s >= 26; s -= 4) {
       font(ctx, s, F.heavy);
       const lines = wrap(ctx, text, INNER);
-      const sizes = lines.map(l => Math.min(s * 1.7, s * INNER / ctx.measureText(l).width));
+      const sizes = lines.map(l => Math.min(s * 1.7, s * INNER / Math.max(1, ctx.measureText(l).width)));
       const total = sizes.reduce((a, x) => a + x * .74 * lh + 10, 0);
       if (total <= availH) { best = { lines, sizes }; break; }
     }
@@ -213,7 +215,8 @@ const draw = {
     b.lines.forEach(l => { ctx.fillText(l, M + 4, y); y += b.size * 1.05; });
     // vertical byline on the right edge
     ctx.save(); ctx.translate(W - M + 34, TOP); ctx.rotate(Math.PI / 2);
-    font(ctx, 18, F.mono); ctx.fillText(`${item.name.toUpperCase()} — X.COM/${item.handle.toUpperCase()}`, 0, 0); ctx.restore();
+    const byline = item.url ? `${item.name.toUpperCase()} — X.COM/${item.handle.toUpperCase()}` : `${item.name.toUpperCase()} — PERSONAL EDITION`;
+    font(ctx, 18, F.mono); ctx.fillText(byline, 0, 0); ctx.restore();
   },
 
   ticker(ctx, item, c) {
@@ -227,7 +230,7 @@ const draw = {
       ctx.fillStyle = i % 2 ? ink.ink : ink.acc; ctx.fillRect(0, y, W * 2, band);
       ctx.fillStyle = i % 2 ? ink.bg : ink.on;
       font(ctx, band * .78, F.display);
-      const pw = ctx.measureText(phrase).width; const off = (i * 137) % pw;
+      const pw = Math.max(40, ctx.measureText(phrase).width); const off = (i * 137) % pw;
       for (let x = -off; x < W * 2; x += pw) ctx.fillText(phrase, x, y + band * .86);
     }
     ctx.restore();
@@ -254,4 +257,104 @@ function renderPoster(canvas, item, idx, scale, o) {
   frame(ctx, item, c);
   draw[c.layout](ctx, item, c);
   return c;
+}
+
+// ---------- Personal Editions: notes kept in localStorage['lab-bookmarks'], read by Poster Machine and Bookmark Zine ----------
+// Entry: { id, name, handle, date (YYYY-MM-DD), url ('' for a note), text }. Unknown fields, and entries this
+// version can't read, are written back untouched, so a newer piece's data survives an older one saving.
+const LAB_BOOKMARKS_KEY = 'lab-bookmarks';
+function todayIsoLocal() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function makeBookmarkId() {
+  return 'u-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+}
+function textBookmarkId(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return 't-' + (h >>> 0).toString(36);
+}
+function normalizeLabBookmark(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.text !== 'string') return null;
+  const text = raw.text.trim().slice(0, 400);
+  if (!text) return null;
+  // An entry without a usable id gets one derived from its text, so it keeps the same id on every load
+  const id = typeof raw.id === 'string' && /^[\w-]{1,64}$/.test(raw.id.trim()) ? raw.id.trim() : textBookmarkId(raw.text);
+  const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 40) : 'You';
+  const handle = typeof raw.handle === 'string' && raw.handle.trim()
+    ? raw.handle.trim().replace(/^@+/, '').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 24) || 'you'
+    : 'you';
+  const date = typeof raw.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.date) ? raw.date : todayIsoLocal();
+  const url = typeof raw.url === 'string' && /^https?:\/\//i.test(raw.url.trim()) ? raw.url.trim() : '';
+  return { ...raw, id, name, handle, date, url, text, custom: true };
+}
+function readLabBookmarksRaw() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LAB_BOOKMARKS_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed : null;
+  } catch { return null; }
+}
+function loadLabBookmarks() {
+  try {
+    const parsed = readLabBookmarksRaw();
+    if (!parsed) return [];
+    const seen = new Set();
+    const out = [];
+    for (const item of parsed) {
+      const norm = normalizeLabBookmark(item);
+      if (norm && !seen.has(norm.id)) { seen.add(norm.id); out.push(norm); }
+    }
+    return out;
+  } catch { return []; }
+}
+function saveLabBookmarks(list) {
+  // Saves adds and deletes only. Entries already stored are written back exactly as they were, so
+  // fields this page doesn't know, long texts and entries it can't read all survive.
+  try {
+    // A value that isn't a list at all is someone else's: leave it rather than overwrite it
+    const prev = readLabBookmarksRaw();
+    if (prev === null && localStorage.getItem(LAB_BOOKMARKS_KEY) !== null) return false;
+    const ids = new Set(list.map(b => b && b.id));
+    const stored = new Set();
+    const kept = (prev || []).filter(raw => {
+      const norm = normalizeLabBookmark(raw);
+      if (!norm) return true;
+      stored.add(norm.id);
+      return ids.has(norm.id);
+    });
+    const added = list.filter(b => b && !stored.has(b.id)).map(normalizeLabBookmark).filter(Boolean).map(({ custom, ...entry }) => entry);
+    localStorage.setItem(LAB_BOOKMARKS_KEY, JSON.stringify([...added, ...kept]));
+    return true;
+  } catch { return false; }
+}
+function parseBulkNotes(raw, { name = 'You', handle = 'you', date = todayIsoLocal() } = {}) {
+  const src = String(raw || '').trim();
+  if (!src) return [];
+  const hasBlank = /\r?\n\s*\r?\n/.test(src);
+  const chunks = hasBlank ? src.split(/\r?\n\s*\r?\n+/) : src.split(/\r?\n+/);
+  const cleanName = String(name || 'You').trim().slice(0, 40) || 'You';
+  const cleanHandle = String(handle || cleanName.toLowerCase().replace(/\s+/g, '') || 'you')
+    .replace(/^@+/, '').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 24) || 'you';
+  return chunks
+    .map(c => c.replace(/\s+/g, ' ').trim().slice(0, 400))
+    .filter(Boolean)
+    .map(text => normalizeLabBookmark({ id: makeBookmarkId(), name: cleanName, handle: cleanHandle, date, url: '', text }));
+}
+function readDailyPageNotes() {
+  try {
+    const db = JSON.parse(localStorage.getItem('daily-page') || 'null');
+    if (!db || typeof db !== 'object' || !db.days || typeof db.days !== 'object') return [];
+    const keys = Object.keys(db.days).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort().reverse();
+    const out = [];
+    for (const k of keys) {
+      const notes = typeof db.days[k]?.notes === 'string' ? db.days[k].notes.trim() : '';
+      if (!notes) continue;
+      const paras = notes.split(/\r?\n\s*\r?\n+/).map(p => p.replace(/\s+/g, ' ').trim().slice(0, 400)).filter(Boolean);
+      for (const text of paras) {
+        out.push(normalizeLabBookmark({ id: makeBookmarkId(), name: 'Daily Page', handle: 'daily', date: k, url: '', text }));
+      }
+    }
+    return out;
+  } catch { return []; }
 }
