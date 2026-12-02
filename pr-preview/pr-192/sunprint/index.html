@@ -15,7 +15,9 @@
      Narrow screens put the sheet under the title. Printing shows only the film at true size. */
   *, *::before, *::after { box-sizing: border-box; }
   .wrap { max-width: 1240px; margin: 0 auto; padding: 32px max(16px, 3vw) 64px; }
-  .stage-first { --side: 360px; }
+  .stage-first { --side: 360px; grid-template-rows: auto auto 1fr; grid-template-areas: "intro stage" "controls stage" "controls howto"; }
+  .stage-first > .howto { grid-area: howto; min-width: 0; }
+  @media (max-width: 860px) { .stage-first { grid-template-rows: none; grid-template-areas: "intro" "stage" "controls" "howto"; } }
   h1 { font: 400 var(--h1-tool)/.85 var(--display); text-transform: uppercase; margin: 14px 0 12px; }
   h1 span { color: var(--acc); }
   .lede { color: var(--dim); margin: 0 0 22px; }
@@ -27,9 +29,9 @@
   .field-label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   .field-label output { font-weight: 400; color: var(--dim); letter-spacing: .04em; text-transform: none; }
   input[type=number], input[type=date] { width: 100%; font: var(--fs-md) var(--mono); color: var(--fg); background: var(--field);
-    border: 2px solid var(--line); padding: 8px 10px; border-radius: 0; min-block-size: 40px; }
+    border: 2px solid var(--line); padding: 8px 10px; border-radius: 0; min-block-size: 44px; }
   input[type=range] { width: 100%; accent-color: var(--acc); margin: 2px 0 0; }
-  .stagewrap { position: sticky; top: 16px; min-width: 0; }
+  .stagewrap { min-width: 0; }
   .sheet { background: var(--paper); padding: 10px; display: grid; place-items: center; }
   #view { display: block; max-width: 100%; max-height: calc(100svh - 150px); width: auto; height: auto; }
   @media (max-width: 860px) { #view { max-height: none; width: 100%; } }
@@ -109,7 +111,16 @@
           <button type="button" data-v="13x18" aria-pressed="false">13×18 cm</button>
           <button type="button" data-v="a5" aria-pressed="false">A5</button>
         </div>
-        <p class="note">Match your sun-print paper. The sheet turns to fit the picture.</p>
+        <p class="note">Match your paper. The sheet turns to fit the picture.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend class="lbl">Paper</legend>
+        <div class="seg" id="paper" role="group" aria-label="Paper">
+          <button type="button" data-v="sunprint" aria-pressed="true">Sun-print paper</button>
+          <button type="button" data-v="cyanotype" aria-pressed="false">Hand-coated cyanotype</button>
+        </div>
+        <p class="note">Ready-made sun-print paper needs a few minutes of clear high sun; paper you coat yourself needs about 15.</p>
       </fieldset>
 
       <fieldset>
@@ -144,10 +155,13 @@
         <button id="print" class="primary" type="button">Print film</button>
         <button id="png" type="button">Download PNG</button>
       </div>
+    </div>
+
+    <div class="howto">
       <h2>Make the print</h2>
       <ol class="steps">
         <li>Print the film at 100% (turn off “fit to page”) on transparency film. The PNG carries its size, 150 dpi.</li>
-        <li>In shade, lay the film on sun-print paper, printed side down, under a sheet of glass.</li>
+        <li>In shade, lay the film on the paper printed side down, so the ink touches it and edges stay sharp. The film is mirrored for this, so it reads the right way round on the print. Cover with glass.</li>
         <li>Put it in direct sun for the time above. The estimate is a starting point: run a test strip first.</li>
         <li>Rinse in water until it runs clear. Clear film turned the paper blue, ink kept it white.</li>
       </ol>
@@ -169,7 +183,7 @@ const SIZES = { '10x15': [100, 150], '13x18': [130, 180], a5: [148, 210] };
 const MARGIN_MM = 7;                                     // clear border around the picture: it prints blue
 const INK = [0, 0, 0], CLEAR = [255, 255, 255];
 const BLUE = [22, 58, 112], PAPER = [244, 240, 228];     // Prussian blue and the unexposed paper
-const state = { tone: 'photo', algo: 'atkinson', size: '10x15', view: 'film', name: 'fern sample' };
+const state = { paper: 'sunprint', tone: 'photo', algo: 'atkinson', size: '10x15', view: 'film', name: 'fern sample' };
 
 /* ---------- Sun: Spencer (1971), ported from Paper Sundial ---------- */
 function ephemeris(doy) {
@@ -186,12 +200,13 @@ function noonAltitude(latDeg, doy) {
 }
 /* Solar noon in UTC hours: 12:00 local solar time, shifted by longitude and the equation of time */
 function solarNoonUTC(lonDeg, doy) { return 12 - lonDeg / 15 - ephemeris(doy).eot / 60; }
-/* Exposure: ~15 min for common sun-print paper at a clear high noon, longer through more air (1/sin alt) and cloud */
-const BASE_MIN = 15;
+/* Exposure at a clear high noon: ~3 min for ready-made sun-print paper, ~15 for hand-coated cyanotype;
+   longer through more air (1/sin alt) and cloud */
+const BASE_MIN = { sunprint: 3, cyanotype: 15 };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 function exposureMinutes(altDeg, cloud) {
   if (!(altDeg > 0)) return null;
-  return clamp(BASE_MIN / Math.max(Math.sin(altDeg * RAD), 0.08) / Math.max(1 - clamp(cloud, 0, 1), 0.15), 3, 120);
+  return clamp(BASE_MIN[state.paper] / Math.max(Math.sin(altDeg * RAD), 0.08) / Math.max(1 - clamp(cloud, 0, 1), 0.15), 1, 120);
 }
 
 /* ---------- Dithering, ported from Dither Booth: grey (Float32, signed error) in, bits (1 = ink) out ---------- */
@@ -215,7 +230,8 @@ const ALGOS = {
 /* ---------- Source picture ---------- */
 const source = document.createElement('canvas'), sctx = source.getContext('2d', { willReadFrequently: true });
 const view = $('view'), vctx = view.getContext('2d');
-const film = document.createElement('canvas'), fctx = film.getContext('2d');
+const art = document.createElement('canvas'), actx = art.getContext('2d', { willReadFrequently: true });   // reads right way round
+const film = document.createElement('canvas'), fctx = film.getContext('2d');                                // mirrored: printed side down
 function setStatus(msg, kind) { const s = $('status'); s.textContent = msg; s.dataset.state = kind || ''; }
 function useSource(img, w, h, name) {
   const k = Math.min(1, 1600 / Math.max(w, h));
@@ -291,12 +307,14 @@ function render() {
 }
 function drawFilm() {
   const { bits, W, H, m, iw, ih } = lastBits;
-  film.width = W; film.height = H;
-  const im = fctx.createImageData(iw, ih);
+  art.width = film.width = W; art.height = film.height = H;
+  const im = actx.createImageData(iw, ih);
   for (let i = 0; i < bits.length; i++) { const v = bits[i] ? 0 : 255; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v; im.data[i * 4 + 3] = 255; }
-  fctx.fillStyle = '#fff'; fctx.fillRect(0, 0, W, H);
-  fctx.putImageData(im, m, m);
-  marks(fctx, W, H, m);
+  actx.fillStyle = '#fff'; actx.fillRect(0, 0, W, H);
+  actx.putImageData(im, m, m);
+  marks(actx, W, H, m);
+  // The film goes printed side down on the paper, so it is printed mirrored and the result reads right
+  fctx.setTransform(-1, 0, 0, 1, W, 0); fctx.drawImage(art, 0, 0); fctx.setTransform(1, 0, 0, 1, 0, 0);
   updatePrint();
 }
 /* Corner targets and a caption sit in the clear border: they print white on the blue edge, never over the picture */
@@ -316,7 +334,7 @@ function marks(ctx, W, H, m) {
 function paintView() {
   view.width = film.width; view.height = film.height;
   if (state.view === 'film') { vctx.drawImage(film, 0, 0); return; }
-  const im = fctx.getImageData(0, 0, film.width, film.height), p = im.data;
+  const im = actx.getImageData(0, 0, art.width, art.height), p = im.data;
   for (let i = 0; i < p.length; i += 4) {
     const t = p[i] / 255;    // 1 = clear film → blue; 0 = ink → paper stays white
     for (let c = 0; c < 3; c++) p[i + c] = PAPER[c] + (BLUE[c] - PAPER[c]) * t;
@@ -326,12 +344,12 @@ function paintView() {
 function updateText() {
   const s = sunInfo(), [wmm, hmm] = sheetMM();
   $('cloudVal').textContent = Math.round(s.cloud * 100) + '%';
-  $('sheetNote').textContent = `${wmm / 10}×${hmm / 10} cm at ${DPI} dpi`;
+  $('sheetNote').textContent = state.view === 'film' ? `${wmm / 10}×${hmm / 10} cm, mirrored` : `${wmm / 10}×${hmm / 10} cm, as it comes out`;
   const noon = solarNoonUTC(s.lon, s.doy), hh = Math.floor(((noon % 24) + 24) % 24), mm = Math.round((noon - Math.floor(noon)) * 60) % 60;
   $('sun').innerHTML = s.mins
     ? `On ${fmtDate(s.d)} at ${fmtLat(s.lat)} the sun peaks at <b>${s.alt.toFixed(1)}°</b> (solar noon ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')} UTC). With ${Math.round(s.cloud * 100)}% cloud, expose for about <b>${Math.round(s.mins)} min</b> around then.`
     : `On ${fmtDate(s.d)} the sun stays below the horizon at ${fmtLat(s.lat)}. Pick a later date or a place nearer the equator.`;
-  const what = state.view === 'film' ? 'Film' : 'Expected blue print';
+  const what = state.view === 'film' ? 'Mirrored film' : 'Expected blue print';
   view.setAttribute('aria-label', `${what} of the ${state.name}, ${wmm / 10} by ${hmm / 10} cm, ${state.tone === 'photo' ? 'printing like the photo' : 'printing inverted'}${s.mins ? `, about ${Math.round(s.mins)} minutes in the sun` : ''}.`);
 }
 function refreshSun() { if (lastBits) { drawFilm(); paintView(); } updateText(); }
@@ -427,7 +445,7 @@ function seg(id, key, after) {
     after();
   });
 }
-seg('tone', 'tone', render); seg('algo', 'algo', render); seg('size', 'size', render);
+seg('paper', 'paper', refreshSun); seg('tone', 'tone', render); seg('algo', 'algo', render); seg('size', 'size', render);
 seg('viewMode', 'view', () => { paintView(); updateText(); });
 let raf = 0;
 $('thresh').addEventListener('input', () => { $('threshVal').textContent = $('thresh').value; cancelAnimationFrame(raf); raf = requestAnimationFrame(render); });
