@@ -77,6 +77,12 @@
     @starting-style { dialog[open] { scale: .96; } }
     @supports (overlay: auto) { dialog:not([open]) { scale: .96; } }
   }
+  /* Moodboard ink: shown only when the page opens with #palette= from Moodboard */
+  .moodbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 12px; margin-bottom: 16px; border: 2px solid var(--line); background: var(--field); }
+  .moodbar .swatch-btn { display: inline-flex; align-items: center; gap: 8px; }
+  .moodbar .chips { display: inline-flex; gap: 3px; align-items: center; }
+  .moodbar .chips i { width: 14px; height: 14px; display: block; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); }
+  .moodbar .meta { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
   /* The dialog sizes to the poster: height-led canvas plus a fixed control column, no letterbox */
   .lb { display: grid; grid-template-columns: auto 260px; }
   /* Width from the poster's 1:√2 ratio: with width:auto the canvas reports its 1400px bitmap and the dialog stretches */
@@ -135,6 +141,15 @@
 </header>
 
 <main>
+  <div class="moodbar" id="moodbar" hidden>
+    <button type="button" class="swatch-btn" id="moodSwatch" aria-pressed="false">
+      <span class="chips" id="moodChips" aria-hidden="true"></span>
+      <span id="moodLabel">Moodboard</span>
+    </button>
+    <span class="meta" id="moodMeta"></span>
+    <span class="sr" id="moodStatus" role="status"></span>
+  </div>
+
   <p class="count" id="count"></p>
   <p class="wall-status" id="wallStatus" role="status"></p>
   <div class="wall" id="wall"></div>
@@ -315,8 +330,69 @@ lb.addEventListener('keydown', e => {
 // ---------- toolbar ----------
 const pal = document.getElementById('palette');
 Object.keys(INKS).forEach(k => pal.add(new Option(k[0].toUpperCase() + k.slice(1), k)));
+
+// ---------- Moodboard ink bridge: #palette=<bg>,<ink>,<acc>,<name> ----------
+const parseHexColor = s => { const m = /^#?([0-9a-f]{6})$/i.exec(String(s || '').trim()); return m ? '#' + m[1].toLowerCase() : null; };
+function hexLuminance(hex) {
+  const n = parseInt(hex.slice(1), 16), lin = c => { c /= 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; };
+  return .2126 * lin(n >> 16) + .7152 * lin((n >> 8) & 255) + .0722 * lin(n & 255);
+}
+const hexContrast = (a, b) => { const x = hexLuminance(a), y = hexLuminance(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+// Text on the accent (the "on" colour) is whichever of the lab's near-black and paper reads better
+const contrastOn = hex => hexContrast(hex, '#111111') >= hexContrast(hex, '#f2f0eb') ? '#111111' : '#f2f0eb';
+let moodPalette = null;
+function parsePaletteHash() {
+  try {
+    const raw = new URLSearchParams(location.hash.slice(1)).get('palette');
+    if (!raw) return null;
+    const parts = raw.split(',');
+    if (parts.length < 3) return null;
+    const bg = parseHexColor(parts[0]), ink = parseHexColor(parts[1]);
+    let acc = parseHexColor(parts[2]);
+    if (!bg || !ink || !acc) return null;
+    // Posters set text in the accent on the background (stack rule, numbers): fall back to ink when it can't be read
+    if (hexContrast(acc, bg) < 3) acc = ink;
+    const name = parts.slice(3).join(',').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 32);
+    return { bg, ink, acc, on: contrastOn(acc), name };
+  } catch { return null; }
+}
+function syncMoodSwatch() {
+  document.getElementById('moodbar').hidden = !moodPalette;
+  if (moodPalette) document.getElementById('moodSwatch').setAttribute('aria-pressed', String(pal.value === 'moodboard'));
+}
+function applyPaletteHash(shouldRender) {
+  const parsed = parsePaletteHash();
+  if (!parsed) return false;
+  moodPalette = parsed;
+  INKS.moodboard = { bg: parsed.bg, ink: parsed.ink, acc: parsed.acc, on: parsed.on };
+  const label = parsed.name ? `Moodboard: ${parsed.name}` : 'Moodboard';
+  let opt = pal.querySelector('option[value="moodboard"]');
+  if (!opt) { opt = new Option(label, 'moodboard'); pal.add(opt, 1); } else opt.textContent = label;
+  pal.value = 'moodboard';
+  document.getElementById('moodLabel').textContent = label;
+  document.getElementById('moodMeta').textContent = `BG ${parsed.bg.toUpperCase()} · INK ${parsed.ink.toUpperCase()} · ACC ${parsed.acc.toUpperCase()}`;
+  document.getElementById('moodChips').replaceChildren(...[parsed.bg, parsed.ink, parsed.acc].map(hex => { const i = document.createElement('i'); i.style.background = hex; return i; }));
+  items.forEach(i => { i.ink = null; });
+  syncMoodSwatch();
+  if (shouldRender) {
+    renderWall();
+    if (lb.open && current >= 0 && items[current]) drawBig();
+    document.getElementById('moodStatus').textContent = `Loaded Moodboard ink: ${parsed.name || 'Moodboard'}`;
+  }
+  return true;
+}
+applyPaletteHash(false);
+document.getElementById('moodSwatch').onclick = () => {
+  if (!moodPalette) return;
+  pal.value = pal.value === 'moodboard' ? 'auto' : 'moodboard';
+  items.forEach(i => { i.ink = null; });
+  syncMoodSwatch();
+  renderWall();
+};
+addEventListener('hashchange', () => applyPaletteHash(true));
+
 document.getElementById('layout').onchange = () => { items.forEach(i => i.layout = null); renderWall(); };
-pal.onchange = () => { items.forEach(i => i.ink = null); renderWall(); };
+pal.onchange = () => { items.forEach(i => i.ink = null); syncMoodSwatch(); renderWall(); };
 document.getElementById('reroll').onclick = () => { globalSeed++; items.forEach(i => { i.layout = null; i.ink = null; }); renderWall(); };
 const importDlg = document.getElementById('importDialog');
 addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.altKey) return; if (!lb.open && !importDlg.open && e.key.toLowerCase() === 'r' && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) document.getElementById('reroll').click(); });
