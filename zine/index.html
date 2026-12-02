@@ -30,10 +30,15 @@
   @media (hover: hover) and (pointer: fine) { button:hover { background: var(--fg); color: var(--bg); } }
   h2 { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; margin: 22px 0 8px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 10px; }
   h2 span { color: var(--dim); font-weight: 400; }
+  .src-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+  .src-filter button { padding: 4px 8px; font-size: 11px; }
   ul.pick { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow: auto; border: 2px solid var(--line); background: var(--field); }
   ul.pick li label { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; margin: 0; padding: 6px 8px; font: 12px/1.35 var(--mono); letter-spacing: 0; text-transform: none; border-bottom: 1px solid color-mix(in srgb, var(--line) 15%, transparent); cursor: pointer; }
-  ul.pick li label b { display: block; font-weight: 700; }
+  ul.pick li label b { display: inline; font-weight: 700; margin-right: 6px; }
+  ul.pick li .pick-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-bottom: 2px; }
+  ul.pick li .tag { font: 700 9px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; border: 1px solid var(--line); padding: 1px 4px; color: var(--fg); }
   ul.pick input { accent-color: var(--acc); width: 16px; height: 16px; margin: 1px 0 0; }
+  .pick-note { margin: 6px 0 0; font-size: 11px; color: var(--dim); }
   ul.chips { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
   ul.chips button { padding: 4px 8px; font-size: 11px; letter-spacing: .02em; text-transform: none; }
   ul.chips b { font-weight: 700; margin-right: 4px; }
@@ -106,7 +111,13 @@
     <div class="picker">
     <h2>Posts <span id="pickcount"></span></h2>
     <ul class="chips" id="chips" aria-label="Chosen posts, in page order"></ul>
+    <div class="src-filter" id="srcFilter" role="group" aria-label="Filter post source" hidden>
+      <button type="button" data-src="all" aria-pressed="true">All</button>
+      <button type="button" data-src="personal" aria-pressed="false" id="srcPersonal">Personal</button>
+      <button type="button" data-src="bookmarks" aria-pressed="false">Bookmarks</button>
+    </div>
     <ul class="pick" id="pick"></ul>
+    <p class="pick-note" id="pickNote">Want your own quotes or Daily Page notes? Add them in <a href="../poster-machine/">Poster Machine</a>.</p>
     <div class="row" style="margin-top:14px">
       <button type="button" class="primary" id="print">Print / PDF</button>
       <button type="button" id="png">Save PNG</button>
@@ -156,10 +167,19 @@
 <script>
 const $ = id => document.getElementById(id);
 const PAPERS = { A4: [297, 210], Letter: [279.4, 215.9], A3: [420, 297] }; // landscape, mm
-// Each post has a stable key for the share link: its index in the bookmarks file
-const all = (window.BOOKMARKS || []).map((b, i) => ({ ...b, key: String(i), seed: 0, layout: null, ink: null }));
-const byKey = new Map(all.map(it => [it.key, it]));
-const state = { chosen: [], seed: 1, paper: 'A4', selected: 2 };
+const builtinAll = (window.BOOKMARKS || []).map((b, i) => ({ ...b, key: String(i), custom: false, seed: 0, layout: null, ink: null }));
+let all = [], byKey = new Map();
+function syncPool() {
+  const prev = new Map(all.map(it => [it.key, { seed: it.seed, layout: it.layout, ink: it.ink }]));
+  const customAll = loadLabBookmarks().map(b => {
+    const key = 'c:' + b.id;
+    return { ...b, key, custom: true, ...(prev.get(key) || { seed: 0, layout: null, ink: null }) };
+  });
+  all = [...customAll, ...builtinAll];
+  byKey = new Map(all.map(it => [it.key, it]));
+}
+syncPool();
+const state = { chosen: [], seed: 1, paper: 'A4', selected: 2, srcFilter: 'all' };
 
 /* ---------- Imposition: where each page sits on the sheet ---------- */
 // One sheet, 4 × 2 panels. The top row prints upside down so it reads upright once folded behind:
@@ -205,11 +225,11 @@ function cover(ctx) {
   font(ctx, 22, F.mono); y = Math.min(Math.max(y + 40, H * .62), footTop - contentsH);
   ctx.fillText('INSIDE', M, y); y += 14; ctx.fillRect(M, y, INNER, 2); y += 40;
   state.chosen.forEach((it, i) => {
-    const line = `${String(i + 2).padStart(2, '0')}  @${it.handle}`.toUpperCase();
+    const line = `${String(i + 2).padStart(2, '0')}  @${it.handle || 'you'}`.toUpperCase();
     font(ctx, 26, F.mono); ctx.fillText(line, M, y); y += 42;
   });
   ctx.fillRect(M, H - M - 2, INNER, 3);
-  font(ctx, 18, F.mono); ctx.fillText('A ZINE OF SAVED POSTS', M, H - M + 30);
+  font(ctx, 18, F.mono); ctx.fillText(state.chosen.some(it => it.custom) ? 'A PERSONAL ZINE EDITION' : 'A ZINE OF SAVED POSTS', M, H - M + 30);
 }
 function backCover(ctx) {
   const ink = INKS.newsprint;
@@ -218,9 +238,9 @@ function backCover(ctx) {
   let y = TOP + 30;
   state.chosen.forEach((it, i) => {
     font(ctx, 64, F.display); ctx.fillText(String(i + 2).padStart(2, '0'), M, y + 52);
-    font(ctx, 22, F.mono); ctx.fillText(`${it.name}`.toUpperCase().slice(0, 34), M + 110, y + 18);
-    font(ctx, 18, F.mono); ctx.fillText(`@${it.handle} · ${it.date.split('-').reverse().join('.')}`, M + 110, y + 46);
-    const b = fitBlock(ctx, clean(it.text), F.mono, INNER - 110, 60, 16, 1.3, 14); font(ctx, b.size, F.mono);
+    font(ctx, 22, F.mono); ctx.fillText(`${it.name || 'You'}`.toUpperCase().slice(0, 34), M + 110, y + 18);
+    font(ctx, 18, F.mono); ctx.fillText(`@${it.handle || 'you'} · ${(it.date || '').split('-').reverse().join('.')}`, M + 110, y + 46);
+    const b = fitBlock(ctx, clean(it.text || '') || (it.text || '').trim(), F.mono, INNER - 110, 60, 16, 1.3, 14); font(ctx, b.size, F.mono);
     b.lines.slice(0, 2).forEach((l, k) => ctx.fillText(l, M + 110, y + 76 + k * b.size * 1.3));
     y += 165;
   });
@@ -343,8 +363,9 @@ function applyHash(isInitial) {
   try { h = new URLSearchParams(location.hash.slice(1)); } catch { h = new URLSearchParams(); }
   // Clear per-page overrides before applying hash
   all.forEach(it => { it.layout = null; it.ink = null; it.seed = 0; });
-  // Posts (deduplicated; the same numeric indices as older share links). Each of the six slots keeps its
-  // own p token when it resolves; a missing one is filled from the shuffled pool, so the other picks survive.
+  // Posts (deduplicated, backwards-compatible with numeric indices and personal c:<id> keys).
+  // Each of the six slots keeps its own p token when it resolves; a missing one (say, a personal
+  // note the recipient doesn't have) is filled from the shuffled pool, so the other picks survive.
   const slots = [], fromHash = [], seen = new Set();
   const rawP = (h.get('p') || '').trim();
   const toks = rawP ? rawP.split(',').slice(0, 6) : [];
@@ -427,9 +448,23 @@ function build() {
 
 /* ---------- Picking posts ---------- */
 // The list is built once; picking and filtering only update it in place, so keyboard focus stays put
+function applySrcFilter() {
+  const customCount = all.filter(it => it.custom).length;
+  $('srcFilter').hidden = customCount === 0;
+  $('srcPersonal').textContent = `Personal (${customCount})`;
+  if (!customCount) state.srcFilter = 'all';
+  $('srcFilter').querySelectorAll('button[data-src]').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.src === state.srcFilter));
+  });
+  $('pick').querySelectorAll('li').forEach(li => {
+    const isCustom = li.dataset.custom === '1';
+    li.hidden = (state.srcFilter === 'personal' && !isCustom) || (state.srcFilter === 'bookmarks' && isCustom);
+  });
+}
 function buildPick() {
   $('pick').replaceChildren(...all.map(it => {
     const li = document.createElement('li'), l = document.createElement('label'), cb = document.createElement('input');
+    li.dataset.custom = it.custom ? '1' : '0';
     cb.type = 'checkbox'; cb.dataset.key = it.key;
     cb.onchange = () => {
       if (cb.checked && state.chosen.length >= 6) {
@@ -440,10 +475,20 @@ function buildPick() {
       if (cb.checked) state.chosen.push(it); else state.chosen = state.chosen.filter(x => x !== it);
       changed();
     };
-    const t = document.createElement('span'); const b = document.createElement('b'); b.textContent = `@${it.handle}`;
-    t.append(b, document.createTextNode(clean(it.text).slice(0, 90)));
+    const t = document.createElement('span');
+    const head = document.createElement('span'); head.className = 'pick-head';
+    const b = document.createElement('b'); b.textContent = `@${it.handle}`;
+    head.append(b);
+    if (it.custom) {
+      const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = 'Personal';
+      head.append(tag);
+    }
+    const preview = document.createElement('span');
+    preview.textContent = (clean(it.text || '') || (it.text || '').trim()).slice(0, 90);
+    t.append(head, preview);
     l.append(cb, t); li.append(l); return li;
   }));
+  applySrcFilter();
 }
 function changed() {
   if (state.chosen.length < 6) {
@@ -502,6 +547,11 @@ $('restyle').onclick = () => {
 $('print').onclick = () => print();
 $('png').onclick = () => sheetCanvas.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `zine-${$('issue').value || '01'}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
 
+// Source filter buttons (update aria-pressed in place without dropping focus)
+$('srcFilter').querySelectorAll('button[data-src]').forEach(btn => {
+  btn.onclick = () => { state.srcFilter = btn.dataset.src; applySrcFilter(); };
+});
+
 // Per-page art direction controls
 $('pgTabs').querySelectorAll('button[data-page]').forEach(btn => {
   btn.onclick = () => selectPage(+btn.dataset.page);
@@ -544,6 +594,15 @@ addEventListener('hashchange', () => {
   if (location.hash === lastWrittenHash) return;
   applyHash(false);
 });
+addEventListener('storage', e => {
+  if (e.key !== LAB_BOOKMARKS_KEY) return;
+  const chosenKeys = state.chosen.map(it => it.key);
+  syncPool();
+  state.chosen = chosenKeys.map(k => byKey.get(k)).filter(Boolean);
+  buildPick();
+  changed();
+});
+
 initSpreads();
 buildPick();
 applyHash(true);
