@@ -63,14 +63,16 @@ function choose(item, idx, o) {
   const r = rng(hash(item.url + item.text) + (item.seed || 0) * 7919 + o.seed * 104729);
   const t = clean(item.text);
   const g = o.layout || 'auto';
-  let layout = item.layout || (g !== 'auto' ? g : null);
+  const has = (obj, key) => !!key && Object.prototype.hasOwnProperty.call(obj, key);
+  let layout = has(draw, item.layout) ? item.layout : (g !== 'auto' && has(draw, g) ? g : null);
   if (!layout) {
     if (benchPairs(t).length >= 2 || (headline(t) && r() < .7)) layout = 'numbers';
     else if (t.split(' ').length <= 6) layout = r() < .75 ? 'shout' : 'ticker';
     else layout = pick(r, ['stack', 'grid', 'ticker', 'stack', 'shout']);
   }
   const gi = o.ink || 'auto';
-  const inkName = item.ink || (gi !== 'auto' ? gi : pick(r, Object.keys(INKS)));
+  // Moodboard's ink exists only when Poster Machine opens with #palette=, and is never picked at random
+  const inkName = has(INKS, item.ink) ? item.ink : has(INKS, gi) ? gi : pick(r, Object.keys(INKS).filter(k => k !== 'moodboard'));
   return { r, t, layout, inkName, ink: INKS[inkName], idx, total: o.total };
 }
 
