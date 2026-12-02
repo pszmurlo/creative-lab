@@ -506,16 +506,24 @@
     draw();
     canvas.toBlob((b) => { download(b, `morphogenesis-${(state.word || 'blank').toLowerCase()}.png`); say('Saved the PNG.'); }, 'image/png');
   });
-  $('printBtn').addEventListener('click', () => {
-    const r = buildSvg();
-    if (!r.kept) { say('Nothing has grown yet, so there is nothing to print.', 'warn'); return; }
-    const sheet = $('printsheet');
-    sheet.innerHTML = r.svg;
+  // Fill the print sheet from the field as it is now. The browser's own Print menu
+  // skips the button, so beforeprint does this too, or the page prints blank.
+  let sheetReady = false;
+  function preparePrint() {
+    const r = buildSvg(), sheet = $('printsheet');
+    sheet.innerHTML = r.kept ? r.svg : '';
     sheet.style.setProperty('--pw', r.PW + 'mm'); sheet.style.setProperty('--ph', r.PH + 'mm');
     $('pagesize').textContent = `@page { size: ${$('paper').value} landscape; margin: 0; }`;
+    return r;
+  }
+  $('printBtn').addEventListener('click', () => {
+    const r = preparePrint();
+    if (!r.kept) { say('Nothing has grown yet, so there is nothing to print.', 'warn'); return; }
     say(`Printing ${yieldLine(r)}. Print at 100% for true size.`);
+    sheetReady = true;
     window.print();
   });
+  addEventListener('beforeprint', () => { if (!sheetReady) preparePrint(); sheetReady = false; });
 
   /* ---------- Controls ---------- */
   function pick(groupId, attr, key, after) {
