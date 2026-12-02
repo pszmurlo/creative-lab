@@ -105,6 +105,7 @@
     </fieldset>
     <div class="row actions">
       <button type="button" id="save">Save PNG</button>
+      <button type="button" id="gif">Turntable GIF</button>
       <a class="btn" id="hear" href="../city-score/index.html">Hear this block →</a>
     </div>
     <p class="credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Tiles from <a href="https://openfreemap.org">OpenFreeMap</a>, search by <a href="https://nominatim.org">Nominatim</a>.</p>
@@ -112,6 +113,7 @@
 </main>
 
 <script src="osm.js"></script>
+<script src="../shared/gif.js"></script>
 <script>
 /* ---------- Styles ---------- */
 const STYLES = {
@@ -132,24 +134,33 @@ function sizeCanvas() {
   cv.width = W * dpr; cv.height = H * dpr;
 }
 
-function draw(target = ctx, scaleTo = cv.width / W) {
-  const S = STYLES[state.style], d = state.data, c = target;
+const C30 = Math.cos(Math.PI / 6), S30 = .5;
+// The model's extent on the page at a rotation, in metres: width, and the top (tallest building) and bottom (slab edge)
+function extent(v) {
+  const R = v.data.R, th = v.rot * Math.PI / 180, cs = Math.cos(th), sn = Math.sin(th);
+  let maxH = 0; for (const b of v.data.buildings) maxH = Math.max(maxH, b.h);
+  const corners = [[-R, -R], [R, -R], [R, R], [-R, R]].map(([x, y]) => [x * cs - y * sn, x * sn + y * cs]);
+  const xs = corners.map(([u, w]) => (u - w) * C30), ys = corners.map(([u, w]) => -(u + w) * S30);
+  return { bw: Math.max(...xs) - Math.min(...xs), mid: (Math.max(...xs) + Math.min(...xs)) / 2, top: Math.min(...ys) - maxH * v.hx, bot: Math.max(...ys) + R * .09 };
+}
+
+// view overrides state for one drawing (a turntable frame's rotation); fit pins the framing so a turntable doesn't pulse
+function draw(target = ctx, scaleTo = cv.width / W, view = {}, fit = null) {
+  const v = { ...state, ...view };
+  const S = STYLES[v.style], d = v.data, c = target;
   c.setTransform(scaleTo, 0, 0, scaleTo, 0, 0);
   c.fillStyle = S.bg; c.fillRect(0, 0, W, H);
-  caption(c, S);
+  caption(c, S, v);
   if (!d) return;
 
-  const R = d.R, th = state.rot * Math.PI / 180, cs = Math.cos(th), sn = Math.sin(th);
-  const C30 = Math.cos(Math.PI / 6), S30 = .5, T = R * .09, hx = state.hx;
+  const R = d.R, th = v.rot * Math.PI / 180, cs = Math.cos(th), sn = Math.sin(th);
+  const T = R * .09, hx = v.hx;
   const rot = ([x, y]) => [x * cs - y * sn, x * sn + y * cs];
-  let maxH = 0; for (const b of d.buildings) maxH = Math.max(maxH, b.h);
   // Fit the slab plus the tallest building into the drawing area
-  const corners = [[-R, -R], [R, -R], [R, R], [-R, R]].map(rot);
-  const xs = corners.map(([u, v]) => (u - v) * C30), ys = corners.map(([u, v]) => -(u + v) * S30);
-  const bw = Math.max(...xs) - Math.min(...xs), top = Math.min(...ys) - maxH * hx, bot = Math.max(...ys) + T;
+  const { bw, mid, top, bot } = fit || extent(v);
   const area = { x: 60, y: 60, w: W - 120, h: H - CAP - 100 };
   const s = Math.min(area.w / bw, area.h / (bot - top));
-  const ox = area.x + area.w / 2 - (Math.max(...xs) + Math.min(...xs)) / 2 * s;
+  const ox = area.x + area.w / 2 - mid * s;
   const oy = area.y + (area.h - (bot - top) * s) / 2 - top * s;
   const P = (p, z) => { const [u, v] = rot(p); return [ox + (u - v) * C30 * s, oy - (u + v) * S30 * s - z * hx * s]; };
   const Pg = (p, z) => { const [u, v] = rot(p); return [ox + (u - v) * C30 * s, oy - (u + v) * S30 * s - z * s]; }; // slab depth is not exaggerated
@@ -218,17 +229,17 @@ function draw(target = ctx, scaleTo = cv.width / W) {
   }
 }
 
-function caption(c, S) {
+function caption(c, S, v) {
   const y = H - CAP + 20;
   c.fillStyle = S.text; c.strokeStyle = S.text; c.lineWidth = 3;
   c.beginPath(); c.moveTo(60, y); c.lineTo(W - 60, y); c.stroke();
   let size = 110; c.font = `400 ${size}px Anton, Impact, sans-serif`;
-  const name = (state.name || '').toUpperCase();
+  const name = (v.name || '').toUpperCase();
   while (c.measureText(name).width > W - 120 && size > 40) c.font = `400 ${--size}px Anton, Impact, sans-serif`;
   c.textBaseline = 'alphabetic'; c.fillText(name, 60, y + 24 + size * .9);
   c.font = '700 20px "Space Mono", monospace';
-  const lat = `${Math.abs(state.lat).toFixed(4)}°${state.lat >= 0 ? 'N' : 'S'}`, lon = `${Math.abs(state.lon).toFixed(4)}°${state.lon >= 0 ? 'E' : 'W'}`;
-  c.fillText(`${lat}  ${lon}  ·  ${state.R * 2} M`, 60, H - 56);
+  const lat = `${Math.abs(v.lat).toFixed(4)}°${v.lat >= 0 ? 'N' : 'S'}`, lon = `${Math.abs(v.lon).toFixed(4)}°${v.lon >= 0 ? 'E' : 'W'}`;
+  c.fillText(`${lat}  ${lon}  ·  ${v.R * 2} M`, 60, H - 56);
   c.fillStyle = S.dim; c.font = '400 15px "Space Mono", monospace'; c.textAlign = 'right';
   c.fillText('© OpenStreetMap contributors', W - 60, H - 56); c.textAlign = 'left';
 }
@@ -369,6 +380,36 @@ $('save').onclick = () => {
   const a = document.createElement('a');
   a.download = `diorama-${(state.name || 'place').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
   out.toBlob(b => { a.href = URL.createObjectURL(b); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
+};
+
+// Turntable: one full turn from the current angle, framed for the widest angle so the block doesn't pulse.
+// Frames are drawn on the page between paints; the shared encoder compresses them in a worker.
+const TURN = { frames: 36, w: 480, delay: 8 }; // 10° a frame, 2.9 s a turn, 480 × 600 px
+$('gif').onclick = async () => {
+  if (!state.data) return;
+  const v = { ...state }, n = TURN.frames, step = 360 / n; // a snapshot: changing style or place mid-turn can't mix frames
+  const fits = Array.from({ length: n }, (_, i) => extent({ ...v, rot: v.rot + i * step }));
+  const fit = { bw: Math.max(...fits.map(f => f.bw)), mid: 0, top: Math.min(...fits.map(f => f.top)), bot: Math.max(...fits.map(f => f.bot)) };
+  const gw = TURN.w, gh = Math.round(TURN.w * H / W), k = gw / W;
+  const out = document.createElement('canvas'); out.width = gw; out.height = gh;
+  const x = out.getContext('2d', { willReadFrequently: true });
+  const progress = p => status(`Making the turntable GIF… ${Math.round(p * 100)}%`, 'loading');
+  $('gif').disabled = $('save').disabled = true;
+  try {
+    const frames = [];
+    for (let i = 0; i < n; i++) {
+      if (i % 18 === 0) { progress(i / n / 2); await new Promise(r => setTimeout(r)); } // let the chip paint
+      draw(x, k, { ...v, rot: v.rot + i * step }, fit);
+      frames.push(x.getImageData(0, 0, gw, gh).data);
+    }
+    let shown = .5;
+    const gif = await LabGif.encode(frames, gw, gh, { delay: TURN.delay, onProgress: p => { const q = .5 + p / 2; if (q - shown >= .25 || p === 1) { shown = q; progress(q); } } });
+    const a = document.createElement('a');
+    a.download = `diorama-${(v.name || 'place').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-turntable.gif`;
+    a.href = URL.createObjectURL(gif); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    status(`Saved a ${n}-frame turntable GIF of ${v.name}, ${Math.round(gif.size / 1024)} KB.`);
+  } catch { status('Couldn’t make the turntable GIF. Try again, or a smaller size.', 'warn'); }
+  finally { $('gif').disabled = $('save').disabled = false; }
 };
 
 // Start: place from the URL hash if valid (supports both #lat,lon,R,name and #lat=&lon=&r=&n=), otherwise the first preset
