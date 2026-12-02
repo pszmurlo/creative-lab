@@ -8,4 +8,4 @@ Reviewed on 2 December 2026. Nothing is built yet. Recommended order:
 4. **Later.** A cross-piece IndexedDB shelf, once two pieces need it. Compressed `#z=` share links that keep old links working.
 5. **Deferred.** Thermal printers and plotter streaming, which can't be tested without the hardware. Phomemo printers over Bluetooth mostly don't use plain ESC/POS, and EBB and GRBL plotters use separate protocols.
 
-Any shared code from this track must have at least two real consumers ([`.github/QUALITY.md`](../../.github/QUALITY.md)).
+Any shared code from this track must have at least two real consumers ([`.github/QUALITY.md`](../QUALITY.md)).

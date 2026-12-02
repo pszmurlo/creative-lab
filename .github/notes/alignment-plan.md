@@ -1,6 +1,6 @@
 # Plan: align the Creative Lab on visual excellence and novelty
 
-> **Status, 2 December 2026:** Phases 1 (retire and merge) and 2 (`lab.css` foundation) are done. Phases 3–5 are not started. Where this plan assumes "engine to paper or object", rewrite it against [`.github/QUALITY.md`](../../.github/QUALITY.md), which is the current bar.
+> **Status, 2 December 2026:** Phases 1 (retire and merge) and 2 (`lab.css` foundation) are done. Phases 3–5 are not started. Where this plan assumes "engine to paper or object", rewrite it against [`.github/QUALITY.md`](../QUALITY.md), which is the current bar.
 
 ## Context
 The PR critique ([`pr-review-2026-11-30.md`](pr-review-2026-11-30.md)) found two lab-wide problems.
