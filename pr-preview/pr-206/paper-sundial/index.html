@@ -41,7 +41,7 @@
   .align-box h2 { margin: 0 0 6px; display: flex; justify-content: space-between; align-items: center; }
   .align-box h2 button { padding: 4px 8px; font-size: var(--fs-2xs); }
   .align-box p { margin: 0 0 8px; font-size: var(--fs-sm); color: var(--dim); } .align-box p b { color: var(--fg); }
-  .align-box .compass-out { margin: 6px 0 0; }
+  .align-box .compass-out { margin: 6px 0 0; color: var(--acc-text); }  /* the dim .align-box p colour would outrank .status's warn tone */
   .stage-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
   .readout { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--fs-sm); color: var(--dim); font-variant-numeric: tabular-nums; }
   .readout b { color: var(--fg); } .readout .hot { color: var(--acc-text); }
@@ -118,7 +118,7 @@
     <section class="align-box" aria-labelledby="align-h">
       <h2 class="lbl" id="align-h"><span>True-North alignment</span><button type="button" id="compassBtn">Compass</button></h2>
       <p id="alignText"></p>
-      <p class="compass-out status warn" id="compassOut" role="status" hidden></p>
+      <p class="compass-out status" data-state="warn" id="compassOut" role="status" hidden></p>
     </section>
 
     <div class="actions">
