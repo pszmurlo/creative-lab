@@ -440,15 +440,12 @@ addEventListener('hashchange', applyView);
 if (view() === 'screen') applyView();
 
 (async () => {
-  // First visit: guess the city from the browser's time zone (Europe/Warsaw -> Warsaw); nothing is sent until then
-  // Draw first so the slip never waits on the network
-  render();
+  // First visit: start on the default city (Szczecin); typing a city or using your location replaces it
   if (!getPlace()) {
-    const city = Brief.zoneCity(), seq = lookupSeq + 1;
-    if (city && await setPlace(city, { silent: true })) render();
-    // The guess failed (offline, unknown zone or UTC): say how to set a city, unless a search the user started has taken over the status line
-    else if (!getPlace() && lookupSeq <= seq && !$('status').textContent) status('Couldn’t guess your city. Type one above or use your location.');
+    Brief.setPlace({ ...Brief.DEFAULT_PLACE });
+    status(`Weather for ${Brief.DEFAULT_PLACE.name}. Type your city above or use your location.`);
   }
+  render();
   if (getPlace()) $('q').value = getPlace().name === 'Here' ? '' : getPlace().name;
 })();
 </script>

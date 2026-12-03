@@ -16,8 +16,8 @@
   // Always read and merged fresh, so the slip's paper settings and a city set in the other view never clobber each other
   const getPlace = () => store.get('morning-slip', {})?.place || null;
   const setPlace = place => store.set('morning-slip', { ...store.get('morning-slip', {}), place });
-  // The browser's time zone as a city name (Europe/Warsaw -> Warsaw); '' for UTC and the like
-  const zoneCity = () => { const c = Intl.DateTimeFormat().resolvedOptions().timeZone.split('/').pop().replace(/_/g, ' '); return c === 'UTC' ? '' : c; };
+  // Until someone sets a city, both views show Szczecin (city-level coordinates, so no lookup is needed)
+  const DEFAULT_PLACE = { name: 'Szczecin', lat: 53.43, lon: 14.55 };
   // { name, lat, lon, country } or null when the city isn't found; throws when the service can't be reached
   async function lookupCity(q) {
     const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&name=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(8000) });
@@ -126,7 +126,7 @@
 
   window.Brief = {
     store, pad2, hhmm, dur, dayKey, lang, KEYS,
-    getPlace, setPlace, zoneCity, lookupCity,
+    getPlace, setPlace, DEFAULT_PLACE, lookupCity,
     sky, forecast, tasks, toggleTask, habits, logHabit, promptFor,
     shared: () => window.sharedHours(),
   };
