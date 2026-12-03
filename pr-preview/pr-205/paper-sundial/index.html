@@ -616,13 +616,15 @@ function buildAnalemmaSVG(st) {
 
   // Sky grid: altitude circles and azimuth lines every 10°, the horizon heavier with compass points
   path(L.frame, [[px0, py0], [px1, py0], [px1, py1], [px0, py1]], true);
+  const altLbl = []; // left end, middle and right end of each altitude label, so the date label can keep clear of them
+  const altLabel = (a, x, y, align) => { const s = `${a}°`, w = measureVec(s, 1.9 * k), x0 = align === 'right' ? x - w : x; t(L.labels, s, x, y, 1.9 * k, { align }); altLbl.push([x0, y - 1 * k], [x0 + w / 2, y - 1 * k], [x0 + w, y - 1 * k]); };
   for (let a = -80; a <= 80; a += 10) {
     const segs = clipLine(Array.from({ length: 361 }, (_, i) => toMM(proj(enu(a, i)))));
     for (const s of segs) path(a === 0 ? L.frame : L.grid, s);
     if (a === 0 || !segs.length) continue;
     const ends = segs.flatMap(s => [s[0], s[s.length - 1]]).filter(p => p[0] < px0 + 0.5 || p[0] > px1 - 0.5);
     const e = ends.sort((p, q) => p[0] - q[0])[0];
-    if (e) { const [lx, ly] = [e[0] < pcx ? px0 + 1.6 * k : px1 - 1.6 * k, e[1] - 1.1 * k]; if (ly > py0 + 4 * k && ly < py1 - 2 * k) t(L.labels, `${a}°`, lx, ly, 1.9 * k, { align: e[0] < pcx ? 'left' : 'right' }); }
+    if (e) { const [lx, ly] = [e[0] < pcx ? px0 + 1.6 * k : px1 - 1.6 * k, e[1] - 1.1 * k]; if (ly > py0 + 4 * k && ly < py1 - 2 * k) altLabel(a, lx, ly, e[0] < pcx ? 'left' : 'right'); }
     else { // a circle that never reaches the side edges (it leaves through the top, or the sun is near the zenith): label it where it runs farthest from the eight
       let best = null;
       for (const s of segs) for (let j = 0; j < s.length; j += 3) {
@@ -631,7 +633,7 @@ function buildAnalemmaSVG(st) {
         let near = Infinity; for (let i = 0; i < 365; i += 3) near = Math.min(near, Math.hypot(P[i][0] - qx, P[i][1] - qy));
         if (!best || near > best.near) best = { qx, qy, near };
       }
-      if (best && best.near > 10 * k) t(L.labels, `${a}°`, best.qx + 1 * k, best.qy - 1.1 * k, 1.9 * k);
+      if (best && best.near > 10 * k) altLabel(a, best.qx + 1 * k, best.qy - 1.1 * k, 'left');
     }
   }
   for (let z = 0; z < 360; z += 10) {
@@ -695,6 +697,7 @@ function buildAnalemmaSVG(st) {
       const qx = x0 + u * selW, qy = yb - v * selH;
       for (let i = 0; i < 365; i += 2) near = Math.min(near, Math.hypot(P[i][0] - qx, P[i][1] - qy));
       for (const [mx, my] of monthLbl) near = Math.min(near, Math.hypot(mx - qx, my - qy) + 0.8 * k);
+      for (const [mx, my] of altLbl) near = Math.min(near, Math.hypot(mx - qx, my - qy));
     }
     if (!best || near > best.near + 0.5 * k) best = { x0, yb, near };
   }

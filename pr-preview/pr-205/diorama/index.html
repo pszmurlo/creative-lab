@@ -127,7 +127,7 @@ const ROAD_W = { motorway: 16, trunk: 14, primary: 12, secondary: 10, tertiary: 
 /* ---------- Renderer ---------- */
 const W = 1200, H = 1500, CAP = 250;
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
-const state = { lat: 52.2497, lon: 21.0122, name: 'Warsaw Old Town', R: 200, rot: 30, hx: 1.4, style: 'outline', data: null };
+const state = { lat: 53.4329, lon: 14.5480, name: 'Szczecin', R: 200, rot: 30, hx: 1.4, style: 'outline', data: null };
 
 function sizeCanvas() {
   const dpr = Math.min(2, devicePixelRatio || 1);
@@ -262,7 +262,7 @@ const why = e => e?.name === 'TimeoutError' ? 'The map server took too long to a
   : e instanceof TypeError ? 'The map server can’t be reached; check your connection.'
   : 'The map server had a problem with this place.';
 const PRESETS = [
-  ['Warsaw Old Town', 52.2497, 21.0122], ['Flatiron, NYC', 40.7411, -73.9897], ['Eixample, Barcelona', 41.3936, 2.1630],
+  ['Szczecin', 53.4329, 14.5480], ['Warsaw Old Town', 52.2497, 21.0122], ['Flatiron, NYC', 40.7411, -73.9897], ['Eixample, Barcelona', 41.3936, 2.1630],
   ['Rialto, Venice', 45.4380, 12.3359], ['Shibuya, Tokyo', 35.6595, 139.7005], ['City of London', 51.5134, -0.0890],
 ];
 for (const [n, la, lo] of PRESETS) {
