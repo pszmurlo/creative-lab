@@ -35,14 +35,15 @@
   :where(.wrap) input[aria-invalid="true"] { border-color: var(--err); }
   .status { margin: 2px 0 0; }
   .slip { position: sticky; top: 16px; display: grid; justify-items: center; }
+  /* The slip reads like Overhead Receipt's: an ink edge along the top and a hard offset shadow */
   .slip img { display: block; width: 100%; max-width: 384px; height: auto; image-rendering: pixelated; background: #fff;
-              box-shadow: 0 18px 30px -18px rgb(0 0 0 / .55); filter: drop-shadow(0 1px 0 rgb(0 0 0 / .15)); }
+              border-top: 5px solid #111; box-shadow: 6px 6px 0 rgb(0 0 0 / .15); }
   @media print {
     body { background: #fff; }
     .wrap { display: block; padding: 0; }
     .wrap > div:first-child { display: none; }
     .slip { position: static; display: block; }
-    .slip img { box-shadow: none; filter: none; max-width: none; width: var(--print-w); }
+    .slip img { border-top: 0; box-shadow: none; max-width: none; width: var(--print-w); }
   }
 </style>
 <style id="pagesize"></style>
