@@ -141,7 +141,7 @@ const ParkingCalendar = (() => {
       const fig = document.createElement('figure');
       fig.className = 'sheet';
       const paperDiv = document.createElement('div');
-      paperDiv.className = 'paper';
+      paperDiv.className = 'paper frame';
       const cap = document.createElement('figcaption');
       const titleSpan = document.createElement('span');
       const actions = document.createElement('span');
