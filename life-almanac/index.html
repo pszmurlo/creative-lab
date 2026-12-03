@@ -28,8 +28,9 @@
     .controls-foot { order: 3; min-width: 0; }
   }
 
+  /* --h1-tool, capped at 80px: "ALMANAC." is one wide word in a 340px column, and at 92px its dot wraps to a line of its own */
   h1 {
-    font: 400 clamp(52px, 6vw, 80px)/.85 var(--display);
+    font: 400 min(var(--h1-tool), 80px)/.85 var(--display);
     text-transform: uppercase;
     margin: 14px 0 12px;
     text-wrap: balance;
@@ -38,9 +39,6 @@
   .lede { color: var(--dim); margin: 0 0 20px; text-wrap: pretty; }
 
   h2 {
-    font: 700 11px var(--mono);
-    letter-spacing: .1em;
-    text-transform: uppercase;
     margin: 20px 0 8px;
     display: flex;
     justify-content: space-between;
@@ -50,12 +48,7 @@
   h2 span { color: var(--dim); font-weight: 400; }
 
   fieldset { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: 6px; min-width: 0; }
-  legend, label.field {
-    font: 700 11px var(--mono);
-    letter-spacing: .1em;
-    text-transform: uppercase;
-    padding: 0;
-  }
+  legend { padding: 0; }
   label.field { display: grid; gap: 6px; margin-bottom: 12px; }
   label.inline {
     display: inline-flex;
@@ -68,19 +61,12 @@
   label.inline input { accent-color: var(--acc); width: 17px; height: 17px; margin: 0; }
 
   select {
-    font: 14px var(--mono);
-    color: var(--fg);
-    background: var(--field);
-    border: 2px solid var(--line);
-    padding: 8px 10px;
-    border-radius: 0;
     min-width: 0;
     width: 100%;
     box-sizing: border-box;
   }
 
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .seg { display: flex; flex-wrap: wrap; gap: 6px; }
   .seg button { flex: 1 1 auto; }
 
   /* Week navigator */
@@ -94,7 +80,7 @@
   }
   .week-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
   .week-code { font: 400 28px/1 var(--display); letter-spacing: .02em; text-transform: uppercase; }
-  .week-range { font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+  .week-range { font-size: var(--fs-sm); color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
   .week-nav { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; }
   .week-nav button { padding: 6px 10px; }
 
@@ -127,8 +113,8 @@
     background: var(--acc);
     display: inline-block;
   }
-  .badge[data-mode="live"] i { background: #1f9d6b; }
-  .source-meta { color: var(--dim); font-size: 11px; flex-basis: 100%; }
+  .badge[data-mode="live"] i { background: var(--ok); }
+  .source-meta { color: var(--dim); font-size: var(--fs-xs); flex-basis: 100%; }
 
   /* Bookmark cycler */
   .bm-box {
@@ -148,10 +134,10 @@
   .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 8px; }
   .actions button { flex: 1 1 130px; }
 
-  .status { color: var(--dim); font-size: 12px; min-height: 1.5em; margin: 4px 0 0; }
-  ol.how { color: var(--dim); font-size: 12px; padding-left: 18px; margin: 0 0 16px; }
+  .status { margin: 4px 0 0; }
+  ol.how { color: var(--dim); font-size: var(--fs-sm); padding-left: 18px; margin: 0 0 16px; }
   ol.how li { margin-bottom: 4px; text-wrap: pretty; }
-  .links { color: var(--dim); font-size: 12px; margin: 0; text-wrap: pretty; }
+  .credit { margin: 0; text-wrap: pretty; }
 
   /* Stage */
   .stage { min-width: 0; display: grid; gap: 16px; }
@@ -164,8 +150,7 @@
     border-bottom: 2px solid var(--line);
     padding-bottom: 10px;
   }
-  .stage-title { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
-  .stage-sub { font-size: 12px; color: var(--dim); }
+  .stage-sub { font-size: var(--fs-sm); color: var(--dim); }
 
   /* Spreads reader */
   .stage[data-view="sheet"] .spread-panel { display: none; }
@@ -183,8 +168,6 @@
     align-items: center;
     padding: clamp(12px, 2.5vw, 24px);
     box-sizing: border-box;
-    background: color-mix(in srgb, var(--line) 7%, transparent);
-    border: 2px solid var(--line);
   }
   .book {
     display: flex;
@@ -315,19 +298,19 @@
     </div>
 
     <fieldset>
-      <legend>View</legend>
+      <legend class="lbl">View</legend>
       <div class="seg" role="group" aria-label="Preview mode">
         <button type="button" id="view-spreads" aria-pressed="true">Spreads</button>
         <button type="button" id="view-sheet" aria-pressed="false">Flat sheet</button>
       </div>
     </fieldset>
 
-    <label class="field" for="ink">Cover &amp; accent ink
+    <label class="field lbl" for="ink">Cover &amp; accent ink
       <select id="ink"></select>
     </label>
 
     <fieldset>
-      <legend>Paper</legend>
+      <legend class="lbl">Paper</legend>
       <div class="seg" id="paper-seg" role="group" aria-label="Paper size">
         <button type="button" data-paper="A4" aria-pressed="true">A4</button>
         <button type="button" data-paper="Letter" aria-pressed="false">Letter</button>
@@ -352,11 +335,11 @@
       <button type="button" class="primary" id="printbtn">Print / PDF</button>
       <button type="button" id="pngbtn">Download PNG</button>
     </div>
-    <p class="status" id="status" role="status" aria-live="polite"></p>
+    <p class="status" id="status" role="status"></p>
     </div>
 
     <div class="controls-foot">
-    <h2>One sheet, one cut</h2>
+    <h2 class="lbl">One sheet, one cut</h2>
     <ol class="how">
       <li>Print single-sided, landscape, at 100% scale (no "fit to page").</li>
       <li>Fold in half the long way, then in quarters the short way; unfold.</li>
@@ -364,19 +347,19 @@
       <li>Open, refold the long way, and push the ends inward so the slit opens into a diamond.</li>
       <li>Fold flat with the front cover on top.</li>
     </ol>
-    <p class="links">Reads local data from <a href="../daily/">Daily Page</a>, <a href="../tap/">Tap Log</a>, and <a href="../shared-hour/">Shared Hour</a> in this browser, plus <a href="../poster-machine/">X bookmarks</a> and <a href="../parking/">Perfect Parking</a>.</p>
+    <p class="credit">Reads local data from <a href="../daily/">Daily Page</a>, <a href="../tap/">Tap Log</a>, and <a href="../shared-hour/">Shared Hour</a> in this browser, plus <a href="../poster-machine/">X bookmarks</a> and <a href="../parking/">Perfect Parking</a>.</p>
     </div>
   </aside>
 
   <section class="stage" id="stage" data-view="spreads" aria-label="Zine preview">
     <div class="stage-bar">
-      <span class="stage-title" id="stagetitle">Spreads view · Cover</span>
+      <span class="stage-title lbl" id="stagetitle">Spreads view · Cover</span>
       <span class="stage-sub" id="stagesub">8 pages · A4 landscape · 1 sheet</span>
     </div>
 
     <div class="spread-panel">
       <div class="spread-viewer">
-        <div class="spread-frame">
+        <div class="spread-frame frame">
           <div class="book" id="book" data-single="true"></div>
         </div>
         <div class="spread-controls">
@@ -1857,11 +1840,12 @@
   function render() {
     try {
       renderAlmanac();
-      if (renderFailed) $('status').textContent = '';
+      if (renderFailed) { $('status').textContent = ''; delete $('status').dataset.state; }
       renderFailed = false;
     } catch (err) {
       renderFailed = true;
       console.warn('Life Almanac render failed', err);
+      $('status').dataset.state = 'error';
       $('status').textContent = 'Could not build this week’s almanac from local data. Toggle Sample week, or check the Daily Page, Tap Log and Shared Hour pages.';
     }
   }
@@ -2108,7 +2092,7 @@
     if (!BOOKMARK_POOL.length) return;
     state.bmIdx = (state.bmIdx + 1) % BOOKMARK_POOL.length;
     render();
-    $('status').textContent = `Reading shelf set to @${BOOKMARK_POOL[state.bmIdx].handle}.`;
+    delete $('status').dataset.state; $('status').textContent = `Reading shelf set to @${BOOKMARK_POOL[state.bmIdx].handle}.`;
   };
 
   $('prevspread').onclick = () => {
@@ -2137,7 +2121,7 @@
       a.download = `life-almanac-${wk.code}-${state.paper.toLowerCase()}.png`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-      $('status').textContent = `Saved ${a.download}.`;
+      delete $('status').dataset.state; $('status').textContent = `Saved ${a.download}.`;
     });
   };
 
