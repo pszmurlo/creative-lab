@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Pocket Wilderness · Creative Lab</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../lab.css">
+<link rel="stylesheet" href="wilderness.css">
+<link id="print-style" rel="stylesheet" href="wilderness-print.css" media="print">
+<script src="wilderness.js" defer></script>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <a class="back" href="../index.html">← Creative Lab</a>
+    <h1>Pocket<br>Wilderness<span>.</span></h1>
+    <p class="lede">A small field guide to the records around you. Six species, one sheet, a reason to look closer.</p>
+  </header>
+  <section class="controls" aria-labelledby="search-title">
+    <h2 id="search-title">01 / Choose your patch</h2>
+    <p id="privacy">Only the coordinates and radius you enter go to GBIF, and only when you press Search. Pick a public place, not your home.</p>
+    <form id="search" aria-describedby="privacy">
+      <div class="fields">
+        <label>Latitude <input id="latitude" name="latitude" type="number" min="-90" max="90" step="any" placeholder="e.g. 51.507" required></label>
+        <label>Longitude <input id="longitude" name="longitude" type="number" min="-180" max="180" step="any" placeholder="e.g. -0.128" required></label>
+        <label>Radius <select id="radius" name="radius"><option value="1">1 km</option><option value="5" selected>5 km</option><option value="10">10 km</option><option value="25">25 km</option></select></label>
+      </div>
+      <div class="actions">
+        <button class="primary" type="submit" id="search-button">Search GBIF</button>
+        <button type="button" id="sample-button">Show fictional sample</button>
+        <button type="button" id="print-button" disabled>Print folded zine</button>
+      </div>
+    </form>
+    <p id="status" role="status" aria-live="polite" aria-atomic="true">Start with a location, or open the fictional sample.</p>
+    <details>
+      <summary>How the selection and credits work</summary>
+      <p>We request up to 100 present, georeferenced human observations licensed CC0 1.0 or CC BY 4.0, without flagged geospatial issues, and keep the first six distinct species.</p>
+      <p>Each entry keeps its recorder, rights holder when supplied, dataset, licence and GBIF source link. No occurrence photos are used: their licences are separate from the data.</p>
+      <p>Data served by <a href="https://www.gbif.org/" rel="noreferrer">GBIF.org</a> and its contributing publishers. For research or redistribution, follow the source links and obtain a <a href="https://www.gbif.org/occurrence/download" rel="noreferrer">GBIF download with a DOI</a> for a reproducible citation.</p>
+    </details>
+    <details open>
+      <summary>02 / Fold a pocket guide</summary>
+      <ol>
+        <li>Print one-sided on A4 or Letter, landscape, at 100% (no browser headers or footers). The guide is already imposed; do not choose booklet printing.</li>
+        <li>Trim the sheet to the outer dotted border (250 × 180 mm). Fold this trimmed rectangle, not the original paper.</li>
+        <li>Fold the sheet in half both ways, then fold the short ends to the centre to make eight panels. Unfold.</li>
+        <li>Cut only the middle half of the long horizontal crease, between the quarter-folds.</li>
+        <li>Fold lengthwise, push the ends together to open the slit into a diamond, then flatten into a booklet with the cover outside. Read pages 1–8.</li>
+      </ol>
+      <p>The print sheet’s dashed centre segment is the cut; the other light lines are folds. Screen pages stay in reading order.</p>
+      <p>If long entries or credits cannot fit the folded panels, printing switches to separate reading pages, labeled on the cover. No attribution is cut off; do not fold that edition.</p>
+    </details>
+  </section>
+  <section class="stage" aria-labelledby="guide-title" aria-busy="false">
+    <div class="stage-bar"><h2 id="guide-title">03 / Your field guide</h2><span id="mode">Not yet collected</span></div>
+    <div id="placeholder"><span aria-hidden="true">✳</span><p>A little wilderness.<br>A little room for doubt.</p><p>Search a patch of the world, or open the fictional sample.</p></div>
+    <div id="guide" hidden></div>
+  </section>
+  <noscript><p>JavaScript is required to search GBIF and assemble the guide.</p></noscript>
+</main>
+</body>
+</html>
