@@ -47,7 +47,8 @@
   .readout b { color: var(--fg); } .readout .hot { color: var(--acc-text); }
   .stage3d { overflow: hidden; }
   .stage3d svg { display: block; width: 100%; height: auto; touch-action: pan-y; cursor: ew-resize; }
-  .paper { background: var(--paper); }
+  /* A sheet stays light in dark mode: its own scheme (scrollbars, controls) and ink */
+  .paper { background: var(--paper); color-scheme: light; color: #111; }
   .paper svg { display: block; width: 100%; height: auto; }
   #poster svg { cursor: crosshair; }
   .stagewrap .note { margin: 10px 0 0; }

@@ -31,7 +31,8 @@
   input[type=range] { width: 100%; accent-color: var(--acc); }
   .stats { color: var(--dim); font-size: var(--fs-sm); margin-top: 12px; }
   .stats b { color: var(--fg); }
-  .paper { background: var(--paper); }
+  /* A sheet stays light in dark mode: its own scheme (scrollbars, controls) and ink */
+  .paper { background: var(--paper); color-scheme: light; color: #111; }
   .paper svg { display: block; width: 100%; height: auto; transition: opacity 160ms ease; }
   .paper.dry-running svg { opacity: .14; }
   .dryrun-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }

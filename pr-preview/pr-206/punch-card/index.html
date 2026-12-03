@@ -29,7 +29,8 @@
   input[type=range] { width: 100%; accent-color: var(--acc); margin: 0; }
   .stagebar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
   .meta { color: var(--dim); font-size: var(--fs-sm); }
-  #compose-pane .frame { background: var(--paper); }
+  /* The strip is a sheet: it stays light in dark mode, including the scrollbar under it on phones */
+  #compose-pane .frame { background: var(--paper); color-scheme: light; color: #111; }
   .scrollx { overflow-x: auto; overscroll-behavior-x: contain; }
   #tape { display: block; width: 100%; min-width: 680px; height: auto; cursor: crosshair; }
   #tape:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
