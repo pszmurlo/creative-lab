@@ -11,42 +11,33 @@
 <style>
   /* Layout: intro and controls on the left; live optical stage and frame editor on the right (.stage-first on narrow screens) */
   .wrap { max-width: 1300px; margin: 0 auto; padding: 28px max(16px, 3vw) 72px; }
-  .stage-first { --side: 356px; display: grid; gap: 0 32px; align-items: start;
-                 grid-template-columns: minmax(0, var(--side)) minmax(0, 1fr); grid-template-rows: auto 1fr;
-                 grid-template-areas: "intro stage" "controls stage"; }
-  .stage-first > .intro { grid-area: intro; }
-  .stage-first > .controls { grid-area: controls; }
-  .stage-first > .stagewrap { grid-area: stage; min-width: 0; }
-  @media (max-width: 900px) {
-    .stage-first { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "intro" "stage" "controls"; }
-    .stage-first > .stagewrap { margin-bottom: 24px; }
-  }
+  .stage-first { --side: 356px; }
+  .stage-first > .stagewrap { min-width: 0; }
   body { overflow-wrap: break-word; }
-  h1 { font: 400 clamp(44px, 5.2vw, 68px)/.88 var(--display); text-transform: uppercase; margin: 14px 0 12px; text-wrap: balance; }
+  /* Smaller than --h1-tool: "Scanimation" is one 11-letter word and must fit the side column unbroken */
+  h1 { font: 400 clamp(44px, 5.2vw, 68px)/.85 var(--display); text-transform: uppercase; margin: 14px 0 12px; text-wrap: balance; }
   h1 span { color: var(--acc); }
-  h2 { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; margin: 20px 0 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; text-wrap: balance; }
+  h2 { margin: 20px 0 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; text-wrap: balance; }
   h2 span { color: var(--dim); font-weight: 400; }
   p, li { text-wrap: pretty; }
   .lede { color: var(--dim); margin: 0 0 20px; }
-  fieldset { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: 6px; min-width: 0; }
-  legend, label:not(.btn) { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 0; }
+  fieldset { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: var(--sp-xs); min-width: 0; }
+  legend { padding: 0; }
   label:not(.btn) { display: grid; gap: 5px; margin-bottom: 12px; }
   .btn:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
   label output { font-weight: 400; color: var(--dim); }
-  .seg { display: flex; flex-wrap: wrap; gap: 6px; }
-  .seg button, .seg .btn { padding: 7px 10px; font-size: 11px; }
+  .seg button, .seg .btn { padding: 7px 10px; font-size: var(--fs-xs); }
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
   input[type=range] { width: 100%; accent-color: var(--acc); margin: 0; }
-  select { font: 13px var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 7px 8px; border-radius: 0; }
-  .note, .status { color: var(--dim); font-size: 12px; margin: 8px 0 0; }
-  .status { min-height: 1.5em; }
+  .note, .status { margin: 8px 0 0; }
 
   /* Optical stage: white paper with static interleaved ink + draggable black striped acetate sheet */
-  .stage { position: relative; background: #fbfaf6; border: 3px solid var(--line); overflow: hidden; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  /* The stage is a sheet: it stays light in dark mode, scheme and ink included */
+  .stage { background: var(--paper); color-scheme: light; color: #111; overflow: hidden; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
   .stage.dragging { cursor: grabbing; }
   .stage canvas { display: block; width: 100%; height: auto; }
   .stage-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; }
-  .meta { color: var(--dim); font-size: 12px; }
+  .meta { color: var(--dim); font-size: var(--fs-sm); }
   .meta b { color: var(--fg); }
 
   /* Frame strip, chunky pixel editor & live flipbook */
@@ -54,25 +45,25 @@
   .frames { display: flex; gap: 6px; flex-wrap: wrap; padding: 3px; }
   .frames button { padding: 3px; border: 2px solid transparent; background: var(--field); display: grid; gap: 2px; justify-items: center; }
   .frames canvas { display: block; width: 54px; height: 36px; image-rendering: pixelated; background: #fff; border: 1px solid rgb(0 0 0 / .2); }
-  .frames span { font-size: 10px; color: var(--dim); line-height: 1; }
+  .frames span { font-size: var(--fs-2xs); color: var(--dim); line-height: 1; }
   .frames button[aria-pressed=true] span { color: var(--fg); font-weight: 700; }
   .padwrap { border: 2px solid var(--line); background: #fff; }
   .padwrap.drop { outline: 3px dashed var(--acc); outline-offset: 2px; }
   #editor { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; cursor: crosshair; touch-action: none; image-rendering: pixelated; }
   .flipbox { border: 2px solid var(--line); background: var(--field); padding: 8px; display: grid; gap: 6px; }
   .flipbox canvas { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; image-rendering: pixelated; background: #fff; border: 1px solid rgb(0 0 0 / .2); }
-  .flipcap { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); display: flex; justify-content: space-between; }
+  .flipcap { font-size: var(--fs-2xs); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); display: flex; justify-content: space-between; }
   .flipacts { display: grid; gap: 6px; }
   @media (max-width: 560px) {
     .editor-grid { grid-template-columns: minmax(0, 1fr); }
     .flipbox { grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 10px; }
   }
   .tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-  .tools button { padding: 6px 9px; font-size: 11px; }
+  .tools button { padding: 6px 9px; font-size: var(--fs-xs); }
   .cambox { margin-top: 8px; border: 2px solid var(--line); background: #000; position: relative; max-width: 240px; }
   .cambox video { display: block; width: 100%; height: auto; }
   .cambox span { position: absolute; inset: 0; display: grid; place-items: center; font: 400 56px/1 var(--display); color: var(--acc); text-shadow: 0 2px 0 #000; }
-  .how { color: var(--dim); font-size: 12px; padding-left: 18px; margin: 6px 0 0; }
+  .how { color: var(--dim); font-size: var(--fs-sm); padding-left: 18px; margin: 6px 0 0; }
   .how li { margin-bottom: 4px; }
 
   /* 1:1 mm-locked 2-page print sheets (hidden on screen, pure white ink-on-paper in print) */
@@ -97,7 +88,7 @@
   </header>
 
   <section class="stagewrap" aria-label="Optical barrier-grid stage and frame editor">
-    <div class="stage" id="stage" tabindex="0" role="slider" aria-label="Barrier grating position" aria-valuemin="-864" aria-valuemax="864" aria-valuenow="0">
+    <div class="stage frame" id="stage" tabindex="0" role="slider" aria-label="Barrier grating position" aria-valuemin="-864" aria-valuemax="864" aria-valuenow="0">
       <canvas id="optical" width="900" height="620" aria-hidden="true"></canvas>
     </div>
     <div class="stage-bar">
@@ -109,7 +100,7 @@
       <span class="meta" id="optmeta"></span>
     </div>
 
-    <h2>Frames <span id="frameinfo">Frame 1 of 6 · drag to draw</span></h2>
+    <h2 class="lbl">Frames <span id="frameinfo">Frame 1 of 6 · drag to draw</span></h2>
     <div class="frames" id="frames" role="group" aria-label="Animation frames"></div>
     <div class="editor-grid">
       <div>
@@ -146,16 +137,16 @@
   </section>
 
   <div class="controls">
-    <fieldset><legend>Preset loop</legend><div class="seg" id="presets"></div></fieldset>
-    <fieldset><legend>Frames (N)</legend><div class="seg" id="counts"></div></fieldset>
-    <label for="slit"><span>Slit width <output id="slitv" for="slit"></output></span><input type="range" id="slit" min="0.5" max="1.5" step="0.05" value="0.8"></label>
-    <label for="duty"><span>Bar duty <output id="dutyv" for="duty"></output></span><input type="range" id="duty" min="65" max="92" step="0.01" value="83.33"></label>
-    <label for="speed"><span>Slide speed <output id="speedv" for="speed"></output></span><input type="range" id="speed" min="1" max="18" step="1" value="8"></label>
+    <fieldset><legend class="lbl">Preset loop</legend><div class="seg" id="presets"></div></fieldset>
+    <fieldset><legend class="lbl">Frames (N)</legend><div class="seg" id="counts"></div></fieldset>
+    <label class="lbl" for="slit"><span>Slit width <output id="slitv" for="slit"></output></span><input type="range" id="slit" min="0.5" max="1.5" step="0.05" value="0.8"></label>
+    <label class="lbl" for="duty"><span>Bar duty <output id="dutyv" for="duty"></output></span><input type="range" id="duty" min="65" max="92" step="0.01" value="83.33"></label>
+    <label class="lbl" for="speed"><span>Slide speed <output id="speedv" for="speed"></output></span><input type="range" id="speed" min="1" max="18" step="1" value="8"></label>
     <div class="row">
-      <label for="paper">Paper<select id="paper"><option value="A4">A4 (210×297 mm)</option><option value="Letter">Letter (8.5×11 in)</option></select></label>
+      <label class="lbl" for="paper">Paper<select id="paper"><option value="A4">A4 (210×297 mm)</option><option value="Letter">Letter (8.5×11 in)</option></select></label>
     </div>
 
-    <h2>Print &amp; plotter output <span>1:1 mm</span></h2>
+    <h2 class="lbl">Print &amp; plotter output <span>1:1 mm</span></h2>
     <div class="seg">
       <button type="button" class="primary" id="printBtn">Print 2 sheets</button>
       <button type="button" id="svgLayered">Layered SVG</button>
@@ -166,12 +157,13 @@
     </div>
     <p class="note" id="printmeta"></p>
 
-    <h2>Make it on paper</h2>
+    <h2 class="lbl">Make it on paper</h2>
     <ol class="how">
       <li>Print at <b>100% scale</b> (disable fit-to-page) and verify the 50 mm ruler on Sheet 1.</li>
       <li>Print Sheet 2 onto clear overhead transparency film, or cut the black bars from card on a plotter.</li>
       <li>Align the corner marks and glide Sheet 2 horizontally over Sheet 1.</li>
     </ol>
+    <p class="credit">Barrier-grid animation, the trick behind Rufus Butler Seder's Scanimation books and the 1920s Ombro-cinéma toys. Frames you draw or film stay on your device.</p>
   </div>
 </main>
 
@@ -182,6 +174,8 @@
 
 <script>
 const $ = id => document.getElementById(id);
+// The live line under the stage; 'warn' or 'error' colours it until the next message
+const say = (msg, tone = '') => { const el = $('status'); el.textContent = msg; if (tone) el.dataset.state = tone; else delete el.dataset.state; };
 const GW = 36, GH = 24, ART_W = 144, ART_H = 96; // grid pixels and physical artwork size (mm)
 const PAPERS = { A4: [210, 297], Letter: [215.9, 279.4] };
 const dutyFor = n => +((n - 1) / n * 100).toFixed(2);
@@ -436,7 +430,7 @@ function restoreFrom(from, to, verb) {
   to.push(snapshot()); const s = from.pop();
   if (s.n !== state.n) state.duty = s.duty;
   state.n = s.n; state.preset = s.preset; state.frames = s.frames; state.active = Math.min(s.active, s.n - 1);
-  syncAll(); updateHistoryButtons(); $('status').textContent = `${verb} (frame ${state.active + 1} of ${state.n}).`;
+  syncAll(); updateHistoryButtons(); say(`${verb} (frame ${state.active + 1} of ${state.n}).`);
 }
 const undo = () => restoreFrom(undoStack, redoStack, 'Undone');
 const redo = () => restoreFrom(redoStack, undoStack, 'Redone');
@@ -546,11 +540,11 @@ function importSprite(file) {
     // Frames are 3:2 cells side by side, so the strip's aspect ratio hints at how many it holds
     const guess = Math.round(img.width / img.height / (GW / GH));
     state.preset = ''; syncAll();
-    $('status').textContent = guess === state.n
+    say(guess === state.n
       ? `Imported ${state.n}-frame sprite strip (${img.width}×${img.height}).`
-      : `Split the ${img.width}×${img.height} image into ${state.n} equal frames, but its shape suggests ${guess < 1 ? 'a single frame or a vertical strip' : `${guess} frame${guess === 1 ? '' : 's'}`}. Frames must sit side by side in one row; set N to match and import again.`;
+      : `Split the ${img.width}×${img.height} image into ${state.n} equal frames, but its shape suggests ${guess < 1 ? 'a single frame or a vertical strip' : `${guess} frame${guess === 1 ? '' : 's'}`}. Frames must sit side by side in one row; set N to match and import again.`, guess === state.n ? '' : 'warn');
   };
-  img.onerror = () => { URL.revokeObjectURL(url); $('status').textContent = 'Could not read that image file.'; };
+  img.onerror = () => { URL.revokeObjectURL(url); say('Could not read that image file.', 'error'); };
   img.src = url;
 }
 $('upload').onchange = e => { importSprite(e.target.files[0]); e.target.value = ''; };
@@ -568,12 +562,12 @@ function setBusy(b) {
 }
 async function webcamBurst() {
   if (state.busy) return;
-  if (!navigator.mediaDevices?.getUserMedia) { $('status').textContent = 'No camera available — draw frames or drop a sprite strip instead.'; return; }
+  if (!navigator.mediaDevices?.getUserMedia) { say('No camera available — draw frames or drop a sprite strip instead.', 'error'); return; }
   const n = state.n; setBusy(true); let stream = null;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
     const v = $('camvid'); v.srcObject = stream; await v.play(); $('cambox').hidden = false;
-    $('status').textContent = 'Hold still, then move across the frame…';
+    say('Hold still, then move across the frame…');
     for (let k = 3; k > 0; k--) { $('camcount').textContent = String(k); await sleep(600); }
     const snap = document.createElement('canvas'); snap.width = 180; snap.height = 120;
     const sc = snap.getContext('2d'), captured = [];
@@ -582,8 +576,8 @@ async function webcamBurst() {
       sc.save(); sc.translate(snap.width, 0); sc.scale(-1, 1); sc.drawImage(v, 0, 0, snap.width, snap.height); sc.restore();
       captured.push(binarize(snap)); await sleep(220);
     }
-    pushUndo(); state.frames = captured; state.preset = ''; $('status').textContent = `Captured ${n}-frame webcam burst.`; syncAll();
-  } catch { $('status').textContent = 'Camera unavailable or permission denied — draw frames or drop a sprite strip instead.'; }
+    pushUndo(); state.frames = captured; state.preset = ''; say(`Captured ${n}-frame webcam burst.`); syncAll();
+  } catch { say('Camera unavailable or permission denied — draw frames or drop a sprite strip instead.', 'error'); }
   finally {
     if (stream) stream.getTracks().forEach(t => t.stop());
     $('camvid').srcObject = null; $('camcount').textContent = ''; $('cambox').hidden = true; setBusy(false);
@@ -664,11 +658,11 @@ function downloadPng(mode, name) {
     const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(im, 0, 0, w, h);
     URL.revokeObjectURL(url);
     c.toBlob(async b => {
-      if (!b) { $('status').textContent = 'PNG export failed — try the SVG export instead.'; return; }
+      if (!b) { say('PNG export failed — try the SVG export instead.', 'error'); return; }
       downloadBlob(await withDpi(b, 200).catch(() => b), name);
     }, 'image/png');
   };
-  im.onerror = () => { URL.revokeObjectURL(url); $('status').textContent = 'PNG export failed — try the SVG export instead.'; };
+  im.onerror = () => { URL.revokeObjectURL(url); say('PNG export failed — try the SVG export instead.', 'error'); };
   im.src = url;
 }
 
@@ -706,7 +700,7 @@ function tick(ts) {
 /* ---------- Controls ---------- */
 for (const [k, p] of Object.entries(PRESETS)) {
   const b = document.createElement('button'); b.type = 'button'; b.textContent = p.label; b.dataset.v = k;
-  b.onclick = () => { $('status').textContent = ''; pushUndo(); loadPreset(k); }; $('presets').append(b);
+  b.onclick = () => { say(''); pushUndo(); loadPreset(k); }; $('presets').append(b);
 }
 for (const n of [4, 5, 6]) {
   const b = document.createElement('button'); b.type = 'button'; b.textContent = `${n} frames`; b.dataset.v = n;

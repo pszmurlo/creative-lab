@@ -12,51 +12,47 @@
 <style>
   /* Layout: title & controls on the left, live 2.5D shadow stage + printable sheet on the right */
   .wrap { max-width: 1320px; margin: 0 auto; padding: 32px max(16px, 3vw) 64px; }
-  .stage-first { --side: 356px; display: grid; gap: 0 32px; align-items: start;
-                 grid-template-columns: minmax(0, var(--side)) minmax(0, 1fr); grid-template-rows: auto 1fr;
-                 grid-template-areas: "intro stage" "controls stage"; }
-  .stage-first > .intro { grid-area: intro; } .stage-first > .controls { grid-area: controls; }
-  .stage-first > .stagewrap { grid-area: stage; position: sticky; top: 20px; }
-  @media (max-width: 900px) {
-    .stage-first { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "intro" "stage" "controls"; }
-    .stage-first > .stagewrap { position: static; margin-bottom: 24px; }
-  }
-  h1 { font: 400 clamp(52px, 6.5vw, 88px)/.85 var(--display); text-transform: uppercase; margin: 14px 0 12px; }
+  .stage-first { --side: 356px; }
+  /* Pinned beside the controls only in two columns; stacked on phones, it would cover them */
+  @media (min-width: 861px) { .stage-first > .stagewrap { position: sticky; top: 20px; } }
+  h1 { font: 400 var(--h1-tool)/.85 var(--display); text-transform: uppercase; margin: 14px 0 12px; text-wrap: balance; }
   h1 span { color: var(--acc); }
-  .lede { color: var(--dim); margin: 0 0 20px; }
-  fieldset { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: 6px; }
-  legend { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 0; }
-  .seg { display: flex; flex-wrap: wrap; gap: 6px; }
-  .seg button { padding: 6px 10px; font-size: 11px; }
-  .coords { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px; }
-  .coords label, .slider-row label { display: grid; gap: 4px; font: 700 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
-  .coords .lbl-row { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; }
-  .coords .tz-tag { font-weight: 400; color: var(--dim); letter-spacing: 0; font-size: 10px; }
-  .coords input { font: 13px var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 6px 8px; border-radius: 0; width: 100%; box-sizing: border-box; min-width: 0; }
+  .lede { color: var(--dim); margin: 0 0 20px; text-wrap: pretty; }
+  fieldset { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: var(--sp-xs); min-width: 0; }
+  legend { padding: 0; }
+  .seg button { padding: 6px 10px; font-size: var(--fs-xs); }
+  .coords { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--sp-sm); margin-bottom: 12px; }
+  .coords label, .slider-row label { display: grid; gap: var(--sp-2xs); }
+  .coords .lbl-row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-2xs); }
+  .coords .tz-tag { font-weight: 400; color: var(--dim); letter-spacing: 0; font-size: var(--fs-2xs); }
+  .coords input { font-size: 13px; padding: 6px 8px; width: 100%; box-sizing: border-box; min-width: 0; }
   .slider-row { margin-bottom: 12px; }
-  .slider-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-  .slider-head output { font-weight: 400; color: var(--dim); text-transform: none; letter-spacing: 0; font-size: 12px; }
+  .slider-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-sm); }
+  .slider-head output { font-weight: 400; color: var(--dim); text-transform: none; letter-spacing: 0; font-size: var(--fs-sm); }
   input[type=range] { width: 100%; accent-color: var(--acc); margin: 4px 0 0; }
   @supports not (accent-color: auto) {
     input[type=range] { -webkit-appearance: none; appearance: none; background: transparent; height: 22px; }
     input[type=range]::-webkit-slider-runnable-track { height: 4px; background: var(--line); }
     input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; background: var(--acc); margin-top: -5px; }
   }
-  .warn { border-left: 3px solid var(--acc); background: var(--field); padding: 8px 10px; margin: 0 0 14px; font-size: 12px; }
+  .warn { border-left: 3px solid var(--acc); background: var(--field); padding: 8px 10px; margin: 0 0 14px; font-size: var(--fs-sm); }
   .warn b { color: var(--acc-text); }
   .align-box { border: 2px solid var(--line); background: var(--field); padding: 10px 12px; margin: 14px 0; }
-  .align-box h2 { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; margin: 0 0 6px; display: flex; justify-content: space-between; align-items: center; }
-  .align-box p { margin: 0 0 8px; font-size: 12px; color: var(--dim); } .align-box p b { color: var(--fg); }
-  .align-box .compass-out { font-size: 12px; margin: 6px 0 0; color: var(--acc-text); font-weight: 700; }
+  .align-box h2 { margin: 0 0 6px; display: flex; justify-content: space-between; align-items: center; }
+  .align-box h2 button { padding: 4px 8px; font-size: var(--fs-2xs); }
+  .align-box p { margin: 0 0 8px; font-size: var(--fs-sm); color: var(--dim); } .align-box p b { color: var(--fg); }
+  .align-box .compass-out { margin: 6px 0 0; color: var(--acc-text); }  /* the dim .align-box p colour would outrank .status's warn tone */
   .stage-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
-  .readout { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .readout { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--fs-sm); color: var(--dim); font-variant-numeric: tabular-nums; }
   .readout b { color: var(--fg); } .readout .hot { color: var(--acc-text); }
-  .stage3d { border: 2px solid var(--line); background: var(--field); overflow: hidden; }
+  .stage3d { overflow: hidden; }
   .stage3d svg { display: block; width: 100%; height: auto; touch-action: pan-y; cursor: ew-resize; }
-  .paper { background: #fbfaf6; box-shadow: 0 1px 0 var(--line), 0 18px 40px -20px rgb(0 0 0 / .45); border: 1px solid rgb(0 0 0 / .2); }
+  /* A sheet stays light in dark mode: its own scheme (scrollbars, controls) and ink */
+  .paper { background: var(--paper); color-scheme: light; color: #111; }
   .paper svg { display: block; width: 100%; height: auto; }
   #poster svg { cursor: crosshair; }
-  .hint, .note { color: var(--dim); font-size: 12px; margin: 10px 0 0; }
+  .stagewrap .note { margin: 10px 0 0; }
+  .controls .note, .controls .status { margin: 10px 0 0; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
 
@@ -64,7 +60,7 @@
     html, body { margin: 0; padding: 0; background: #fff; color: #000; }
     .wrap { padding: 0; max-width: none; display: block; }
     .stage-first > .stagewrap { margin: 0 !important; }
-    .intro, .controls, .stage-bar, .stage3d, .hint { display: none !important; }
+    .intro, .controls, .stage-bar, .stage3d, #hint { display: none !important; }
     .paper { display: block !important; border: 0; box-shadow: none; background: #fff; }
     .paper svg { width: var(--pw); height: var(--ph); }
     body[data-view="analemma"] #sheet, body:not([data-view="analemma"]) #poster { display: none !important; }
@@ -85,51 +81,53 @@
       <div class="seg" id="view" role="group" aria-label="Preview mode"></div>
       <div class="readout" id="readout" aria-live="off"></div>
     </div>
-    <div class="stage3d" id="stage3d"></div>
-    <div class="paper" id="sheet" hidden></div>
-    <div class="paper" id="poster" hidden></div>
-    <p class="hint" id="hint"></p>
+    <div class="stage3d frame" id="stage3d"></div>
+    <div class="paper frame" id="sheet" hidden></div>
+    <div class="paper frame" id="poster" hidden></div>
+    <p class="note" id="hint"></p>
   </div>
 
   <div class="controls">
-    <fieldset><legend>Location</legend><div class="seg" id="presets"></div></fieldset>
+    <fieldset><legend class="lbl">Location</legend><div class="seg" id="presets"></div></fieldset>
     <div class="coords">
-      <label for="lat">Lat °<input type="number" id="lat" min="-85" max="85" step="0.01"></label>
-      <label for="lon">Lon °<input type="number" id="lon" min="-180" max="180" step="0.01"></label>
-      <label for="mer"><span class="lbl-row"><span>Zone °</span><span class="tz-tag" id="merUtc"></span></span><input type="number" id="mer" min="-180" max="210" step="any"></label>
+      <label class="lbl" for="lat">Lat °<input type="number" id="lat" min="-85" max="85" step="0.01"></label>
+      <label class="lbl" for="lon">Lon °<input type="number" id="lon" min="-180" max="180" step="0.01"></label>
+      <label class="lbl" for="mer"><span class="lbl-row"><span>Zone °</span><span class="tz-tag" id="merUtc"></span></span><input type="number" id="mer" min="-180" max="210" step="any"></label>
     </div>
     <div class="seg" style="margin-bottom:14px">
       <button type="button" id="geo">Geolocate</button>
       <button type="button" id="nowBtn">Now</button>
     </div>
 
-    <fieldset><legend>Dial geometry</legend><div class="seg" id="dialType"></div></fieldset>
+    <fieldset><legend class="lbl">Dial geometry</legend><div class="seg" id="dialType"></div></fieldset>
     <p class="warn" id="eqWarn" role="status" hidden></p>
 
-    <fieldset><legend>Hour lines &amp; sheet</legend>
+    <fieldset><legend class="lbl">Hour lines &amp; sheet</legend>
       <div class="seg"><span class="seg" id="timeMode"></span><button type="button" id="dstBtn" aria-pressed="false">DST (+1h)</button><span class="seg" id="paper"></span></div>
     </fieldset>
 
     <div class="slider-row">
-      <label for="tod"><span class="slider-head"><span>Time of day</span><output id="todv" for="tod"></output></span>
+      <label class="lbl" for="tod"><span class="slider-head"><span>Time of day</span><output id="todv" for="tod"></output></span>
         <input type="range" id="tod" min="240" max="1260" step="1"></label>
     </div>
     <div class="slider-row">
-      <label for="doy"><span class="slider-head"><span>Day of year</span><output id="doyv" for="doy"></output></span>
+      <label class="lbl" for="doy"><span class="slider-head"><span>Day of year</span><output id="doyv" for="doy"></output></span>
         <input type="range" id="doy" min="1" max="365" step="1"></label>
     </div>
 
     <section class="align-box" aria-labelledby="align-h">
-      <h2 id="align-h"><span>True-North alignment</span><button type="button" id="compassBtn" style="padding:4px 8px;font-size:10px">Compass</button></h2>
+      <h2 class="lbl" id="align-h"><span>True-North alignment</span><button type="button" id="compassBtn">Compass</button></h2>
       <p id="alignText"></p>
-      <p class="compass-out" id="compassOut" role="status" hidden></p>
+      <p class="compass-out status" data-state="warn" id="compassOut" role="status" hidden></p>
     </section>
 
     <div class="actions">
       <button type="button" class="primary" id="printBtn">Print / PDF</button>
       <button type="button" id="svgBtn">Download SVG</button>
     </div>
-    <p class="note" id="status" role="status">Prints at exact 1:1 mm scale (choose 100%, no "fit to page") and exports a 4-layer vector SVG (<code>1 cut</code>, <code>2 fold</code>, <code>3 hours</code>, <code>4 labels</code>) for Inkscape &amp; AxiDraw.</p>
+    <p class="note">Prints at exact 1:1 mm scale (choose 100%, no "fit to page") and exports a 4-layer vector SVG (<code>1 cut</code>, <code>2 fold</code>, <code>3 hours</code>, <code>4 labels</code>) for Inkscape &amp; AxiDraw.</p>
+    <p class="status" id="status" role="status"></p>
+    <p class="credit">Sun position from Spencer’s (1971) series for declination and the equation of time. Your location stays on your device.</p>
   </div>
 </main>
 
@@ -836,14 +834,15 @@ $('nowBtn').onclick = () => {
   state.mins = clamp(((now.getUTCHours() * 60 + now.getUTCMinutes() + effMer(state) * 4) % 1440 + 1440) % 1440, 240, 1260); render();
 };
 $('geo').onclick = () => {
-  if (!navigator.geolocation) { $('status').textContent = 'Geolocation is unavailable in this browser.'; return; }
-  $('status').textContent = 'Locating…';
+  const st = $('status');
+  if (!navigator.geolocation) { st.dataset.state = 'error'; st.textContent = 'Geolocation is unavailable in this browser.'; return; }
+  delete st.dataset.state; st.textContent = 'Locating…';
   navigator.geolocation.getCurrentPosition(p => {
     const y = new Date().getFullYear(), stdOff = Math.max(new Date(y, 0, 1).getTimezoneOffset(), new Date(y, 6, 1).getTimezoneOffset());
     state.lat = +clamp(p.coords.latitude, -85, 85).toFixed(2); state.lon = +clamp(p.coords.longitude, -180, 180).toFixed(2);
     state.mer = clamp(-stdOff / 4, MER_MIN, MER_MAX); state.name = 'Here';
     $('status').textContent = `Calibrated to ${fmtCoord(state.lat, 'N', 'S')}, ${fmtCoord(state.lon, 'E', 'W')} (${fmtUTC(state.mer)}).`; render();
-  }, err => { $('status').textContent = `Could not read location (${err.message}).`; }, { timeout: 8000 });
+  }, err => { st.dataset.state = 'error'; st.textContent = `Could not read location (${err.message}).`; }, { timeout: 8000 });
 };
 
 let dragX = null, dragStart = 0;
