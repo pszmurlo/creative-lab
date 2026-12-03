@@ -44,7 +44,7 @@ const RECIPES = {
   'light-brush': { el: '#prev' },
   'morning-slip': { el: '#out', focus: 'top', wait: 4000 },
   'city-score': { hash: mapHash(), el: '.stage', wait: 15000 },
-  'moodboard': { setup: p => p.click('#surprise'), el: '#poster', wait: 4000 },
+  'moodboard': { setup: p => p.click('#surprise'), el: '#poster', focus: 'top', wait: 4000 },
   'shared-hour': { el: '#dial' },
   'parking': { el: '#sheet' },
   'tap': { storage: tapSample, el: '.card', focus: 'top' },
