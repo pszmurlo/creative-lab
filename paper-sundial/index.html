@@ -13,7 +13,8 @@
   /* Layout: title & controls on the left, live 2.5D shadow stage + printable sheet on the right */
   .wrap { max-width: 1320px; margin: 0 auto; padding: 32px max(16px, 3vw) 64px; }
   .stage-first { --side: 356px; }
-  .stage-first > .stagewrap { position: sticky; top: 20px; }
+  /* Pinned beside the controls only in two columns; stacked on phones, it would cover them */
+  @media (min-width: 861px) { .stage-first > .stagewrap { position: sticky; top: 20px; } }
   h1 { font: 400 var(--h1-tool)/.85 var(--display); text-transform: uppercase; margin: 14px 0 12px; text-wrap: balance; }
   h1 span { color: var(--acc); }
   .lede { color: var(--dim); margin: 0 0 20px; text-wrap: pretty; }
