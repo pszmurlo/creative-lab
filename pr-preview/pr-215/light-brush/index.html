@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Light Brush</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  /* Layout: setup (controls beside a preview of what the camera will catch); Run covers the screen in black and plays the image one slice at a time */
+  body { font-size-adjust: from-font; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 32px max(16px, 3vw) 72px; display: grid; gap: 32px;
+          grid-template-columns: minmax(0, 360px) minmax(0, 1fr); align-items: start; }
+  /* Desktop: intro, controls and tips down the left; the preview holds the right column and stays in view */
+  .wrap { grid-template-areas: "intro out" "controls out" "tips out"; row-gap: 0; }
+  .intro { grid-area: intro; } .controls { grid-area: controls; } .tips { grid-area: tips; }
+  .out { grid-area: out; position: sticky; top: 16px; }
+  h1 { font: 400 var(--h1-tool)/.85 var(--display); font-size-adjust: cap-height from-font; text-transform: uppercase; text-wrap: balance; margin: 14px 0 12px; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); margin: 0 0 22px; text-wrap: pretty; }
+  fieldset { border: 0; padding: 0; margin: 0 0 16px; display: grid; gap: 8px; }
+  legend { padding: 0; }
+  label { display: grid; gap: 6px; margin-bottom: 12px; }
+  label > span { text-transform: none; } /* values read "6 s", not "6 S" */
+  input[type=text], select { min-width: 0; }
+  input[type=range] { width: 100%; accent-color: var(--acc); }
+  /* Run is the one big target on the page */
+  button.primary { font-size: var(--fs-lg); padding: 14px 22px; }
+  .file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .file:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; } /* keyboard focus only, not after a click */
+  /* A .frame; black in both themes, because black is what the camera records as nothing */
+  .preview { background: #000; padding: 16px; display: grid; place-items: center; min-height: 240px; }
+  .preview canvas { max-width: 100%; height: auto; display: block; }
+  .facts { margin: 10px 0 0; }
+  .facts b { color: var(--fg); }
+  .msg { margin: 6px 0 0; }
+  .tips ol { color: var(--dim); font-size: var(--fs-sm); padding-left: 18px; margin: 18px 0 0; }
+  .tips li { margin-bottom: 4px; text-wrap: pretty; }
+  /* Phone: the preview comes straight after the intro and sticks to the top while you set it up, so Run sits under
+     the controls that shape what you see */
+  @media (max-width: 860px) {
+    .wrap { grid-template-columns: minmax(0, 1fr); grid-template-areas: "intro" "preview" "facts" "controls" "tips"; }
+    .out { display: contents; }
+    .preview { grid-area: preview; position: sticky; top: 0; z-index: 1; min-height: 0; padding: 10px; }
+    .preview canvas { width: auto; max-height: 24svh; }
+    #facts { grid-area: facts; margin: 8px 0 20px; }
+  }
+  /* Run: full black modal dialog, the brush band, countdown numbers */
+  #run { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #000; color: #fff; cursor: none; overflow: hidden; overscroll-behavior: contain; }
+  #run::backdrop { background: #000; overflow: hidden; overscroll-behavior: contain; }
+  #run[open] { display: block; }
+  #run canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #count { position: absolute; inset: 0; display: grid; place-items: center; font: 400 40vmin/1 var(--display); color: #fff; pointer-events: none; }
+  #runbar { position: absolute; bottom: max(16px, env(safe-area-inset-bottom)); left: 0; right: 0; display: grid; justify-items: center; gap: 6px; z-index: 1; }
+  #stop { background: #000; color: #b8b5ae; border-color: #b8b5ae; cursor: pointer; }
+  @media (hover: hover) and (pointer: fine) { #stop:hover { background: #f2f0eb; color: #111; border-color: #f2f0eb; } }
+  #runhint { margin: 0; color: #b8b5ae; font-size: 12px; pointer-events: none; }
+  #run.sweeping #runhint { visibility: hidden; }
+  #run.sweeping #stop:not(:focus-visible) { opacity: 0; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="intro">
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>Light<br>brush<span>.</span></h1>
+    <p class="lede">Paint pictures in the air. Set a camera to a long exposure, press Run, and walk the phone across the frame: the screen plays the image one slice at a time and the camera stitches it together.</p>
+  </div>
+  <div class="controls">
+    <fieldset><legend class="lbl">Paint</legend><div class="seg" id="source"></div></fieldset>
+    <label class="lbl" id="textrow">Text <input type="text" id="text" value="HELLO" maxlength="32"></label>
+    <label class="lbl" id="colorrow">Colour <select id="color"><option value="white">White</option><option value="red">Red</option><option value="rainbow">Rainbow</option></select></label>
+    <div id="filerow" hidden>
+      <label class="file btn">Choose image<input type="file" id="file" accept="image/*"></label>
+      <p class="note facts">Stays on this device. Raise Black floor to clip dark backgrounds to pure black.</p>
+      <p class="msg status" id="filemsg" role="status" data-state="error"></p>
+      <label class="lbl">Black floor <span id="floorv"></span><input type="range" id="floor" min="0" max="120" step="2" value="24"></label>
+      <label class="lbl">Contrast <span id="contrastv"></span><input type="range" id="contrast" min="50" max="250" step="5" value="110"></label>
+    </div>
+    <label class="lbl">Sweep time <span id="durv"></span><input type="range" id="dur" min="2" max="15" step="1" value="6"></label>
+    <label class="lbl">Brush width <span id="bandv"></span><input type="range" id="band" min="5" max="100" step="5" value="40"></label>
+    <label class="lbl">Brightness <span id="brightv"></span><input type="range" id="bright" min="10" max="100" step="5" value="100"></label>
+    <fieldset><legend class="lbl">Walking</legend><div class="seg" id="dir"></div></fieldset>
+    <div class="seg" style="margin-bottom:14px">
+      <button type="button" id="metro" aria-pressed="false">1 s metronome</button>
+      <button type="button" id="smear" aria-pressed="false">Smear preview</button>
+    </div>
+    <button type="button" class="primary" id="go" aria-describedby="gohint">Run</button>
+    <p class="note facts" id="gohint" hidden>Choose an image first.</p>
+  </div>
+  <div class="tips">
+    <ol>
+      <li>Dark room or night. Camera on a tripod, manual focus on where you'll walk.</li>
+      <li>Shutter = sweep time + 2 s, ISO 100, f/8. Start the exposure, then press Run.</li>
+      <li>Phone screen to full brightness, auto-brightness off. Hold it upright, screen to the camera.</li>
+      <li>Walk sideways at a steady pace for the whole sweep. A beep counts you in.</li>
+    </ol>
+    <p class="credit">Light painting after Gjon Mili's 1949 photographs of Picasso drawing with light. The Parking brush draws with Perfect Parking's plotter.</p>
+  </div>
+  <div class="out">
+    <div class="preview frame"><canvas id="prev" role="img" aria-label="What the camera will catch"></canvas></div>
+    <p class="note facts" id="facts"></p>
+  </div>
+</main>
+
+<dialog id="run" aria-label="Light brush run">
+  <canvas id="stage"></canvas>
+  <div id="count"></div>
+  <div id="runbar">
+    <button type="button" id="stop" autofocus>Stop</button>
+    <p id="runhint">Tap anywhere or press Escape to stop</p>
+  </div>
+</dialog>
+
+<script src="../parking/plot.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const state = { source: 'text', text: 'HELLO', color: 'white', dur: 6, band: 40, bright: 100, floor: 24, contrast: 110, dir: 'ltr', metro: false, smear: false, image: null, seed: 1 };
+const H0 = 360; // source height in pixels; the screen stretches it to full height
+
+const F = { display: '"Anton", Impact, "Arial Narrow", sans-serif', mono: '"Space Mono", ui-monospace, Menlo, monospace' };
+const fontsReady = document.fonts?.load
+  ? Promise.race([Promise.allSettled([document.fonts.load('400 80px Anton')]), new Promise(r => setTimeout(r, 1500))])
+  : Promise.resolve();
+
+/* ---------- Sources: each returns a canvas, light on black ---------- */
+function paintColor(ctx, w) {
+  if (state.color === 'red') return '#ff2a12';
+  if (state.color === 'white') return '#ffffff';
+  const g = ctx.createLinearGradient(0, 0, w, 0);
+  ['#ff2a12', '#ff9a00', '#ffe600', '#2bd96b', '#1fb6ff', '#7a4dff', '#ff3bd1'].forEach((c, i, a) => g.addColorStop(i / (a.length - 1), c));
+  return g;
+}
+const SOURCES = {
+  text: { label: 'Text', make() {
+    const c = document.createElement('canvas'), x = c.getContext('2d'), size = H0 * .78, t = (state.text || ' ').toUpperCase();
+    x.font = `400 ${size}px ${F.display}`; const w = Math.ceil(x.measureText(t).width + H0 * .3);
+    c.width = w; c.height = H0; x.fillStyle = '#000'; x.fillRect(0, 0, w, H0);
+    x.font = `400 ${size}px ${F.display}`; x.textBaseline = 'middle'; x.fillStyle = paintColor(x, w); x.fillText(t, H0 * .15, H0 * .52);
+    return c;
+  } },
+  parking: { label: 'Parking', make() {
+    // One Perfect Parking manoeuvre, cropped to its lines: cars in white, corner traces in red
+    const o = { layout: 'grid', paper: 'A4', pens: 2, ghosts: 10, count: 1, seed: state.seed };
+    const r = build(o), all = [...r.pen1, ...r.pen2]; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const l of all) for (const [x, y] of l) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    const pad = 12, s = (H0 - 2 * pad) / (y1 - y0), w = Math.ceil((x1 - x0) * s + 2 * pad);
+    const c = document.createElement('canvas'); c.width = w; c.height = H0; const x = c.getContext('2d');
+    x.fillStyle = '#000'; x.fillRect(0, 0, w, H0); x.lineCap = x.lineJoin = 'round';
+    const stroke = (lines, col, lw) => { x.strokeStyle = col; x.lineWidth = lw; for (const l of lines) { x.beginPath(); l.forEach(([px, py], i) => { const X = pad + (px - x0) * s, Y = pad + (py - y0) * s; i ? x.lineTo(X, Y) : x.moveTo(X, Y); }); x.stroke(); } };
+    stroke(r.pen1, '#ffffff', 2.5); stroke(r.pen2, '#ff2a12', 4);
+    return c;
+  } },
+  stripes: { label: 'Hazard', make() {
+    const w = H0 * 4, c = document.createElement('canvas'); c.width = w; c.height = H0; const x = c.getContext('2d');
+    x.fillStyle = '#000'; x.fillRect(0, 0, w, H0); x.fillStyle = paintColor(x, w);
+    for (let i = -H0; i < w + H0; i += 90) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 45, 0); x.lineTo(i + 45 - H0, H0); x.lineTo(i - H0, H0); x.closePath(); x.fill(); }
+    return c;
+  } },
+  wave: { label: 'Sine', make() {
+    const w = H0 * 5, c = document.createElement('canvas'); c.width = w; c.height = H0; const x = c.getContext('2d');
+    x.fillStyle = '#000'; x.fillRect(0, 0, w, H0); x.strokeStyle = paintColor(x, w); x.lineWidth = 14; x.lineCap = 'round';
+    for (const [amp, ph, k] of [[.36, 0, 1], [.22, 1.6, 2], [.12, 3.1, 3]]) { x.beginPath(); for (let i = 0; i <= w; i += 4) { const y = H0 / 2 + Math.sin(i / w * Math.PI * 2 * 3 * k + ph) * H0 * amp; i ? x.lineTo(i, y) : x.moveTo(i, y); } x.stroke(); }
+    return c;
+  } },
+  bars: { label: 'Bars', make() {
+    const n = 48, bw = 26, w = n * bw, c = document.createElement('canvas'); c.width = w; c.height = H0; const x = c.getContext('2d');
+    x.fillStyle = '#000'; x.fillRect(0, 0, w, H0); x.fillStyle = paintColor(x, w);
+    let seed = state.seed; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < n; i++) { const h = H0 * (.15 + .8 * Math.abs(Math.sin(i * .35)) * (.6 + .4 * rnd())); x.fillRect(i * bw + 4, (H0 - h) / 2, bw - 8, h); }
+    return c;
+  } },
+  image: { label: 'Image', make() {
+    if (!state.image) { const c = document.createElement('canvas'); c.width = H0; c.height = H0; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, H0, H0); x.fillStyle = '#b8b5ae'; x.font = `24px ${F.mono}`; x.textAlign = 'center'; x.fillText('choose an image', H0 / 2, H0 / 2); return c; }
+    const im = state.image, w = Math.max(1, Math.round(im.width * H0 / im.height)), c = document.createElement('canvas'); c.width = w; c.height = H0;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.fillStyle = '#000'; x.fillRect(0, 0, w, H0);
+    x.drawImage(im, 0, 0, w, H0);
+    // Apply contrast and clip dark background values cleanly to pure #000 so photos don't paint a grey box in mid-air
+    const fl = state.floor, k = state.contrast / 100;
+    if (fl > 0 || k !== 1) {
+      const img = x.getImageData(0, 0, w, H0), d = img.data, sc = 255 / Math.max(1, 255 - fl);
+      for (let i = 0; i < d.length; i += 4) {
+        const r = Math.max(0, Math.min(255, (d[i] - 128) * k + 128));
+        const g = Math.max(0, Math.min(255, (d[i + 1] - 128) * k + 128));
+        const b = Math.max(0, Math.min(255, (d[i + 2] - 128) * k + 128));
+        const val = Math.max(r, g, b);
+        if (val <= fl) { d[i] = d[i + 1] = d[i + 2] = 0; }
+        else {
+          const f = ((val - fl) * sc) / val;
+          d[i] = Math.min(255, Math.round(r * f));
+          d[i + 1] = Math.min(255, Math.round(g * f));
+          d[i + 2] = Math.min(255, Math.round(b * f));
+        }
+        d[i + 3] = 255;
+      }
+      x.putImageData(img, 0, 0);
+    }
+    return c;
+  } },
+};
+
+/* ---------- Simulated long-exposure smear (linear-light horizontal box convolution) ---------- */
+const LIN = Float32Array.from({ length: 256 }, (_, i) => (i / 255) ** 2.2);
+// Linear light back to 8-bit sRGB-ish values through a 64K-entry table instead of a per-pixel ** (1/2.2)
+const GAMMA_N = 65535, GAMMA = Uint8Array.from({ length: GAMMA_N + 1 }, (_, i) => Math.round((i / GAMMA_N) ** (1 / 2.2) * 255));
+const enc = v => GAMMA[Math.min(GAMMA_N, (v * GAMMA_N + .5) | 0)];
+function smearCanvas(ctx, w, h, radius) {
+  if (radius < 1) return;
+  const img = ctx.getImageData(0, 0, w, h), d = img.data, out = new Uint8ClampedArray(d.length);
+  const win = radius * 2 + 1, inv = 1 / win;
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    let sr = 0, sg = 0, sb = 0;
+    for (let x = 0; x <= radius && x < w; x++) {
+      const o = (row + x) << 2; sr += LIN[d[o]]; sg += LIN[d[o + 1]]; sb += LIN[d[o + 2]];
+    }
+    for (let x = 0; x < w; x++) {
+      const o = (row + x) << 2;
+      out[o] = enc(sr * inv); out[o + 1] = enc(sg * inv); out[o + 2] = enc(sb * inv);
+      out[o + 3] = 255;
+      const add = x + radius + 1, sub = x - radius;
+      if (add < w) { const a = (row + add) << 2; sr += LIN[d[a]]; sg += LIN[d[a + 1]]; sb += LIN[d[a + 2]]; }
+      if (sub >= 0) { const s = (row + sub) << 2; sr -= LIN[d[s]]; sg -= LIN[d[s + 1]]; sb -= LIN[d[s + 2]]; }
+    }
+  }
+  img.data.set(out); ctx.putImageData(img, 0, 0);
+}
+
+/* ---------- Preview and facts ---------- */
+let src = null;
+async function update() {
+  await fontsReady;
+  src = SOURCES[state.source].make();
+  const p = $('prev'); p.width = src.width; p.height = src.height;
+  const x = p.getContext('2d', { willReadFrequently: true });
+  x.fillStyle = '#000'; x.fillRect(0, 0, p.width, p.height);
+  x.globalAlpha = state.bright / 100; x.drawImage(src, 0, 0); x.globalAlpha = 1;
+  const smearR = state.smear ? Math.max(1, Math.round(src.width * Math.min(0.16, (0.14 * state.band / 100) / Math.max(1, state.dur * 0.35)) / 2)) : 0;
+  if (smearR) smearCanvas(x, p.width, p.height, smearR);
+  $('textrow').hidden = state.source !== 'text'; $('colorrow').hidden = !['text', 'stripes', 'wave', 'bars'].includes(state.source); $('filerow').hidden = state.source !== 'image';
+  $('durv').textContent = `${state.dur} s`; $('bandv').textContent = `${state.band}% of the screen`; $('brightv').textContent = `${state.bright}%`;
+  $('floorv').textContent = state.floor ? `clip ≤ ${state.floor}` : 'off'; $('contrastv').textContent = `${state.contrast}%`;
+  const pace = 1.1; // metres per second, a slow walk
+  $('facts').innerHTML = `Walk about <b>${(pace * state.dur).toFixed(1)} m</b> in <b>${state.dur} s</b>. Set the shutter to <b>${state.dur + 2} s</b>. ${src.width} slices, ${Math.round(src.width / state.dur)} per second.${smearR ? ` <b>Smear preview</b>: ~${smearR * 2 + 1} px horizontal blur.` : ''}`;
+}
+
+/* ---------- Running ---------- */
+let actx = null, raf = 0, endTimer = 0, lock = null, running = false;
+function beep(f, len = .09) {
+  try { actx ||= new AudioContext(); if (actx.state === 'suspended') actx.resume(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f; g.gain.setValueAtTime(.25, actx.currentTime); g.gain.exponentialRampToValueAtTime(.001, actx.currentTime + len); o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + len); } catch {}
+}
+// Draw the slice at progress t (0..1) as a band in the middle of the screen
+function frame(ctx, W, H, t) {
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  const col = Math.min(src.width - 1, Math.floor((state.dir === 'ltr' ? t : 1 - t) * src.width));
+  const bw = Math.max(2, Math.round(W * state.band / 100));
+  ctx.globalAlpha = state.bright / 100; ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(src, col, 0, 1, src.height, (W - bw) / 2, 0, bw, H);
+  ctx.globalAlpha = 1;
+}
+async function run() {
+  const dlg = $('run');
+  try { actx ||= new AudioContext(); if (actx.state === 'suspended') actx.resume(); } catch {}
+  running = true; dlg.classList.remove('sweeping');
+  if (!dlg.open) dlg.showModal();
+  try { await document.documentElement.requestFullscreen?.(); } catch {}
+  try { lock = await navigator.wakeLock?.request('screen'); } catch {}
+  if (!running) return;
+  const st = $('stage'), dpr = Math.min(2, devicePixelRatio || 1); st.width = innerWidth * dpr; st.height = innerHeight * dpr;
+  const ctx = st.getContext('2d'); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, st.width, st.height);
+  for (const n of [3, 2, 1]) { if (!running) return; $('count').textContent = n; beep(660); await new Promise(r => setTimeout(r, 1000)); }
+  if (!running) return;
+  $('count').textContent = ''; dlg.classList.add('sweeping'); beep(1320, .18); navigator.vibrate?.(60);
+  const t0 = performance.now(), ms = state.dur * 1000;
+  let lastBeat = 0;
+  const step = now => {
+    if (!running) return;
+    const t = (now - t0) / ms;
+    if (t >= 1) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, st.width, st.height); beep(440, .25); endTimer = setTimeout(stop, 600); return; }
+    if (state.metro) {
+      const sec = Math.floor((now - t0) / 1000);
+      if (sec > lastBeat && sec < state.dur) { lastBeat = sec; beep(880, .035); navigator.vibrate?.(25); }
+    }
+    frame(ctx, st.width, st.height, t); raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+}
+function cleanup() {
+  running = false; cancelAnimationFrame(raf); clearTimeout(endTimer);
+  $('run').classList.remove('sweeping'); $('count').textContent = '';
+  lock?.release().catch(() => {}); lock = null; if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+let stoppedAt = 0;
+function stop() {
+  cleanup(); stoppedAt = performance.now();
+  if ($('run').open) $('run').close();
+}
+$('stop').addEventListener('click', stop);
+// Stop on click, not pointerdown: after a touch pointerdown the follow-up click would land on #go under the closed dialog and restart the run
+$('run').addEventListener('click', e => { if (!e.target.closest('#stop')) stop(); });
+$('run').addEventListener('close', cleanup);
+
+/* ---------- Controls ---------- */
+const seg = (el, key, opts, after) => {
+  for (const [v, label] of opts) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.dataset.v = v;
+    b.onclick = () => { if (state[key] === v && key === 'source' && ['parking', 'bars'].includes(v)) state.seed++; state[key] = v; sync(); update(); after?.(); };
+    $(el).append(b);
+  }
+};
+seg('source', 'source', Object.entries(SOURCES).map(([k, s]) => [k, s.label]));
+seg('dir', 'dir', [['ltr', 'Left → right'], ['rtl', 'Right → left']]);
+function sync() {
+  for (const k of ['source', 'dir']) $(k).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state[k])));
+  // Image with nothing chosen yet: nothing to paint, so nothing to run
+  const noImage = state.source === 'image' && !state.image;
+  $('go').disabled = noImage; $('gohint').hidden = !noImage;
+  $('dur').value = state.dur; $('band').value = state.band; $('bright').value = state.bright; $('floor').value = state.floor; $('contrast').value = state.contrast; $('text').value = state.text; $('color').value = state.color;
+  $('metro').setAttribute('aria-pressed', String(state.metro)); $('smear').setAttribute('aria-pressed', String(state.smear));
+}
+$('text').oninput = e => { state.text = e.target.value; update(); };
+$('color').onchange = e => { state.color = e.target.value; update(); };
+$('dur').oninput = e => { state.dur = +e.target.value; update(); };
+$('band').oninput = e => { state.band = +e.target.value; update(); };
+$('bright').oninput = e => { state.bright = +e.target.value; update(); };
+$('floor').oninput = e => { state.floor = +e.target.value; update(); };
+$('contrast').oninput = e => { state.contrast = +e.target.value; update(); };
+$('metro').onclick = () => { state.metro = !state.metro; sync(); };
+$('smear').onclick = () => { state.smear = !state.smear; sync(); update(); };
+// Decode errors go to the status line under the picker, not an alert()
+$('file').onchange = async e => {
+  const f = e.target.files[0], msg = $('filemsg'); if (!f) return;
+  msg.textContent = '';
+  try { state.image = await createImageBitmap(f); state.source = 'image'; sync(); update(); }
+  catch { requestAnimationFrame(() => { msg.textContent = `Couldn't open ${f.name || 'that image'}. Try a JPG or PNG.`; }); }
+  e.target.value = '';
+};
+$('go').onclick = () => { if (performance.now() - stoppedAt > 500) run(); }; // a stray click right after stopping must not start a new run
+sync(); update();
+</script>
+</body>
+</html>
