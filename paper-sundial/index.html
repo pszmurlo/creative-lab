@@ -55,6 +55,7 @@
   .stage3d svg { display: block; width: 100%; height: auto; touch-action: pan-y; cursor: ew-resize; }
   .paper { background: #fbfaf6; box-shadow: 0 1px 0 var(--line), 0 18px 40px -20px rgb(0 0 0 / .45); border: 1px solid rgb(0 0 0 / .2); }
   .paper svg { display: block; width: 100%; height: auto; }
+  #poster svg { cursor: crosshair; }
   .hint, .note { color: var(--dim); font-size: 12px; margin: 10px 0 0; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
@@ -66,6 +67,7 @@
     .intro, .controls, .stage-bar, .stage3d, .hint { display: none !important; }
     .paper { display: block !important; border: 0; box-shadow: none; background: #fff; }
     .paper svg { width: var(--pw); height: var(--ph); }
+    body[data-view="analemma"] #sheet, body:not([data-view="analemma"]) #poster { display: none !important; }
   }
 </style>
 <style id="pagesize">@page { size: 210mm 297mm; margin: 0; }</style>
@@ -75,7 +77,7 @@
   <header class="intro">
     <a class="back" href="../">← Creative Lab</a>
     <h1>Paper<br>sundial<span>.</span></h1>
-    <p class="lede">A single-sheet folded sundial calibrated to your exact latitude: cut the solid lines and slots, fold the dashed creases at the marked angles, and read solar or clock time on a sunny sill.</p>
+    <p class="lede">A single-sheet folded sundial calibrated to your exact latitude: cut the solid lines and slots, fold the dashed creases at the marked angles, and read solar or clock time on a sunny sill. The Analemma view shows why the two differ: the figure eight the sun draws when you look at it at the same clock time all year.</p>
   </header>
 
   <div class="stagewrap">
@@ -85,6 +87,7 @@
     </div>
     <div class="stage3d" id="stage3d"></div>
     <div class="paper" id="sheet" hidden></div>
+    <div class="paper" id="poster" hidden></div>
     <p class="hint" id="hint"></p>
   </div>
 
@@ -553,6 +556,175 @@ function build3DStageSVG(st, sol) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Interactive shadow preview of ${st.type} paper sundial for ${esc(st.name)} at ${fmtTime(sol.clockMins)} on ${fmtDate(st.doy)}">${out}${body}${overlay}</svg>`;
 }
 
+/* ---------- Analemma: the sun at one clock time on every day of the year, as a camera aimed at it would see it (5 pen layers, zero <text>) ---------- */
+let posterPts = [];
+function buildAnalemmaSVG(st) {
+  const [PW, PH] = PAPERS[st.paper], k = PW / 210, M = 14 * k, em = effMer(st);
+  const f2 = v => v.toFixed(2), norm = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); };
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const enu = (alt, az) => [Math.cos(alt * RAD) * Math.sin(az * RAD), Math.cos(alt * RAD) * Math.cos(az * RAD), Math.sin(alt * RAD)];
+  const sun = [];
+  for (let d = 1; d <= 365; d++) { const s = solarPos(st.lat, st.lon, em, d, st.mins); sun.push({ d, v: [s.sE, s.sN, s.sU], alt: s.alt, az: s.az, eot: s.eot, decl: s.declDeg }); }
+
+  // Camera aimed at the mean sun, zenith up; when the eight sits near the zenith, look straight up with north at the top
+  let fwd = [0, 0, 0]; for (const s of sun) for (let i = 0; i < 3; i++) fwd[i] += s.v[i];
+  fwd = norm(fwd);
+  const overhead = fwd[2] > Math.sin(80 * RAD);
+  const rgt = norm(cross(fwd, overhead ? [0, 1, 0] : [0, 0, 1])), up = cross(rgt, fwd);
+  const proj = v => { const z = dot(v, fwd); return z > 0.05 ? [dot(v, rgt) / z, dot(v, up) / z] : null; };
+
+  // Fit the eight into the plot box at equal scale
+  const px0 = M, px1 = PW - M, py0 = 40 * k, py1 = PH - 66 * k, pw = px1 - px0, ph = py1 - py0;
+  const T = sun.map(s => proj(s.v));
+  let bx0 = Infinity, bx1 = -Infinity, by0 = Infinity, by1 = -Infinity;
+  for (const [x, y] of T) { bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, y); by1 = Math.max(by1, y); }
+  const bw = Math.max(bx1 - bx0, 0.02), bh = Math.max(by1 - by0, 0.02), cxT = (bx0 + bx1) / 2, cyT = (by0 + by1) / 2;
+  const sc = Math.min(pw / (bw * 1.5), ph / (bh * 1.22)), pcx = (px0 + px1) / 2, pcy = (py0 + py1) / 2;
+  const toMM = t => t && [pcx + (t[0] - cxT) * sc, pcy - (t[1] - cyT) * sc];
+  const P = T.map(toMM);
+
+  const L = { frame: [], grid: [], curve: [], labels: [], accent: [] };
+  const path = (a, pts, close = false, ex = '') => a.push(`<path d="M${pts.map(p => `${f2(p[0])} ${f2(p[1])}`).join('L')}${close ? 'Z' : ''}"${ex}/>`);
+  const circ = (a, x, y, rr, ex = '') => a.push(`<path d="M${f2(x - rr)} ${f2(y)}a${f2(rr)} ${f2(rr)} 0 1 0 ${f2(2 * rr)} 0a${f2(rr)} ${f2(rr)} 0 1 0 ${f2(-2 * rr)} 0"${ex}/>`);
+  const t = (a, s, x, y, sz, opt = {}) => { const d = vecTextPath(s, x, y, sz, opt); if (d) a.push(`<path d="${d}"${opt.sw ? ` stroke-width="${f2(opt.sw)}"` : ''}/>`); };
+
+  // Clip polylines to the plot box (Liang–Barsky per segment) so plotters never draw outside the frame
+  const clipSeg = (x1, y1, x2, y2) => {
+    let t0 = 0, t1 = 1; const dx = x2 - x1, dy = y2 - y1;
+    for (const [p, q] of [[-dx, x1 - px0], [dx, px1 - x1], [-dy, y1 - py0], [dy, py1 - y1]]) {
+      if (Math.abs(p) < 1e-9) { if (q < 0) return null; continue; }
+      const r = q / p;
+      if (p < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; }
+    }
+    return [x1 + t0 * dx, y1 + t0 * dy, x1 + t1 * dx, y1 + t1 * dy, t1 < 1];
+  };
+  const clipLine = pts => {
+    const out = []; let cur = null;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], c = a && b && Math.hypot(b[0] - a[0], b[1] - a[1]) < 4 * pw ? clipSeg(a[0], a[1], b[0], b[1]) : null;
+      if (!c) { if (cur) out.push(cur), cur = null; continue; }
+      const last = cur && cur[cur.length - 1];
+      if (last && Math.abs(last[0] - c[0]) < 1e-6 && Math.abs(last[1] - c[1]) < 1e-6) cur.push([c[2], c[3]]);
+      else { if (cur) out.push(cur); cur = [[c[0], c[1]], [c[2], c[3]]]; }
+      if (c[4]) { out.push(cur); cur = null; }
+    }
+    if (cur) out.push(cur);
+    return out;
+  };
+  const inward = (p, dist) => { const dx = pcx - p[0], dy = pcy - p[1], l = Math.hypot(dx, dy) || 1; return [p[0] + dx / l * dist, p[1] + dy / l * dist]; };
+
+  // Sky grid: altitude circles and azimuth lines every 10°, the horizon heavier with compass points
+  path(L.frame, [[px0, py0], [px1, py0], [px1, py1], [px0, py1]], true);
+  for (let a = -80; a <= 80; a += 10) {
+    const segs = clipLine(Array.from({ length: 361 }, (_, i) => toMM(proj(enu(a, i)))));
+    for (const s of segs) path(a === 0 ? L.frame : L.grid, s);
+    if (a === 0 || !segs.length) continue;
+    const ends = segs.flatMap(s => [s[0], s[s.length - 1]]).filter(p => p[0] < px0 + 0.5 || p[0] > px1 - 0.5);
+    const e = ends.sort((p, q) => p[0] - q[0])[0];
+    if (e) { const [lx, ly] = [e[0] < pcx ? px0 + 1.6 * k : px1 - 1.6 * k, e[1] - 1.1 * k]; if (ly > py0 + 4 * k && ly < py1 - 2 * k) t(L.labels, `${a}°`, lx, ly, 1.9 * k, { align: e[0] < pcx ? 'left' : 'right' }); }
+  }
+  for (let z = 0; z < 360; z += 10) {
+    const segs = clipLine(Array.from({ length: 179 }, (_, i) => toMM(proj(enu(-89 + i, z)))));
+    for (const s of segs) path(L.grid, s);
+    const e = segs.flatMap(s => [s[0], s[s.length - 1]]).find(p => p[1] > py1 - 0.5);
+    if (e && e[0] > px0 + 4 * k && e[0] < px1 - 4 * k) t(L.labels, `${z}°`, e[0], py1 + 4.2 * k, 1.9 * k, { align: 'center' });
+  }
+  const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  for (let i = 0; i < 8; i++) {
+    const p = toMM(proj(enu(0, i * 45)));
+    if (!p || p[0] < px0 + 4 * k || p[0] > px1 - 4 * k || p[1] < py0 + 6 * k || p[1] > py1 - 2 * k) continue;
+    path(L.frame, [[p[0], p[1]], [p[0], p[1] + 2.4 * k]]);
+    t(L.labels, COMPASS[i], p[0], p[1] + 6 * k, 2.4 * k, { align: 'center', sw: 0.32 * k });
+  }
+
+  // The eight: solid where the sun is up, dashed where it is below the horizon at this clock time
+  const runs = []; let run = null;
+  for (let i = 0; i <= 365; i++) {
+    const j = i % 365, upNow = sun[j].alt > 0;
+    if (!run) run = { up: upNow, pts: [P[j]] };
+    else if (run.up === upNow) run.pts.push(P[j]);
+    else { run.pts.push(P[j]); runs.push(run); run = { up: upNow, pts: [P[j]] }; }
+  }
+  runs.push(run);
+  for (const r of runs) for (const s of clipLine(r.pts)) path(L.curve, s, false, r.up ? '' : ` stroke-dasharray="${f2(1.4 * k)} ${f2(1.6 * k)}" stroke-width="${f2(0.4 * k)}"`);
+  const below = sun.filter(s => s.alt <= 0).length;
+
+  // Month ticks, solstices (double ring) and equinoxes (ring)
+  let ccx = 0, ccy = 0; for (const p of P) { ccx += p[0] / 365; ccy += p[1] / 365; }
+  let mStart = 1;
+  for (let m = 0; m < 12; m++) {
+    const i = mStart - 1, p = P[i], a = P[(i + 364) % 365], b = P[(i + 1) % 365];
+    let nx = -(b[1] - a[1]), ny = b[0] - a[0]; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+    if (nx * (p[0] - ccx) + ny * (p[1] - ccy) < 0) { nx = -nx; ny = -ny; }
+    path(L.curve, [[p[0] - nx * 1.2 * k, p[1] - ny * 1.2 * k], [p[0] + nx * 1.2 * k, p[1] + ny * 1.2 * k]]);
+    const gap = Math.min(Math.abs(mStart - st.doy), 365 - Math.abs(mStart - st.doy));
+    if (gap > 6) t(L.labels, MONTHS[m], p[0] + nx * 4 * k, p[1] + ny * 4 * k + 1 * k, 2.1 * k, { align: Math.abs(nx) < 0.35 ? 'center' : nx > 0 ? 'left' : 'right' });
+    mStart += MDAYS[m];
+  }
+  let dMax = 0, dMin = 0; const eq = [];
+  sun.forEach((s, i) => { if (s.decl > sun[dMax].decl) dMax = i; if (s.decl < sun[dMin].decl) dMin = i; if (i && Math.sign(s.decl) !== Math.sign(sun[i - 1].decl)) eq.push(Math.abs(s.decl) < Math.abs(sun[i - 1].decl) ? i : i - 1); });
+  for (const i of [dMax, dMin]) { circ(L.curve, P[i][0], P[i][1], 1.3 * k); circ(L.curve, P[i][0], P[i][1], 0.55 * k); }
+  for (const i of eq) circ(L.curve, P[i][0], P[i][1], 1.1 * k);
+
+  // Selected day: the dial's sun, in the accent pen
+  const si = clamp(Math.round(st.doy), 1, 365) - 1, S = sun[si], [sx, sy] = P[si];
+  circ(L.accent, sx, sy, 2.6 * k);
+  path(L.accent, [[sx - 6.5 * k, sy], [sx - 2.6 * k, sy]]); path(L.accent, [[sx + 2.6 * k, sy], [sx + 6.5 * k, sy]]);
+  path(L.accent, [[sx, sy - 6.5 * k], [sx, sy - 2.6 * k]]); path(L.accent, [[sx, sy + 2.6 * k], [sx, sy + 6.5 * k]]);
+  const selRight = sx < ccx;
+  t(L.accent, fmtDate(st.doy), sx + (selRight ? 8 : -8) * k, sy - 1.4 * k, 2.4 * k, { align: selRight ? 'left' : 'right', sw: 0.34 * k });
+
+  // Header
+  const zone = fmtUTC(st.mer, st.dst) + (st.dst ? ' DST' : '');
+  const nm = normGlyphStr(st.name).replace(/\s/g, ''), drawable = [...nm].filter(c => GLYPHS[c]).length;
+  t(L.labels, `ANALEMMA · ${drawable * 2 >= nm.length && nm.length ? st.name : 'CUSTOM'}`, M, 22 * k, 9 * k, { sw: 0.7 * k, maxW: PW - 2 * M });
+  t(L.labels, `${fmtCoord(st.lat, 'N', 'S')} ${fmtCoord(st.lon, 'E', 'W')} · THE SUN AT ${fmtTime(st.mins)} ${zone}, EVERY DAY OF THE YEAR`, M, 30 * k, 2.4 * k, { maxW: PW - 2 * M });
+  path(L.frame, [[M, 34 * k], [PW - M, 34 * k]]);
+
+  // Key and captions
+  let ky = py1 + 12 * k, kx = M;
+  circ(L.labels, kx + 1.3 * k, ky - 1.1 * k, 1.3 * k); circ(L.labels, kx + 1.3 * k, ky - 1.1 * k, 0.55 * k);
+  const solTxt = `SOLSTICES ${fmtDate(dMax + 1)} · ${fmtDate(dMin + 1)}`; t(L.labels, solTxt, kx + 4 * k, ky, 2 * k); kx += 4 * k + measureVec(solTxt, 2 * k) + 7 * k;
+  circ(L.labels, kx + 1.1 * k, ky - 1.1 * k, 1.1 * k);
+  const eqTxt = `EQUINOXES ${eq.map(i => fmtDate(i + 1)).join(' · ')}`; t(L.labels, eqTxt, kx + 4 * k, ky, 2 * k); kx += 4 * k + measureVec(eqTxt, 2 * k) + 7 * k;
+  path(L.labels, [[kx, ky - 1.1 * k], [kx + 2.4 * k, ky - 1.1 * k]]); t(L.labels, 'MONTH STARTS', kx + 4 * k, ky, 2 * k);
+  path(L.frame, [[M, ky + 4 * k], [PW - M, ky + 4 * k]]);
+
+  // Photo framing covers only the days the sun is up at this time
+  const V = T.filter((_, i) => sun[i].alt > 0);
+  let vx0 = Infinity, vx1 = -Infinity, vy0 = Infinity, vy1 = -Infinity;
+  for (const [x, y] of V) { vx0 = Math.min(vx0, x); vx1 = Math.max(vx1, x); vy0 = Math.min(vy0, y); vy1 = Math.max(vy1, y); }
+  const hw = Math.atan((vx1 - vx0) / 2 * 1.12 + 0.01) * DEG, hh = Math.atan((vy1 - vy0) / 2 * 1.12 + 0.01) * DEG;
+  const aim = norm([0, 1, 2].map(i => fwd[i] + (vx0 + vx1) / 2 * rgt[i] + (vy0 + vy1) / 2 * up[i])), aimAlt = Math.asin(clamp(aim[2], -1, 1)) * DEG, aimAz = (Math.atan2(aim[0], aim[1]) * DEG + 360) % 360;
+  const [lng, sht] = hh >= hw ? [hh, hw] : [hw, hh], lens = Math.min(18 / Math.tan(lng * RAD), 12 / Math.tan(Math.max(sht, 0.5) * RAD));
+  const lensMM = [50, 35, 28, 24, 20, 16, 14].find(v => v <= lens);
+  const fast = S.eot >= 0, eotTxt = `${fast ? '+' : '−'}${Math.abs(S.eot).toFixed(1)} MIN`;
+  const cap = [
+    ['HEIGHT IS THE SEASON: THE SUN\'S DECLINATION SWINGS 23.4° EITHER SIDE OF THE EQUATOR WITH EARTH\'S TILT.', true],
+    ['WIDTH IS THE SUNDIAL\'S CORRECTION, THE EQUATION OF TIME: THE TILT AND THE ELLIPTICAL ORBIT', false],
+    ['MAKE THE SUN RUN UP TO 16 MINUTES AHEAD OF OR BEHIND THE CLOCK, SO THE LOOPS ARE UNEQUAL.', false],
+    [`${fmtDate(st.doy)}: EQUATION OF TIME ${eotTxt}, SO A SOLAR DIAL RUNS ${Math.abs(S.eot).toFixed(1)} MIN ${fast ? 'FAST' : 'SLOW'} · SUN ALT ${S.alt.toFixed(1)}° AZ ${S.az.toFixed(0)}°`, true],
+    [`TO PHOTOGRAPH IT: FIX A CAMERA, SHOOT AT ${fmtTime(st.mins)} EVERY FEW DAYS, AIM AT AZ ${aimAz.toFixed(0)}° ALT ${aimAlt.toFixed(0)}°,`, false],
+    [`FRAME ${(2 * hw).toFixed(0)}° X ${(2 * hh).toFixed(0)}° (${lensMM ? `${lensMM} MM LENS OR WIDER ON FULL FRAME, ${hh >= hw ? 'PORTRAIT' : 'LANDSCAPE'}` : 'A FISHEYE LENS'})${overhead ? ' · LOOKING STRAIGHT UP, NORTH AT THE TOP' : ''}.`, false],
+  ];
+  if (!V.length) cap.splice(4, 2);
+  if (below) cap.push([below === 365 ? `THE SUN IS BELOW THE HORIZON AT ${fmtTime(st.mins)} ALL YEAR: THE DASHED EIGHT IS UNDERFOOT.` : `DASHED: BELOW THE HORIZON AT ${fmtTime(st.mins)} ON ${below} DAYS OF THE YEAR.`, false]);
+  cap.push([`SPENCER (1971) SOLAR MODEL · 365-DAY YEAR · DATES TO WITHIN A DAY OR TWO · ${st.dst ? 'DST HELD ALL YEAR · ' : ''}PENS: 1 FRAME 2 GRID 3 CURVE 4 LABELS 5 ACCENT`, false]);
+  let cy = ky + 10 * k;
+  for (const [s, b] of cap) { t(L.labels, s, M, cy, 2 * k, { maxW: PW - 2 * M, sw: b ? 0.34 * k : 0 }); cy += 4.6 * k; }
+
+  posterPts = P.map((p, i) => ({ d: i + 1, x: p[0], y: p[1] }));
+  const summary = `Analemma for ${st.name} at ${fmtTime(st.mins)} clock time: over the year the sun traces a figure eight between altitude ${sun[dMin].alt.toFixed(0)}° on ${fmtDate(dMin + 1)} and ${sun[dMax].alt.toFixed(0)}° on ${fmtDate(dMax + 1)}${below ? `, below the horizon on ${below} days` : ''}. ${fmtDate(st.doy)} is marked: altitude ${S.alt.toFixed(1)}°, azimuth ${S.az.toFixed(0)}°, equation of time ${eotTxt.toLowerCase()}.`;
+  const g = (id, label, stroke, w, arr, ex = '') => `<g id="${id}" inkscape:groupmode="layer" inkscape:label="${label}" fill="none" stroke="${stroke}" stroke-width="${f2(w)}" stroke-linecap="round" stroke-linejoin="round"${ex}>${arr.join('')}</g>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${PW}mm" height="${PH}mm" viewBox="0 0 ${PW} ${PH}" role="img" aria-label="${esc(summary)}">`
+    + g('frame', '1 frame', '#111', 0.4 * k, L.frame)
+    + g('grid', '2 grid', '#111', 0.14 * k, L.grid, ` stroke-dasharray="${f2(0.8 * k)} ${f2(1.6 * k)}"`)
+    + g('curve', '3 curve', '#111', 0.6 * k, L.curve)
+    + g('labels', '4 labels', '#111', 0.24 * k, L.labels)
+    + g('accent', '5 accent', '#c2210b', 0.45 * k, L.accent) + '</svg>';
+}
+
 /* ---------- UI & Wiring ---------- */
 function makeSeg(id, key, opts) {
   const el = $(id); el.replaceChildren();
@@ -561,7 +733,7 @@ function makeSeg(id, key, opts) {
     b.onclick = () => { state[key] = v; render(); }; el.append(b);
   }
 }
-makeSeg('view', 'view', [['3d', '3D shadow'], ['sheet', 'Flat sheet']]);
+makeSeg('view', 'view', [['3d', '3D shadow'], ['sheet', 'Flat sheet'], ['analemma', 'Analemma']]);
 makeSeg('dialType', 'type', [['horizontal', 'Horizontal'], ['equatorial', 'Equatorial'], ['vertical', 'South wall']]);
 makeSeg('timeMode', 'timeMode', [['solar', 'Solar time'], ['clock', 'Clock time']]);
 makeSeg('paper', 'paper', [['A4', 'A4'], ['Letter', 'Letter']]);
@@ -571,7 +743,7 @@ for (const p of PRESETS) {
   b.onclick = () => { Object.assign(state, p); render(); }; $('presets').append(b);
 }
 
-let lastSheetSVG = '';
+let lastSheetSVG = '', lastPosterSVG = '';
 function updateAlignReadout() {
   const now = new Date(), realDoy = clamp(Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000), 1, 365);
   const em = effMer(state), zoneMins = ((now.getUTCHours() * 60 + now.getUTCMinutes() + em * 4) % 1440 + 1440) % 1440;
@@ -605,15 +777,20 @@ function render() {
   document.documentElement.style.setProperty('--pw', PW + 'mm'); document.documentElement.style.setProperty('--ph', PH + 'mm');
   $('stage3d').innerHTML = build3DStageSVG(state, sol);
   lastSheetSVG = buildSheetSVG(state); $('sheet').innerHTML = lastSheetSVG;
-  $('stage3d').hidden = state.view !== '3d'; $('sheet').hidden = state.view !== 'sheet';
+  if (state.view === 'analemma') { lastPosterSVG = buildAnalemmaSVG(state); $('poster').innerHTML = lastPosterSVG; }
+  $('stage3d').hidden = state.view !== '3d'; $('sheet').hidden = state.view !== 'sheet'; $('poster').hidden = state.view !== 'analemma';
+  document.body.dataset.view = state.view;
   $('readout').innerHTML = `<span>Solar <b>${fmtTime(sol.solarMins)}</b></span><span>${state.dst ? 'DST' : 'Clock'} <b>${fmtTime(sol.clockMins)}</b></span><span>EoT <b>${fmtSign(sol.eot, 'm')}</b></span><span>Alt <b class="${sol.alt > 0 ? 'hot' : ''}">${sol.alt.toFixed(1)}°</b></span><span>Az <b>${sol.az.toFixed(0)}°</b></span>`;
-  $('hint').textContent = state.view === '3d' ? 'Drag across the dial or scrub the sliders to sweep the sun · switch to Flat sheet for the cut/fold layout.' : `${state.paper} (${PW} × ${PH} mm) · solid = cut · red dashed = fold at the marked angle · 50 mm bar verifies 100% print scale.`;
+  $('hint').textContent = state.view === '3d' ? 'Drag across the dial or scrub the sliders to sweep the sun · switch to Flat sheet for the cut/fold layout.'
+    : state.view === 'analemma' ? `Where the sun stands at ${fmtTime(state.mins)} on every day of the year · Time of day swings the eight across the sky, Day of year moves the red mark (or tap the curve) · prints on ${state.paper} as a poster, exports a 5-pen SVG.`
+    : `${state.paper} (${PW} × ${PH} mm) · solid = cut · red dashed = fold at the marked angle · 50 mm bar verifies 100% print scale.`;
   updateAlignReadout();
 
   const parts = [state.lat.toFixed(2), state.lon.toFixed(2), state.type, state.mer, encodeURIComponent(state.name)];
-  if (state.timeMode !== 'solar' || state.paper !== 'A4' || state.dst) {
+  if (state.timeMode !== 'solar' || state.paper !== 'A4' || state.dst || state.view === 'analemma') {
     parts.push(state.timeMode, state.paper);
-    if (state.dst) parts.push('dst');
+    if (state.dst || state.view === 'analemma') parts.push(state.dst ? 'dst' : '');
+    if (state.view === 'analemma') parts.push('analemma', state.mins, state.doy);
   }
   history.replaceState(null, '', '#' + parts.join(','));
 }
@@ -643,6 +820,14 @@ let dragX = null, dragStart = 0;
 $('stage3d').addEventListener('pointerdown', e => { dragX = e.clientX; dragStart = state.mins; $('stage3d').setPointerCapture(e.pointerId); });
 $('stage3d').addEventListener('pointermove', e => { if (dragX !== null) { state.mins = clamp(Math.round(dragStart + (e.clientX - dragX) * 1.4), 240, 1260); render(); } });
 $('stage3d').addEventListener('pointerup', () => { dragX = null; }); $('stage3d').addEventListener('pointercancel', () => { dragX = null; });
+
+$('poster').addEventListener('click', e => {
+  const svg = $('poster').querySelector('svg'), m = svg && svg.getScreenCTM(); if (!m || !posterPts.length) return;
+  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+  let best = null, bd = Infinity;
+  for (const q of posterPts) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = q; } }
+  if (best && bd < 8) { state.doy = best.d; render(); }
+});
 
 let compassOn = false, sawAbsolute = false;
 function onOrient(e) {
@@ -674,9 +859,9 @@ $('compassBtn').onclick = async () => {
 
 $('printBtn').onclick = () => window.print();
 $('svgBtn').onclick = () => {
-  const slug = state.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'dial';
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lastSheetSVG], { type: 'image/svg+xml' }));
-  a.download = `paper-sundial-${slug}-${state.type}.svg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  const slug = state.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'dial', poster = state.view === 'analemma';
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([poster ? lastPosterSVG : lastSheetSVG], { type: 'image/svg+xml' }));
+  a.download = poster ? `paper-sundial-analemma-${slug}-${fmtTime(state.mins).replace(':', '')}.svg` : `paper-sundial-${slug}-${state.type}.svg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 };
 
 function loadHash() {
@@ -691,6 +876,12 @@ function loadHash() {
   state.timeMode = ['solar', 'clock'].includes(p[5]) ? p[5] : 'solar';
   state.paper = PAPERS[p[6]] ? p[6] : 'A4';
   state.dst = p[7] === 'dst' || p[7] === '1';
+  if (p[8] === 'analemma') {
+    state.view = 'analemma';
+    const mins = parseInt(p[9], 10), doy = parseInt(p[10], 10);
+    if (Number.isFinite(mins)) state.mins = clamp(mins, 240, 1260);
+    if (Number.isFinite(doy)) state.doy = clamp(doy, 1, 365);
+  }
 }
 window.addEventListener('hashchange', () => { loadHash(); render(); });
 loadHash(); render(); setInterval(updateAlignReadout, 30000);
