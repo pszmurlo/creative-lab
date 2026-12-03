@@ -623,6 +623,10 @@ function buildAnalemmaSVG(st) {
     const ends = segs.flatMap(s => [s[0], s[s.length - 1]]).filter(p => p[0] < px0 + 0.5 || p[0] > px1 - 0.5);
     const e = ends.sort((p, q) => p[0] - q[0])[0];
     if (e) { const [lx, ly] = [e[0] < pcx ? px0 + 1.6 * k : px1 - 1.6 * k, e[1] - 1.1 * k]; if (ly > py0 + 4 * k && ly < py1 - 2 * k) t(L.labels, `${a}°`, lx, ly, 1.9 * k, { align: e[0] < pcx ? 'left' : 'right' }); }
+    else { // a circle that never reaches the side edges (sun near the zenith): label it at its lowest point
+      const lo = segs.flat().reduce((m, p) => (p[1] > m[1] ? p : m));
+      if (lo[1] > py0 + 4 * k && lo[1] < py1 - 2 * k) t(L.labels, `${a}°`, lo[0] + 1 * k, lo[1] - 1.1 * k, 1.9 * k);
+    }
   }
   for (let z = 0; z < 360; z += 10) {
     const segs = clipLine(Array.from({ length: 179 }, (_, i) => toMM(proj(enu(-89 + i, z)))));
@@ -652,13 +656,14 @@ function buildAnalemmaSVG(st) {
 
   // Month ticks, solstices (double ring) and equinoxes (ring)
   let ccx = 0, ccy = 0; for (const p of P) { ccx += p[0] / 365; ccy += p[1] / 365; }
-  let mStart = 1;
+  let mStart = 1; const monthLbl = [];
   for (let m = 0; m < 12; m++) {
     const i = mStart - 1, p = P[i], a = P[(i + 364) % 365], b = P[(i + 1) % 365];
     let nx = -(b[1] - a[1]), ny = b[0] - a[0]; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
     if (nx * (p[0] - ccx) + ny * (p[1] - ccy) < 0) { nx = -nx; ny = -ny; }
     path(L.curve, [[p[0] - nx * 1.2 * k, p[1] - ny * 1.2 * k], [p[0] + nx * 1.2 * k, p[1] + ny * 1.2 * k]]);
     const gap = Math.min(Math.abs(mStart - st.doy), 365 - Math.abs(mStart - st.doy));
+    if (gap > 6) monthLbl.push([p[0] + nx * 4 * k, p[1] + ny * 4 * k]);
     if (gap > 6) t(L.labels, MONTHS[m], p[0] + nx * 4 * k, p[1] + ny * 4 * k + 1 * k, 2.1 * k, { align: Math.abs(nx) < 0.35 ? 'center' : nx > 0 ? 'left' : 'right' });
     mStart += MDAYS[m];
   }
@@ -672,8 +677,23 @@ function buildAnalemmaSVG(st) {
   circ(L.accent, sx, sy, 2.6 * k);
   path(L.accent, [[sx - 6.5 * k, sy], [sx - 2.6 * k, sy]]); path(L.accent, [[sx + 2.6 * k, sy], [sx + 6.5 * k, sy]]);
   path(L.accent, [[sx, sy - 6.5 * k], [sx, sy - 2.6 * k]]); path(L.accent, [[sx, sy + 2.6 * k], [sx, sy + 6.5 * k]]);
-  const selRight = sx < ccx;
-  t(L.accent, fmtDate(st.doy), sx + (selRight ? 8 : -8) * k, sy - 1.4 * k, 2.4 * k, { align: selRight ? 'left' : 'right', sw: 0.34 * k });
+  // Date label: of eight spots around the mark, take the one farthest from the curve and the month labels that stays on the plot
+  const selTxt = fmtDate(st.doy), selW = measureVec(selTxt, 2.4 * k), selH = 2.4 * k;
+  let best = null;
+  for (const [dx, dy] of [[1, 0], [-1, 0], [1, -1], [-1, -1], [1, 1], [-1, 1], [0, -1], [0, 1]]) {
+    const x0 = dx > 0 ? sx + 7.5 * k : dx < 0 ? sx - 7.5 * k - selW : sx - selW / 2;
+    const yb = dy < 0 ? sy - 7.5 * k : dy > 0 ? sy + 7.5 * k + selH : sy - 1.4 * k + (dx ? 0 : 0);
+    if (x0 < px0 + 1 * k || x0 + selW > px1 - 1 * k || yb - selH < py0 + 1 * k || yb > py1 - 1 * k) continue;
+    let near = Infinity;
+    for (let u = 0; u <= 1; u += 0.125) for (const v of [0, 0.5, 1]) {
+      const qx = x0 + u * selW, qy = yb - v * selH;
+      for (let i = 0; i < 365; i += 2) near = Math.min(near, Math.hypot(P[i][0] - qx, P[i][1] - qy));
+      for (const [mx, my] of monthLbl) near = Math.min(near, Math.hypot(mx - qx, my - qy) + 0.8 * k);
+    }
+    if (!best || near > best.near + 0.5 * k) best = { x0, yb, near };
+  }
+  if (!best) best = { x0: sx + 7.5 * k, yb: sy - 1.4 * k };
+  t(L.accent, selTxt, best.x0, best.yb, 2.4 * k, { sw: 0.34 * k });
 
   // Header
   const zone = fmtUTC(st.mer, st.dst) + (st.dst ? ' DST' : '');
@@ -715,7 +735,8 @@ function buildAnalemmaSVG(st) {
   for (const [s, b] of cap) { t(L.labels, s, M, cy, 2 * k, { maxW: PW - 2 * M, sw: b ? 0.34 * k : 0 }); cy += 4.6 * k; }
 
   posterPts = P.map((p, i) => ({ d: i + 1, x: p[0], y: p[1] }));
-  const summary = `Analemma for ${st.name} at ${fmtTime(st.mins)} clock time: over the year the sun traces a figure eight between altitude ${sun[dMin].alt.toFixed(0)}° on ${fmtDate(dMin + 1)} and ${sun[dMax].alt.toFixed(0)}° on ${fmtDate(dMax + 1)}${below ? `, below the horizon on ${below} days` : ''}. ${fmtDate(st.doy)} is marked: altitude ${S.alt.toFixed(1)}°, azimuth ${S.az.toFixed(0)}°, equation of time ${eotTxt.toLowerCase()}.`;
+  let aLo = 0, aHi = 0; sun.forEach((s, i) => { if (s.alt < sun[aLo].alt) aLo = i; if (s.alt > sun[aHi].alt) aHi = i; });
+  const summary = `Analemma for ${st.name} at ${fmtTime(st.mins)} clock time: over the year the sun traces a figure eight between altitude ${sun[aLo].alt.toFixed(0)}° on ${fmtDate(aLo + 1)} and ${sun[aHi].alt.toFixed(0)}° on ${fmtDate(aHi + 1)}${below ? `, below the horizon on ${below} days` : ''}. ${fmtDate(st.doy)} is marked: altitude ${S.alt.toFixed(1)}°, azimuth ${S.az.toFixed(0)}°, equation of time ${eotTxt.toLowerCase()}.`;
   const g = (id, label, stroke, w, arr, ex = '') => `<g id="${id}" inkscape:groupmode="layer" inkscape:label="${label}" fill="none" stroke="${stroke}" stroke-width="${f2(w)}" stroke-linecap="round" stroke-linejoin="round"${ex}>${arr.join('')}</g>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${PW}mm" height="${PH}mm" viewBox="0 0 ${PW} ${PH}" role="img" aria-label="${esc(summary)}">`
     + g('frame', '1 frame', '#111', 0.4 * k, L.frame)
@@ -881,7 +902,7 @@ function loadHash() {
     const mins = parseInt(p[9], 10), doy = parseInt(p[10], 10);
     if (Number.isFinite(mins)) state.mins = clamp(mins, 240, 1260);
     if (Number.isFinite(doy)) state.doy = clamp(doy, 1, 365);
-  }
+  } else if (state.view === 'analemma') state.view = '3d';
 }
 window.addEventListener('hashchange', () => { loadHash(); render(); });
 loadHash(); render(); setInterval(updateAlignReadout, 30000);
