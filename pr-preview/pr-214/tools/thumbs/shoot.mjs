@@ -24,7 +24,7 @@ const SZ = { lat: 53.4285, lon: 14.5528, name: 'Szczecin' };
 const W = 256, H = 160;
 
 // Each recipe: hash or query for the URL, optional setup(page), the artwork selector,
-// and focus ('center' or 'top') for the 8:5 crop of a taller artwork.
+// focus ('center', 'top' or 'left') for the 8:5 crop, and hide: overlays to leave out of the shot.
 const RECIPES = {
   'morphogenesis': { el: '#canvas', wait: 6000 },
   'sunprint': { setup: p => p.click('#sample'), el: '.stagewrap .sheet' },
@@ -34,7 +34,8 @@ const RECIPES = {
   'pocket-wilderness': { setup: wilderness, el: '.stage', focus: 'top' },
   'double-shadow': { el: '.bench' },
   'life-almanac': { el: '.spread-frame' },
-  'shadow-plotter': { hash: `${SZ.lat},${SZ.lon},200`, el: '#sheet', wait: 15000 },
+  // From the top: the plan, without the hatch legend under it
+  'shadow-plotter': { hash: `${SZ.lat},${SZ.lon},200`, el: '#sheet', focus: 'top', wait: 15000 },
   'brick-block': { hash: `${SZ.lat},${SZ.lon},24,architectural`, el: '#c', wait: 15000 },
   'punch-card': { el: '#tape', focus: 'left' },
   'scanimation': { el: '#stage' },
@@ -44,14 +45,16 @@ const RECIPES = {
   'light-brush': { el: '#prev' },
   'morning-slip': { el: '#out', focus: 'top', wait: 4000 },
   'city-score': { hash: mapHash(), el: '.stage', wait: 15000 },
-  'moodboard': { setup: p => p.click('#surprise'), el: '#poster', focus: 'top', wait: 4000 },
+  // A fixed set of five Met paintings (the first Surprise pick), shown as the collage
+  'moodboard': { hash: 'ids=435952,435868,436591,439405,436407', el: '#collage', wait: 6000 },
   'shared-hour': { el: '#dial' },
   'parking': { el: '#sheet' },
   'tap': { storage: tapSample, el: '.card', focus: 'top' },
   'paintings': { el: '#pair', wait: 4000 },
-  'diorama': { hash: mapHash(), el: '#c', wait: 15000 },
+  // Ink on paper: the default pale outline washes out at thumbnail size
+  'diorama': { hash: mapHash(), setup: p => p.selectOption('#style', 'ink'), el: '#c', wait: 15000 },
   'poster-machine': { el: '#wall', focus: 'top', wait: 2000 },
-  'ascii-mirror': { el: '#screen' },
+  'ascii-mirror': { el: '#screen', hide: ['#hud', '#toast', '#bar'] },
 };
 
 function mapHash() { return new URLSearchParams({ lat: SZ.lat, lon: SZ.lon, r: 200, n: SZ.name }).toString(); }
@@ -111,6 +114,7 @@ for (const slug of slugs) {
     await page.evaluate(() => document.fonts.ready);
     if (r.setup) await r.setup(page);
     await page.waitForTimeout(r.wait ?? 1500);
+    if (r.hide) await page.addStyleTag({ content: `${r.hide.join(', ')} { visibility: hidden !important; }` });
     const el = page.locator(r.el).first();
     await el.scrollIntoViewIfNeeded();
     const png = await el.screenshot({ animations: 'disabled' });
