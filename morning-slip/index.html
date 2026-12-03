@@ -17,30 +17,23 @@
   /* Layout: options on the left, the receipt preview on the right; printing shows only the receipt.
      The form rules are scoped with :where(.wrap), which adds no specificity, so they keep lab.css's order of precedence
      but stay off the Screen view's settings dialog (screen.css) */
-  :root { --err: #b42318; }
-  @media (prefers-color-scheme: dark) { :root { --err: #ff8270; } }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--mono); font-size-adjust: from-font; }
   .wrap { max-width: 1100px; margin: 0 auto; padding: 32px max(16px, 3vw) 72px; display: grid; gap: 40px;
           grid-template-columns: minmax(0, 1fr) minmax(0, 420px); align-items: start; }
   @media (max-width: 820px) { .wrap { grid-template-columns: minmax(0, 1fr); } }
-  h1 { font: 400 clamp(56px, 9vw, 112px)/.85 var(--display); font-size-adjust: cap-height from-font; text-transform: uppercase; margin: 14px 0 12px; }
+  h1 { font: 400 var(--h1-tool)/.85 var(--display); font-size-adjust: cap-height from-font; text-transform: uppercase; text-wrap: balance; margin: 14px 0 12px; }
   h1 span { color: var(--acc); }
-  .lede { color: var(--dim); margin: 0 0 24px; max-width: 52ch; }
+  .lede { color: var(--dim); margin: 0 0 24px; max-width: 52ch; text-wrap: pretty; }
   :where(.wrap) :is(form, fieldset) { display: grid; gap: 8px; margin: 0 0 18px; border: 0; padding: 0; }
-  :where(.wrap) :is(label, legend) { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 0; }
+  :where(.wrap) legend { padding: 0; }
   :where(.wrap) .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  :where(.wrap) :is(input[type=search], select) { flex: 1; min-width: 0; font: 14px var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 8px 10px; border-radius: 0; }
-  .checks label { display: flex; gap: 8px; align-items: center; font-weight: 400; text-transform: none; letter-spacing: 0; font-size: 14px; }
+  :where(.wrap) :is(input[type=search], select) { flex: 1; min-width: 0; }
+  .checks label { display: flex; gap: 8px; align-items: center; }
   /* Where the tasks come from: Daily Page is off the gallery list, so this link is the way back to it */
-  .checks .src { margin: -4px 0 4px 21px; color: var(--dim); font-size: 12px; }
+  .checks .src { margin: -4px 0 4px 21px; color: var(--dim); font-size: var(--fs-sm); }
   .checks input { accent-color: var(--acc); width: 18px; height: 18px; }
-  :where(.wrap) button { font: 700 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg); background: none;
-           border: 2px solid var(--line); padding: 8px 12px; cursor: pointer; }
-  @media (hover: hover) and (pointer: fine) { :where(.wrap) button:hover { background: var(--fg); color: var(--bg); } }
   :where(.wrap) input[aria-invalid="true"] { border-color: var(--err); }
-  .status { min-height: 1.5em; margin: 2px 0 0; color: var(--dim); font-size: 12px; }
-  .status.err { color: var(--err); font-weight: 700; }
-  :where(.wrap) .note { color: var(--dim); font-size: 12px; }
+  .status { margin: 2px 0 0; }
   .slip { position: sticky; top: 16px; display: grid; justify-items: center; }
   .slip img { display: block; width: 100%; max-width: 384px; height: auto; image-rendering: pixelated; background: #fff;
               box-shadow: 0 18px 30px -18px rgb(0 0 0 / .55); filter: drop-shadow(0 1px 0 rgb(0 0 0 / .15)); }
@@ -62,7 +55,7 @@
     <p class="lede">A receipt for the day: weather, today's Daily Page tasks, your Tap Log streaks, today's shared hour with friends and a prompt to make something. Drawn in pure black and white at thermal-printer width.</p>
 
     <form id="search" novalidate>
-      <label for="q">Weather for</label>
+      <label class="lbl" for="q">Weather for</label>
       <div class="row">
         <input id="q" name="city" type="search" placeholder="City" autocomplete="off" aria-invalid="false" required>
         <button type="submit" id="setcity">Set</button>
@@ -71,14 +64,14 @@
       <p class="status" id="status" role="status" aria-live="polite"></p>
     </form>
     <fieldset>
-      <legend>Paper</legend>
+      <legend class="lbl">Paper</legend>
       <select id="paper" aria-label="Paper width">
         <option value="58">58 mm (384 dots)</option>
         <option value="80">80 mm (576 dots)</option>
       </select>
     </fieldset>
     <fieldset class="checks">
-      <legend>On the slip</legend>
+      <legend class="lbl">On the slip</legend>
       <label><input type="checkbox" data-s="weather" checked> Weather</label>
       <label><input type="checkbox" data-s="tasks" checked> Today's tasks</label>
       <p class="src" id="tasksrc"><a href="../daily/">Add today's tasks in Daily Page</a></p>
@@ -91,8 +84,9 @@
       <button type="button" id="png">Save PNG</button>
       <a class="btn" href="#view=screen">Screen view</a>
     </div>
-    <p class="note">Most USB and Bluetooth receipt printers show up as normal printers: Print sends the slip at true width. For printers driven by a phone app, save the PNG; it's already 1-bit at the printer's 203 dpi. Tasks, streaks and the shared hour come from <a href="../daily/">Daily Page</a>, <a href="../tap/">Tap Log</a> and <a href="../shared-hour/">Shared Hour</a> in this browser. Weather by <a href="https://open-meteo.com">Open-Meteo</a>.</p>
+    <p class="note">Most USB and Bluetooth receipt printers show up as normal printers: Print sends the slip at true width. For printers driven by a phone app, save the PNG; it's already 1-bit at the printer's 203 dpi. Tasks, streaks and the shared hour come from <a href="../daily/">Daily Page</a>, <a href="../tap/">Tap Log</a> and <a href="../shared-hour/">Shared Hour</a> in this browser.</p>
     <p class="note">Screen view shows the same brief full screen on an old phone, tablet or e-reader: a big clock, today's weather, the shared hour, and tasks and habits you can tick off by tapping.</p>
+    <p class="credit">Weather by <a href="https://open-meteo.com">Open-Meteo</a>.</p>
   </div>
   <div class="slip"><img id="out" alt=""></div>
 </main>
