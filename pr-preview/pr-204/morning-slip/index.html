@@ -443,7 +443,7 @@ if (view() === 'screen') applyView();
   // First visit: start on the default city (Szczecin); typing a city or using your location replaces it
   if (!getPlace()) {
     Brief.setPlace({ ...Brief.DEFAULT_PLACE });
-    status(`Weather for ${Brief.DEFAULT_PLACE.name}. Type your city above or use your location.`);
+    if (cfg.sections.weather) status(`Weather for ${Brief.DEFAULT_PLACE.name}. Type your city above or use your location.`);
   }
   render();
   if (getPlace()) $('q').value = getPlace().name === 'Here' ? '' : getPlace().name;

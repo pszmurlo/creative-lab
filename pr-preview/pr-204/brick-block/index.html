@@ -339,7 +339,7 @@
     green: 6, lime: 34, tan: 2, darktan: 69, brown: 88, orange: 4, sandgreen: 48, pink: 104, lightblue: 105,
   };
 
-  /* ---------- Deterministic offline Fallback Block (old-town courtyard quarter, placed in Szczecin) ---------- */
+  /* ---------- Deterministic offline Fallback Block (a generic old-town courtyard quarter, not a real place) ---------- */
   function fallbackBlock(R) {
     const s = R / 140; // scale cleanly to 16×16, 24×24, or 32×32
     const rect = (x0, y0, x1, y1) => [[x0 * s, y0 * s], [x1 * s, y0 * s], [x1 * s, y1 * s], [x0 * s, y1 * s]];
@@ -732,7 +732,7 @@
   /* ---------- App State & DOM ---------- */
   const $ = id => document.getElementById(id);
   const cv = $('c'), ctx = cv.getContext('2d');
-  const FALLBACK_PLACE = { lat: 53.4329, lon: 14.5480, name: 'Szczecin Courtyard (Offline Preview)' };
+  const FALLBACK_PLACE = { lat: 53.4329, lon: 14.5480, name: 'Sample Courtyard (Offline Preview)' };
   const state = {
     requested: { lat: 53.4329, lon: 14.5480, name: 'Szczecin' },
     size: 24, palette: 'architectural',
@@ -871,7 +871,7 @@
     const cfg = SIZE_CFG[state.size];
     if (state.data.fallback) {
       const req = state.requested;
-      setStatus(`Offline preview · built-in Szczecin courtyard block (${state.model.bricks.length} bricks).`, 'fallback', () => loadPlace(req.lat, req.lon, req.name));
+      setStatus(`Offline preview · built-in sample courtyard block (${state.model.bricks.length} bricks).`, 'fallback', () => loadPlace(req.lat, req.lon, req.name));
     } else if (!$('msg').dataset.state) {
       const bCount = state.data.buildings.length;
       setStatus(bCount
