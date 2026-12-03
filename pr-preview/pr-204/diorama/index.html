@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Street Diorama</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  /* Layout: title and controls on the left, the poster canvas on the right.
+     Narrow screens put the result first: title, then the canvas, then the controls (.stage-first, proposed for lab.css) */
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 32px max(16px, 3vw) 64px; }
+  .stage-first { --side: 340px; display: grid; gap: 0 32px; align-items: start;
+                 grid-template-columns: minmax(0, var(--side)) minmax(0, 1fr); grid-template-rows: auto 1fr;
+                 grid-template-areas: "intro stage" "controls stage"; }
+  .stage-first > .intro { grid-area: intro; }
+  .stage-first > .controls { grid-area: controls; }
+  .stage-first > .stagewrap { grid-area: stage; }
+  @media (max-width: 860px) {
+    .stage-first { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "intro" "stage" "controls"; }
+    .stage-first > .stagewrap { position: static; margin-bottom: 28px; }
+  }
+  h1 { font: 400 clamp(52px, 7vw, 92px)/.85 var(--display); text-transform: uppercase; margin: 14px 0 12px; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); margin: 0 0 24px; }
+  form, fieldset { display: grid; gap: 8px; margin: 0 0 18px; border: 0; padding: 0; }
+  label, legend { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 0; }
+  .row { display: flex; gap: 8px; }
+  .actions { flex-wrap: wrap; }
+  input[type=search], select { flex: 1; min-width: 0; font: 14px var(--mono); color: var(--fg); background: var(--field);
+          border: 2px solid var(--line); padding: 8px 10px; border-radius: 0; }
+  input[type=range] { width: 100%; accent-color: var(--acc); }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; }
+  .presets button { padding: 6px 8px; font-size: 11px; }
+  .stagewrap { position: sticky; top: 16px; }
+  .stage { position: relative; }
+  /* Status lives with the picture: a line under the canvas when idle, a chip over it while loading,
+     a panel with Retry when something fails. pointer-events stay off the chip so dragging still turns the model. */
+  .msg { min-height: 1.5em; margin: 8px 0 0; color: var(--dim); font-size: 12px; }
+  .msg p { margin: 0; }
+  .msg[data-state=warn] { color: var(--acc-text); }
+  .msg:is([data-state=loading], [data-state=error]) { position: absolute; margin: 0; color: var(--fg); background: var(--bg); border: 2px solid var(--line); }
+  .msg[data-state=loading] { top: 15px; left: 15px; padding: 6px 10px; pointer-events: none; }
+  .msg[data-state=error] { inset: 50% 15px auto; translate: 0 -50%; padding: 16px; display: grid; gap: 12px; justify-items: start; font-size: 13px; }
+  .msg[data-state=error] p { font-weight: 700; }
+  canvas { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; border: 3px solid var(--line);
+           cursor: grab; touch-action: pan-y; background: var(--field); }
+  /* Dim the old place while a new one loads; the delay keeps fast loads from flickering */
+  #c { transition: opacity 250ms cubic-bezier(.23, 1, .32, 1); }
+  #c.loading { opacity: .45; transition-delay: 250ms; }
+  canvas:active { cursor: grabbing; }
+  .hint { color: var(--dim); font-size: 12px; margin-top: 8px; }
+  .credit { color: var(--dim); font-size: 11px; margin-top: 18px; }
+  .credit a { color: inherit; }
+
+</style>
+</head>
+<body>
+<main class="wrap stage-first">
+  <header class="intro">
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>Street<br>Diorama<span>.</span></h1>
+    <p class="lede">Any place on Earth as a little isometric block, cut out of the city with every building at its mapped height. Find a place, turn it, pick a style, save the print.</p>
+  </header>
+
+  <div class="stagewrap">
+    <div class="stage">
+      <canvas id="c" tabindex="0" role="img" aria-label="Isometric diorama"></canvas>
+      <div class="msg" id="msg"><p id="status" role="status"></p><button type="button" id="retry" hidden>Retry</button></div>
+    </div>
+    <p class="hint">Drag the model or use ← → to turn it.</p>
+  </div>
+
+  <div class="controls">
+    <form id="search">
+      <label for="q">Place</label>
+      <div class="row">
+        <input id="q" type="search" placeholder="Street, square, landmark…" autocomplete="off" required>
+        <button class="primary" type="submit">Go</button>
+      </div>
+      <div class="presets" id="presets"></div>
+    </form>
+
+    <fieldset>
+      <legend>Size</legend>
+      <select id="radius" aria-label="Size of the cut-out">
+        <option value="120">Corner · 240 m</option>
+        <option value="200" selected>Block · 400 m</option>
+        <option value="320">Quarter · 640 m</option>
+      </select>
+    </fieldset>
+    <fieldset>
+      <legend>Style</legend>
+      <select id="style" aria-label="Drawing style"></select>
+    </fieldset>
+    <fieldset>
+      <label for="rot">Rotation <span id="rotv"></span></label>
+      <input id="rot" type="range" min="0" max="359" step="1" value="30">
+    </fieldset>
+    <fieldset>
+      <label for="hx">Height <span id="hxv"></span></label>
+      <input id="hx" type="range" min="1" max="3" step="0.1" value="1.4">
+    </fieldset>
+    <div class="row actions">
+      <button type="button" id="save">Save PNG</button>
+      <button type="button" id="gif">Turntable GIF</button>
+      <a class="btn" id="hear" href="../city-score/index.html">Hear this block →</a>
+    </div>
+    <p class="credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Tiles from <a href="https://openfreemap.org">OpenFreeMap</a>, search by <a href="https://nominatim.org">Nominatim</a>.</p>
+  </div>
+</main>
+
+<script src="osm.js"></script>
+<script src="../shared/gif.js"></script>
+<script>
+/* ---------- Styles ---------- */
+const STYLES = {
+  outline:   { label: 'Pale outline', bg: '#f6f5f1', ground: '#fbfaf7', slabL: '#e6e4de', slabR: '#d8d5ce', roof: '#ffffff', wallL: '#f3f2ee', wallR: '#e4e2dc', line: '#8e9296', lw: .6, road: '#ebe8e1', water: '#dde6ea', green: '#e9ede1', text: '#1b1b1b', dim: '#8e9296' },
+  ink:       { label: 'Ink on paper', bg: '#e9e6df', ground: '#efece6', slabL: '#d3cfc6', slabR: '#bdb9b0', roof: '#ffffff', wallL: '#ebe8e1', wallR: '#cdc9c0', line: '#111111', lw: .9, road: '#dcd8cf', water: '#c8d3d7', green: '#dadfcd', text: '#111111', dim: '#6b6862' },
+  blueprint: { label: 'Blueprint', bg: '#0f3a73', ground: '#124280', slabL: '#0d3466', slabR: '#0a2a54', roof: '#16498b', wallL: '#134483', wallR: '#0f3b74', line: '#d3e4ff', lw: .7, road: '#1a5196', water: '#0c3165', green: '#144b8c', text: '#e8f0ff', dim: '#9dbbe8' },
+  night:     { label: 'Night signal', bg: '#0d0d0e', ground: '#161618', slabL: '#1e1e21', slabR: '#121214', roof: '#1c1c1f', wallL: '#161618', wallR: '#0f0f11', line: '#ff3b1f', lw: .8, road: '#232327', water: '#0f1820', green: '#141a14', text: '#f2f0eb', dim: '#8d8a83' },
+};
+const ROAD_W = { motorway: 16, trunk: 14, primary: 12, secondary: 10, tertiary: 9, minor: 7, service: 4, track: 3, path: 2, rail: 2, transit: 2 };
+
+/* ---------- Renderer ---------- */
+const W = 1200, H = 1500, CAP = 250;
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const state = { lat: 53.4329, lon: 14.5480, name: 'Szczecin', R: 200, rot: 30, hx: 1.4, style: 'outline', data: null };
+
+function sizeCanvas() {
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  cv.width = W * dpr; cv.height = H * dpr;
+}
+
+const C30 = Math.cos(Math.PI / 6), S30 = .5;
+// The model's extent on the page at a rotation, in metres: width, and the top (tallest building) and bottom (slab edge)
+function extent(v) {
+  const R = v.data.R, th = v.rot * Math.PI / 180, cs = Math.cos(th), sn = Math.sin(th);
+  let maxH = 0; for (const b of v.data.buildings) maxH = Math.max(maxH, b.h);
+  const corners = [[-R, -R], [R, -R], [R, R], [-R, R]].map(([x, y]) => [x * cs - y * sn, x * sn + y * cs]);
+  const xs = corners.map(([u, w]) => (u - w) * C30), ys = corners.map(([u, w]) => -(u + w) * S30);
+  return { bw: Math.max(...xs) - Math.min(...xs), mid: (Math.max(...xs) + Math.min(...xs)) / 2, top: Math.min(...ys) - maxH * v.hx, bot: Math.max(...ys) + R * .09 };
+}
+
+// view overrides state for one drawing (a turntable frame's rotation); fit pins the framing so a turntable doesn't pulse
+function draw(target = ctx, scaleTo = cv.width / W, view = {}, fit = null) {
+  const v = { ...state, ...view };
+  const S = STYLES[v.style], d = v.data, c = target;
+  c.setTransform(scaleTo, 0, 0, scaleTo, 0, 0);
+  c.fillStyle = S.bg; c.fillRect(0, 0, W, H);
+  caption(c, S, v);
+  if (!d) return;
+
+  const R = d.R, th = v.rot * Math.PI / 180, cs = Math.cos(th), sn = Math.sin(th);
+  const T = R * .09, hx = v.hx;
+  const rot = ([x, y]) => [x * cs - y * sn, x * sn + y * cs];
+  // Fit the slab plus the tallest building into the drawing area
+  const { bw, mid, top, bot } = fit || extent(v);
+  const area = { x: 60, y: 60, w: W - 120, h: H - CAP - 100 };
+  const s = Math.min(area.w / bw, area.h / (bot - top));
+  const ox = area.x + area.w / 2 - mid * s;
+  const oy = area.y + (area.h - (bot - top) * s) / 2 - top * s;
+  const P = (p, z) => { const [u, v] = rot(p); return [ox + (u - v) * C30 * s, oy - (u + v) * S30 * s - z * hx * s]; };
+  const Pg = (p, z) => { const [u, v] = rot(p); return [ox + (u - v) * C30 * s, oy - (u + v) * S30 * s - z * s]; }; // slab depth is not exaggerated
+
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  const poly = (pts, fill, stroke) => {
+    c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath();
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = S.line; c.lineWidth = S.lw; c.stroke(); }
+  };
+  // A wall faces the viewer when its outward normal points toward -(u+v)
+  const facing = (a, b) => { const [ua, va] = rot(a), [ub, vb] = rot(b); const nx = vb - va, ny = -(ub - ua); return { vis: nx + ny < 0, left: nx < ny }; };
+
+  // Slab: two visible sides, then the ground
+  const sq = [[-R, -R], [R, -R], [R, R], [-R, R]];
+  for (let i = 0; i < 4; i++) {
+    const a = sq[i], b = sq[(i + 1) % 4], f = facing(a, b);
+    if (f.vis) poly([Pg(a, 0), Pg(b, 0), Pg(b, -T), Pg(a, -T)], f.left ? S.slabL : S.slabR, true);
+  }
+  poly(sq.map(p => Pg(p, 0)), S.ground, true);
+
+  // Ground features
+  const flat = (rings, fill) => {
+    c.beginPath();
+    for (const r of rings) r.forEach((p, i) => { const [x, y] = Pg(p, 0); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+    c.fillStyle = fill; c.fill('evenodd');
+  };
+  d.green.forEach(r => flat(r, S.green));
+  d.water.forEach(r => flat(r, S.water));
+  for (const r of d.roads) {
+    const w = Object.hasOwn(ROAD_W, r.cls) ? ROAD_W[r.cls] : 5;
+    const [ax, ay] = Pg(r.a, 0), [bx, by] = Pg(r.b, 0);
+    c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by);
+    c.strokeStyle = r.cls === 'rail' || r.cls === 'transit' ? S.line : S.road;
+    c.lineWidth = Math.max(.6, w * s * .72);
+    c.setLineDash(r.cls === 'rail' || r.cls === 'transit' ? [4, 4] : []);
+    c.stroke();
+  }
+  c.setLineDash([]);
+
+  // Buildings, far to near
+  const seamEdge = (b, p, q) => b.seams.x.some(x => Math.abs(p[0] - x) < .01 && Math.abs(q[0] - x) < .01)
+                            || b.seams.y.some(y => Math.abs(p[1] - y) < .01 && Math.abs(q[1] - y) < .01);
+  const order = d.buildings.map(b => { const [u, v] = rot([b.cx, b.cy]); return { b, k: u + v }; }).sort((a, z) => z.k - a.k);
+  for (const { b } of order) {
+    const walls = [];
+    for (const r of b.rings) for (let i = 0; i < r.length; i++) {
+      const p = r[i], q = r[(i + 1) % r.length];
+      if (seamEdge(b, p, q)) continue;
+      const f = facing(p, q); if (!f.vis) continue;
+      const [um, vm] = rot([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]);
+      walls.push({ p, q, left: f.left, k: um + vm });
+    }
+    walls.sort((a, z) => z.k - a.k);
+    for (const w of walls) poly([P(w.p, b.mh), P(w.q, b.mh), P(w.q, b.h), P(w.p, b.h)], w.left ? S.wallL : S.wallR, true);
+    // Roof: fill with holes, then stroke every edge except tile seams
+    c.beginPath();
+    for (const r of b.rings) r.forEach((p, i) => { const [x, y] = P(p, b.h); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+    c.fillStyle = S.roof; c.fill('evenodd');
+    c.beginPath();
+    for (const r of b.rings) for (let i = 0; i < r.length; i++) {
+      const p = r[i], q = r[(i + 1) % r.length]; if (seamEdge(b, p, q)) continue;
+      const [x1, y1] = P(p, b.h), [x2, y2] = P(q, b.h); c.moveTo(x1, y1); c.lineTo(x2, y2);
+    }
+    c.strokeStyle = S.line; c.lineWidth = S.lw; c.stroke();
+  }
+}
+
+function caption(c, S, v) {
+  const y = H - CAP + 20;
+  c.fillStyle = S.text; c.strokeStyle = S.text; c.lineWidth = 3;
+  c.beginPath(); c.moveTo(60, y); c.lineTo(W - 60, y); c.stroke();
+  let size = 110; c.font = `400 ${size}px Anton, Impact, sans-serif`;
+  const name = (v.name || '').toUpperCase();
+  while (c.measureText(name).width > W - 120 && size > 40) c.font = `400 ${--size}px Anton, Impact, sans-serif`;
+  c.textBaseline = 'alphabetic'; c.fillText(name, 60, y + 24 + size * .9);
+  c.font = '700 20px "Space Mono", monospace';
+  const lat = `${Math.abs(v.lat).toFixed(4)}°${v.lat >= 0 ? 'N' : 'S'}`, lon = `${Math.abs(v.lon).toFixed(4)}°${v.lon >= 0 ? 'E' : 'W'}`;
+  c.fillText(`${lat}  ${lon}  ·  ${v.R * 2} M`, 60, H - 56);
+  c.fillStyle = S.dim; c.font = '400 15px "Space Mono", monospace'; c.textAlign = 'right';
+  c.fillText('© OpenStreetMap contributors', W - 60, H - 56); c.textAlign = 'left';
+}
+
+/* ---------- UI ---------- */
+const $ = id => document.getElementById(id);
+// state: 'loading' (chip over the canvas), 'error' (panel over it, with Retry when there is something to retry),
+// 'warn' (red line under the canvas, the last place stays visible), or idle
+let retryWith = null;
+function status(msg, state, retry = null) {
+  $('status').textContent = msg;
+  if (state) $('msg').dataset.state = state; else delete $('msg').dataset.state;
+  // Hiding a focused Retry would drop keyboard focus to <body>; hand it to the picture instead
+  if (!retry && document.activeElement === $('retry')) cv.focus();
+  retryWith = retry; $('retry').hidden = !retry;
+}
+$('retry').onclick = () => retryWith?.();
+// Plain words instead of "Failed to fetch" or "tile 4581/2702: HTTP 503"
+const why = e => e?.name === 'TimeoutError' ? 'The map server took too long to answer.'
+  : e instanceof TypeError ? 'The map server can’t be reached; check your connection.'
+  : 'The map server had a problem with this place.';
+const PRESETS = [
+  ['Szczecin', 53.4329, 14.5480], ['Warsaw Old Town', 52.2497, 21.0122], ['Flatiron, NYC', 40.7411, -73.9897], ['Eixample, Barcelona', 41.3936, 2.1630],
+  ['Rialto, Venice', 45.4380, 12.3359], ['Shibuya, Tokyo', 35.6595, 139.7005], ['City of London', 51.5134, -0.0890],
+];
+for (const [n, la, lo] of PRESETS) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = n;
+  b.onclick = () => go(la, lo, n); $('presets').append(b);
+}
+for (const [k, v] of Object.entries(STYLES)) $('style').add(new Option(v.label, k));
+
+const RADII = [120, 200, 320];
+function parseNum(v) {
+  if (v == null) return NaN;
+  const s = String(v).trim();
+  if (!s) return NaN;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : NaN;
+}
+function safeDecode(s) { try { return decodeURIComponent(s); } catch { return null; } }
+const MAX_LAT = 85.05; // web-map tiles stop here; nearer the poles the tile range blows up
+function parseHash(hashStr) {
+  const raw = (hashStr || '').replace(/^#/, '').trim();
+  if (!raw || safeDecode(raw) === null) return null;
+  if (/(?:^|&)lat=/.test(raw)) {
+    const p = new URLSearchParams(raw);
+    const lat = parseNum(p.get('lat')), lon = parseNum(p.get('lon'));
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > MAX_LAT || Math.abs(lon) > 180) return null;
+    const r = parseNum(p.get('r'));
+    const R = RADII.includes(r) ? r : 200;
+    const name = (p.get('n') ?? '').trim() || 'Somewhere';
+    return { lat, lon, R, name };
+  }
+  const parts = raw.split(',');
+  if (parts.length < 2) return null;
+  const lat = parseNum(parts[0]), lon = parseNum(parts[1]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > MAX_LAT || Math.abs(lon) > 180) return null;
+  const r = parts.length >= 3 ? parseNum(parts[2]) : NaN;
+  const R = RADII.includes(r) ? r : 200;
+  const rawName = parts.slice(3).join(',');
+  const decoded = rawName ? safeDecode(rawName) : '';
+  if (decoded === null) return null;
+  return { lat, lon, R, name: decoded.trim() || 'Somewhere' };
+}
+function updateBridge() {
+  $('hear').href = '../city-score/index.html#' + new URLSearchParams({ lat: state.lat.toFixed(5), lon: state.lon.toFixed(5), r: state.R, n: state.name });
+}
+
+let loadId = 0, raf = 0;
+const redraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => draw()); };
+async function go(lat, lon, name, R = state.R) {
+  const id = ++loadId;
+  busy(true);
+  status(`Loading ${name}…`, 'loading');
+  try {
+    const data = await loadArea(lat, lon, R);
+    if (id !== loadId) return;
+    Object.assign(state, { lat, lon, name, R, data });
+    $('radius').value = R;
+    status(`${data.buildings.length} building pieces, ${data.roads.length} road segments.`);
+    cv.setAttribute('aria-label', `Isometric diorama of ${name}, ${R * 2} metres across, with ${data.buildings.length} buildings.`);
+    history.replaceState(null, '', `#${lat.toFixed(5)},${lon.toFixed(5)},${R},${encodeURIComponent(name)}`);
+    updateBridge();
+    redraw();
+  } catch (e) { if (id === loadId) { $('radius').value = state.R; status(`Couldn’t load ${name}. ${why(e)}`, 'error', () => go(lat, lon, name, R)); } }
+  finally { if (id === loadId) busy(false); }
+}
+// Disable Go and the presets while a place loads, so clicks can't stack Overpass/Nominatim calls
+function busy(on) { $('search').setAttribute('aria-busy', on); $('retry').disabled = on; cv.classList.toggle('loading', on); document.querySelectorAll('#search button, #presets button').forEach(b => (b.disabled = on)); }
+
+async function search(q) {
+  const id = ++loadId; // a search supersedes any place still loading
+  busy(true);
+  status(`Searching for “${q}”…`, 'loading');
+  let hit;
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    [hit] = await r.json();
+  } catch (e) {
+    if (id === loadId) {
+      busy(false);
+      status(`Couldn’t search for “${q}”. ${e?.name === 'TimeoutError' ? 'The place search took too long to answer.' : e instanceof TypeError ? 'The place search can’t be reached; check your connection.' : 'The place search had a problem.'}`, 'error', () => search(q));
+    }
+    return;
+  }
+  if (id !== loadId) return;
+  busy(false);
+  if (!hit) return status(`Nothing found for “${q}”. Try a street with its city.`, 'warn');
+  go(+hit.lat, +hit.lon, hit.name || hit.display_name.split(',')[0]);
+}
+$('search').addEventListener('submit', e => {
+  e.preventDefault();
+  const q = $('q').value.trim(); if (q) search(q);
+});
+$('radius').onchange = e => { go(state.lat, state.lon, state.name, +e.target.value); };
+$('style').onchange = e => { state.style = e.target.value; redraw(); };
+const setRot = v => { state.rot = ((Math.round(v) % 360) + 360) % 360; $('rot').value = state.rot; $('rotv').textContent = `${state.rot}°`; redraw(); };
+$('rot').oninput = e => setRot(+e.target.value);
+const setHx = v => { state.hx = v; $('hxv').textContent = `×${v.toFixed(1)}`; redraw(); };
+$('hx').oninput = e => setHx(+e.target.value);
+
+// Drag to rotate (horizontal), keyboard arrows on the focused canvas
+let drag = null;
+cv.addEventListener('pointerdown', e => { if (drag || !e.isPrimary) return; drag = { id: e.pointerId, x: e.clientX, rot: state.rot }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => { if (drag && e.pointerId === drag.id) setRot(drag.rot + (e.clientX - drag.x) * .5); });
+const endDrag = e => { if (drag && e.pointerId === drag.id) drag = null; };
+cv.addEventListener('pointerup', endDrag);
+cv.addEventListener('pointercancel', endDrag);
+cv.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft') { setRot(state.rot - 15); e.preventDefault(); }
+  if (e.key === 'ArrowRight') { setRot(state.rot + 15); e.preventDefault(); }
+});
+
+$('save').onclick = () => {
+  const out = document.createElement('canvas'); out.width = W * 2; out.height = H * 2;
+  draw(out.getContext('2d'), 2);
+  const a = document.createElement('a');
+  a.download = `diorama-${(state.name || 'place').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
+  out.toBlob(b => { a.href = URL.createObjectURL(b); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
+};
+
+// Turntable: one full turn from the current angle, framed for the widest angle so the block doesn't pulse.
+// Frames are drawn on the page between paints; the shared encoder compresses them in a worker.
+const TURN = { frames: 36, w: 480, delay: 8 }; // 10° a frame, 2.9 s a turn, 480 × 600 px
+$('gif').onclick = async () => {
+  if (!state.data) return;
+  const v = { ...state }, n = TURN.frames, step = 360 / n; // a snapshot: changing style or place mid-turn can't mix frames
+  const fits = Array.from({ length: n }, (_, i) => extent({ ...v, rot: v.rot + i * step }));
+  const fit = { bw: Math.max(...fits.map(f => f.bw)), mid: 0, top: Math.min(...fits.map(f => f.top)), bot: Math.max(...fits.map(f => f.bot)) };
+  const gw = TURN.w, gh = Math.round(TURN.w * H / W), k = gw / W;
+  const out = document.createElement('canvas'); out.width = gw; out.height = gh;
+  const x = out.getContext('2d', { willReadFrequently: true });
+  const progress = p => status(`Making the turntable GIF… ${Math.round(p * 100)}%`, 'loading');
+  $('gif').disabled = $('save').disabled = true;
+  try {
+    const frames = [];
+    for (let i = 0; i < n; i++) {
+      if (i % 18 === 0) { progress(i / n / 2); await new Promise(r => setTimeout(r)); } // let the chip paint
+      draw(x, k, { ...v, rot: v.rot + i * step }, fit);
+      frames.push(x.getImageData(0, 0, gw, gh).data);
+    }
+    let shown = .5;
+    const gif = await LabGif.encode(frames, gw, gh, { delay: TURN.delay, onProgress: p => { const q = .5 + p / 2; if (q - shown >= .25 || p === 1) { shown = q; progress(q); } } });
+    const a = document.createElement('a');
+    a.download = `diorama-${(v.name || 'place').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-turntable.gif`;
+    a.href = URL.createObjectURL(gif); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    status(`Saved a ${n}-frame turntable GIF of ${v.name}, ${Math.round(gif.size / 1024)} KB.`);
+  } catch { status('Couldn’t make the turntable GIF. Try again, or a smaller size.', 'warn'); }
+  finally { $('gif').disabled = $('save').disabled = false; }
+};
+
+// Start: place from the URL hash if valid (supports both #lat,lon,R,name and #lat=&lon=&r=&n=), otherwise the first preset
+function applyHash(fallback) {
+  const p = parseHash(location.hash);
+  if (p) { $('radius').value = p.R; go(p.lat, p.lon, p.name, p.R); }
+  else if (fallback) { updateBridge(); go(state.lat, state.lon, state.name, state.R); }
+}
+sizeCanvas(); setRot(state.rot); setHx(state.hx); updateBridge();
+window.addEventListener('hashchange', () => applyHash(false));
+applyHash(true);
+document.fonts.ready.then(redraw);
+</script>
+</body>
+</html>
