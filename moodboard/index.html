@@ -12,22 +12,22 @@
   /* Layout: header; picker (search, tray of chosen paintings, grid); then the board: collage | palette, type, poster */
   .wrap { max-width: 1240px; margin: 0 auto; padding: 32px max(16px, 3vw) 72px; }
   header { border-bottom: 3px solid var(--line); padding-bottom: 16px; margin: 14px 0 20px; display: flex; flex-wrap: wrap; gap: 12px 32px; align-items: end; justify-content: space-between; }
-  h1 { font: 400 clamp(56px, 10vw, 124px)/.85 var(--display); text-transform: uppercase; margin: 0; }
+  h1 { font: 400 var(--h1-page)/.85 var(--display); text-transform: uppercase; text-wrap: balance; margin: 0; }
   h1 span { color: var(--acc); }
-  .lede { color: var(--dim); max-width: 54ch; margin: 0; }
-  h2 { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; margin: 0 0 10px; }
-  input[type=search], input[type=text] { font: 14px var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 8px 10px; border-radius: 0; min-width: 0; }
+  .lede { color: var(--dim); max-width: 54ch; margin: 0; text-wrap: pretty; }
+  h2 { margin: 0 0 10px; }
+  input[type=search], input[type=text] { min-width: 0; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .note { color: var(--dim); font-size: 12px; }
 
   /* Picker */
   .tray { display: flex; gap: 8px; flex-wrap: wrap; min-height: 72px; align-items: center; margin: 12px 0; }
   .tray .slot { width: 64px; height: 64px; border: 2px dashed var(--dim); display: grid; place-items: center; color: var(--dim); font: 400 22px var(--display); }
-  .tray button.pick { width: 68px; height: 68px; padding: 0; border: 2px solid var(--line); position: relative; overflow: hidden; }
-  .tray button.pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .tray button.pick::after { content: "×"; position: absolute; top: 2px; right: 2px; background: var(--bg); color: var(--fg); font: 700 12px/1 var(--mono); padding: 2px 4px; }
+  /* A chosen painting: a remove button, not a lab.css .pick (nothing here is selected, so it keeps its ink border) */
+  .tray button.chosen { width: 68px; height: 68px; padding: 0; border: 2px solid var(--line); position: relative; overflow: hidden; }
+  .tray button.chosen img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tray button.chosen::after { content: "×"; position: absolute; top: 2px; right: 2px; background: var(--bg); color: var(--fg); font: 700 12px/1 var(--mono); padding: 2px 4px; }
   details.browse { border-top: 2px solid var(--line); margin-top: 8px; }
-  details.browse summary { cursor: pointer; padding: 10px 0; font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+  details.browse summary { cursor: pointer; padding: 10px 0; }
   ul.grid { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 110px), 1fr)); }
   /* A .pick: the chosen painting gets lab.css's ink border, 2px clear of the image so it reads on dark canvases too */
   ul.grid button { width: 100%; padding: 2px; border: 2px solid transparent; background: none; display: block; }
@@ -43,14 +43,13 @@
   .collage figure { margin: 0; overflow: hidden; background: var(--field); }
   .collage img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .collage figcaption { display: none; }
-  .credits { font-size: 11px; color: var(--dim); margin-top: 10px; }
-  .credits a { color: inherit; }
+  .credits { margin-top: 10px; }
   .swatches { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
   .swatches button { padding: 0; border: 0; display: grid; grid-template-rows: 84px auto; text-align: left; background: none; text-transform: none; letter-spacing: 0; font-weight: 400; }
   @media (hover: hover) and (pointer: fine) { .swatches button:hover { background: none; color: inherit; } }
   /* Hairlines in ink at 20%, so they show on the dark page too (black at 15% vanished there) */
   .swatches i { display: block; border: 1px solid color-mix(in srgb, var(--fg) 20%, transparent); }
-  .swatches span { font-size: 11px; padding-top: 4px; }
+  .swatches span { font-size: var(--fs-xs); padding-top: 4px; }
   .share { display: flex; height: 10px; margin-top: 8px; border: 1px solid color-mix(in srgb, var(--fg) 20%, transparent); }
   .words { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0; }
   .words span { border: 2px solid var(--line); padding: 2px 8px; font: 400 18px/1.3 var(--display); text-transform: uppercase; }
@@ -60,10 +59,8 @@
   .spec { border: 2px solid var(--line); padding: 16px; margin: 16px 0; }
   .spec .h { font-size: 40px; line-height: 1.05; margin: 4px 0 8px; }
   .spec .b { font-size: 15px; line-height: 1.5; margin: 0; }
-  .spec small { color: var(--dim); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+  .spec small { color: var(--dim); font-size: var(--fs-xs); letter-spacing: .1em; text-transform: uppercase; }
   canvas { width: 100%; height: auto; display: block; border: 1px solid color-mix(in srgb, var(--fg) 20%, transparent); }
-  .tip { font-size: 12px; color: var(--acc-text); }
-  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -74,16 +71,16 @@
     <p class="lede">Pick up to five paintings. The board pools their colours into one palette, reads the mood from it, picks a type pairing to match and sets a poster. No AI, just colour maths.</p>
   </header>
 
-  <h2>Your paintings <span class="note" id="count"></span></h2>
+  <h2 class="lbl">Your paintings <span class="note" id="count"></span></h2>
   <div class="tray" id="tray"></div>
   <div class="row">
     <button type="button" class="primary" id="surprise">Surprise me</button>
     <button type="button" id="clear">Clear</button>
-    <span class="tip" role="status" id="status"></span>
+    <span class="status" role="status" id="status"></span>
   </div>
 
   <details class="browse" id="browse">
-    <summary>Browse 650 paintings</summary>
+    <summary class="lbl">Browse 650 paintings</summary>
     <div class="row"><input type="search" id="q" placeholder="Search title or artist" aria-label="Search paintings"></div>
     <ul class="grid" id="grid"></ul>
     <p class="note" id="nomatch" role="status"></p>
@@ -93,10 +90,10 @@
   <section class="board" id="board" hidden>
     <div class="collage-col">
       <div class="collage" id="collage"></div>
-      <p class="credits" id="credits"></p>
+      <p class="credits credit" id="credits"></p>
     </div>
     <div>
-      <h2>Palette <span class="note">· click a colour to copy it</span></h2>
+      <h2 class="lbl">Palette <span class="note">· click a colour to copy it</span></h2>
       <div class="swatches" id="swatches"></div>
       <div class="share" id="share" aria-hidden="true"></div>
       <div class="words" id="words"></div>
@@ -104,11 +101,11 @@
         <a class="btn" id="toPoster" href="../poster-machine/index.html"><span class="bridge-chips" id="toPosterChips" aria-hidden="true"></span>Use palette in Poster Machine →</a>
       </div>
 
-      <h2>Type</h2>
+      <h2 class="lbl">Type</h2>
       <div class="spec" id="spec"></div>
       <div class="row"><button type="button" id="nextpair">Next pairing</button><button type="button" id="css">Copy CSS</button></div>
 
-      <h2 style="margin-top:24px">Poster</h2>
+      <h2 class="lbl" style="margin-top:24px">Poster</h2>
       <div class="row" style="margin-bottom:10px">
         <input type="text" id="title" aria-label="Poster headline" maxlength="40" style="flex:1">
         <button type="button" id="png">Save PNG</button>
@@ -195,12 +192,13 @@ function roles(pal) {
 
 /* ---------- State ---------- */
 let chosen = [], pairIdx = 0, shown = 48, filter = '';
-const setStatus = t => { $('status').textContent = t; clearTimeout(setStatus.t); setStatus.t = setTimeout(() => $('status').textContent = '', 2200); };
+// tone 'warn' or 'error' colours the line (lab.css .status); plain news stays dim
+const setStatus = (t, tone = '') => { const el = $('status'); el.textContent = t; if (tone) el.dataset.state = tone; else delete el.dataset.state; clearTimeout(setStatus.t); setStatus.t = setTimeout(() => el.textContent = '', 2200); };
 function persist() { history.replaceState(null, '', chosen.length ? '#ids=' + chosen.map(p => p.id).join(',') : location.pathname); }
 function toggle(p) {
   const i = chosen.indexOf(p);
   if (i >= 0) chosen.splice(i, 1);
-  else if (chosen.length >= MAX) return setStatus(`Five is the limit; remove one first.`);
+  else if (chosen.length >= MAX) return setStatus(`Five is the limit; remove one first.`, 'warn');
   else chosen.push(p);
   pairIdx = 0; persist(); render();
 }
@@ -210,7 +208,7 @@ const palStrip = p => `<span class="pal">${p.pal.map(([h, w]) => `<i style="flex
 function renderTray() {
   $('count').textContent = `· ${chosen.length} of ${MAX}`;
   const nodes = chosen.map(p => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'pick';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'chosen';
     b.setAttribute('aria-label', `Remove ${p.t}`);
     const img = new Image(); img.src = p.img; img.alt = ''; b.append(img); b.onclick = () => toggle(p); return b;
   });
@@ -238,14 +236,14 @@ async function renderBoard() {
     const f = document.createElement('figure'); f.style.gridColumn = `span ${spans[i][0]}`; f.style.gridRow = `span ${spans[i][1]}`;
     const img = new Image(); img.src = p.img; img.alt = `${p.t}, ${p.a}`; f.append(img); return f;
   }));
-  $('credits').replaceChildren(...chosen.flatMap((p, i) => { const a = document.createElement('a'); a.href = `https://www.metmuseum.org/art/collection/search/${p.id}`; a.target = '_blank'; a.rel = 'noopener'; a.textContent = `${p.t} — ${p.a}${p.d ? ', ' + p.d : ''}`; return i ? [document.createTextNode(' · '), a] : [a]; }));
+  $('credits').replaceChildren('Public-domain paintings from The Met Open Access: ', ...chosen.flatMap((p, i) => { const a = document.createElement('a'); a.href = `https://www.metmuseum.org/art/collection/search/${p.id}`; a.target = '_blank'; a.rel = 'noopener'; a.textContent = `${p.t} — ${p.a}${p.d ? ', ' + p.d : ''}`; return i ? [document.createTextNode(' · '), a] : [a]; }));
 
   const pal = merge(chosen), prof = profile(pal), w = words(prof), pairs = rankPairs(prof), pair = pairs[pairIdx % pairs.length], r = roles(pal);
   current = { pal, prof, w, pair, r };
   $('swatches').replaceChildren(...pal.map(c => {
     const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', `Copy ${c.hex}`);
     b.innerHTML = `<i style="background:${c.hex}"></i><span>${c.hex.toUpperCase()}<br>${Math.round(c.w * 100)}%</span>`;
-    b.onclick = async () => { try { await navigator.clipboard.writeText(c.hex); setStatus(`Copied ${c.hex}`); } catch { setStatus('Copy failed'); } };
+    b.onclick = async () => { try { await navigator.clipboard.writeText(c.hex); setStatus(`Copied ${c.hex}`); } catch { setStatus('Copy failed', 'error'); } };
     return b;
   }));
   $('share').innerHTML = pal.map(c => `<i style="flex:${c.w};background:${c.hex}"></i>`).join('');
@@ -316,7 +314,7 @@ $('surprise').onclick = () => {
 $('css').onclick = async () => {
   const { pal, pair, r } = current;
   const css = `:root {\n  --bg: ${r.bg};\n  --ink: ${r.ink};\n  --accent: ${r.acc};\n${pal.map((c, i) => `  --palette-${i + 1}: ${c.hex};`).join('\n')}\n  --font-head: "${pair.head}", serif;\n  --font-body: "${pair.body}", sans-serif;\n}`;
-  try { await navigator.clipboard.writeText(css); setStatus('CSS copied'); } catch { setStatus('Copy failed'); }
+  try { await navigator.clipboard.writeText(css); setStatus('CSS copied'); } catch { setStatus('Copy failed', 'error'); }
 };
 $('png').onclick = async () => {
   const c = document.createElement('canvas'); c.width = 2000; c.height = 2828; await drawPoster(c);

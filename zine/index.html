@@ -19,30 +19,31 @@
     .sheet, .preview-extra { order: 1; margin-top: 16px; }
     .picker { order: 2; }
   }
-  h1 { font: 400 clamp(52px, 6vw, 80px)/.85 var(--display); text-transform: uppercase; margin: 14px 0 12px; }
+  /* --h1-tool, capped at 80px like Life Almanac: "BOOKMARK" is one wide word in a 340px column */
+  h1 { font: 400 min(var(--h1-tool), 80px)/.85 var(--display); text-transform: uppercase; text-wrap: balance; margin: 14px 0 12px; }
   h1 span { color: var(--acc); }
-  .lede { color: var(--dim); margin: 0 0 20px; }
-  label { display: grid; gap: 6px; margin-bottom: 12px; font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+  .lede { color: var(--dim); margin: 0 0 20px; text-wrap: pretty; }
+  label { display: grid; gap: 6px; margin-bottom: 12px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  select, input[type=text] { font: 14px var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 8px 10px; border-radius: 0; min-width: 0; max-width: 100%; }
-  label.inline { display: flex; align-items: center; gap: 8px; font-weight: 400; letter-spacing: 0; text-transform: none; font-size: 14px; }
-  button { font: 700 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg); background: none; border: 2px solid var(--line); padding: 8px 12px; cursor: pointer; }
-  @media (hover: hover) and (pointer: fine) { button:hover { background: var(--fg); color: var(--bg); } }
-  h2 { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; margin: 22px 0 8px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 10px; }
+  select, input[type=text] { min-width: 0; max-width: 100%; }
+  label.inline { display: flex; align-items: center; gap: 8px; }
+  h2 { margin: 22px 0 8px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 10px; }
   h2 span { color: var(--dim); font-weight: 400; }
   .src-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
   .src-filter button { padding: 4px 8px; font-size: 11px; }
-  ul.pick { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow: auto; border: 2px solid var(--line); background: var(--field); }
-  ul.pick li label { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; margin: 0; padding: 6px 8px; font: 12px/1.35 var(--mono); letter-spacing: 0; text-transform: none; border-bottom: 1px solid color-mix(in srgb, var(--line) 15%, transparent); cursor: pointer; }
-  ul.pick li label b { display: inline; font-weight: 700; margin-right: 6px; }
-  ul.pick li .pick-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-bottom: 2px; }
-  ul.pick li .tag { font: 700 9px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; border: 1px solid var(--line); padding: 1px 4px; color: var(--fg); }
-  ul.pick input { accent-color: var(--acc); width: 16px; height: 16px; margin: 1px 0 0; }
-  .pick-note { margin: 6px 0 0; font-size: 11px; color: var(--dim); }
+  /* The post list: not lab.css's .pick (a selected item), so it has its own name */
+  ul.posts { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow: auto; border: 2px solid var(--line); background: var(--field); }
+  ul.posts li label { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; margin: 0; padding: 6px 8px; font: 12px/1.35 var(--mono); letter-spacing: 0; text-transform: none; border-bottom: 1px solid color-mix(in srgb, var(--line) 15%, transparent); cursor: pointer; }
+  ul.posts li label b { display: inline; font-weight: 700; margin-right: 6px; }
+  ul.posts li .pick-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-bottom: 2px; }
+  ul.posts li .tag { font: 700 9px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; border: 1px solid var(--line); padding: 1px 4px; color: var(--fg); }
+  ul.posts input { accent-color: var(--acc); width: 16px; height: 16px; margin: 1px 0 0; }
+  .pick-note { margin: 6px 0 0; }
   ul.chips { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
   ul.chips button { padding: 4px 8px; font-size: 11px; letter-spacing: .02em; text-transform: none; }
   ul.chips b { font-weight: 700; margin-right: 4px; }
-  .sheet { background: #fff; box-shadow: 0 14px 30px -18px rgb(0 0 0 / .55); border: 1px solid rgb(0 0 0 / .15); }
+  /* The printed sheet: a .frame, so it reads as a sheet on the dark page too */
+  .sheet { background: #fff; }
   .sheet img { display: block; width: 100%; height: auto; }
   .spreads { display: flex; gap: 14px; overflow-x: auto; max-width: 100%; padding: 6px 2px 12px; overscroll-behavior-x: contain; }
   .spread { flex: none; display: flex; align-items: stretch; box-shadow: 0 10px 20px -14px rgb(0 0 0 / .5); }
@@ -63,21 +64,19 @@
   .spread .pg-btn[aria-pressed="true"] .pg-num { background: var(--fg); color: var(--bg); opacity: 1; }
   .spread figcaption { display: none; }
   figure { margin: 0; }
-  .cap { font-size: 11px; color: var(--dim); text-align: center; margin-top: 4px; }
+  .cap { font-size: var(--fs-xs); color: var(--dim); text-align: center; margin-top: 4px; }
   .pagebar {
     margin-top: 12px; padding: 12px; border: 2px solid var(--line); background: var(--field);
     display: grid; gap: 10px; min-width: 0; max-width: 100%; box-sizing: border-box;
   }
   .pagebar-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
-  .pagebar-title { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
-  .pagebar-meta { font-size: 12px; color: var(--dim); overflow-wrap: anywhere; }
+  .pagebar-meta { font-size: var(--fs-sm); color: var(--dim); overflow-wrap: anywhere; }
   .pagebar-pages { display: flex; flex-wrap: wrap; gap: 6px; }
   .pagebar-pages button { padding: 5px 9px; font-size: 11px; }
   .pagebar-acts { display: flex; flex-wrap: wrap; gap: 6px; }
   .pagebar-acts button { padding: 6px 10px; font-size: 11px; }
-  ol.how { color: var(--dim); font-size: 12px; padding-left: 18px; }
-  ol.how li { margin-bottom: 4px; }
-  .status { color: var(--dim); font-size: 12px; min-height: 1.5em; }
+  ol.how { color: var(--dim); font-size: var(--fs-sm); padding-left: 18px; }
+  ol.how li { margin-bottom: 4px; text-wrap: pretty; }
   @media print {
     html, body { margin: 0; padding: 0; background: #fff; width: var(--sheet-w); height: var(--sheet-h); overflow: hidden; }
     .wrap { display: block; padding: 0; margin: 0; max-width: none; }
@@ -95,13 +94,13 @@
     <h1>Bookmark<br>zine<span>.</span></h1>
     <p class="lede">Six of your X bookmarks as an eight-page zine, printed on one sheet, one cut, folded by hand. Pages are set by the <a href="../poster-machine/">Poster Machine</a>.</p>
 
-    <label>Title <input type="text" id="title" value="Bookmarked" maxlength="18"></label>
+    <label class="lbl">Title <input type="text" id="title" value="Bookmarked" maxlength="18"></label>
     <div class="row">
-      <label>Issue <input type="text" id="issue" value="01" maxlength="4" size="4"></label>
-      <label>Cover ink <select id="ink"></select></label>
+      <label class="lbl">Issue <input type="text" id="issue" value="01" maxlength="4" size="4"></label>
+      <label class="lbl">Cover ink <select id="ink"></select></label>
     </div>
     <div class="row">
-      <label>Paper <select id="paper"><option>A4</option><option>Letter</option><option>A3</option></select></label>
+      <label class="lbl">Paper <select id="paper"><option>A4</option><option>Letter</option><option>A3</option></select></label>
       <label class="inline"><input type="checkbox" id="guides" checked> fold and cut guides</label>
     </div>
     <div class="row">
@@ -109,21 +108,21 @@
       <button type="button" id="restyle">New styles</button>
     </div>
     <div class="picker">
-    <h2>Posts <span id="pickcount"></span></h2>
+    <h2 class="lbl">Posts <span id="pickcount"></span></h2>
     <ul class="chips" id="chips" aria-label="Chosen posts, in page order"></ul>
     <div class="src-filter" id="srcFilter" role="group" aria-label="Filter post source" hidden>
       <button type="button" data-src="all" aria-pressed="true">All</button>
       <button type="button" data-src="personal" aria-pressed="false" id="srcPersonal">Personal</button>
       <button type="button" data-src="bookmarks" aria-pressed="false">Bookmarks</button>
     </div>
-    <ul class="pick" id="pick"></ul>
-    <p class="pick-note" id="pickNote">Want your own quotes or Daily Page notes? Add them in <a href="../poster-machine/">Poster Machine</a>.</p>
+    <ul class="posts" id="pick"></ul>
+    <p class="pick-note note" id="pickNote">Want your own quotes or Daily Page notes? Add them in <a href="../poster-machine/">Poster Machine</a>.</p>
     <div class="row" style="margin-top:14px">
       <button type="button" class="primary" id="print">Print / PDF</button>
       <button type="button" id="png">Save PNG</button>
     </div>
     <p class="status" id="status" role="status"></p>
-    <h2>Folding</h2>
+    <h2 class="lbl">Folding</h2>
     <ol class="how">
       <li>Print single-sided, landscape, at 100% (no "fit to page").</li>
       <li>Fold in half the long way, then in quarters the short way; unfold.</li>
@@ -131,15 +130,16 @@
       <li>Open it, fold the long way again, and push the two ends together so the cut opens into a diamond.</li>
       <li>Fold flat into a booklet with the cover on top.</li>
     </ol>
+    <p class="credit">The posts belong to the people who posted them on X; each page carries its author's handle.</p>
     </div>
   </div>
   <div>
-    <div class="sheet"><img id="sheet" alt=""></div>
-    <h2 class="preview-extra">Folded, as it reads <span>click pages 2–7 to art-direct</span></h2>
+    <div class="sheet frame"><img id="sheet" alt=""></div>
+    <h2 class="lbl preview-extra">Folded, as it reads <span>click pages 2–7 to art-direct</span></h2>
     <div class="spreads preview-extra" id="spreads"></div>
     <section class="pagebar preview-extra" id="pageBar" aria-label="Per-page art direction">
       <div class="pagebar-head">
-        <span class="pagebar-title">Page art direction</span>
+        <span class="pagebar-title lbl">Page art direction</span>
         <span class="pagebar-meta" id="pgMeta">Select a page (2–7)</span>
       </div>
       <div class="pagebar-pages" id="pgTabs" role="group" aria-label="Select page 2 to 7">
@@ -166,6 +166,8 @@
 <script src="../poster-machine/posters.js"></script>
 <script>
 const $ = id => document.getElementById(id);
+// The status line under Print; tone 'warn' colours it (lab.css .status)
+const say = (msg, tone = '') => { const el = $('status'); el.textContent = msg; if (tone) el.dataset.state = tone; else delete el.dataset.state; };
 const PAPERS = { A4: [297, 210], Letter: [279.4, 215.9], A3: [420, 297] }; // landscape, mm
 const builtinAll = (window.BOOKMARKS || []).map((b, i) => ({ ...b, key: String(i), custom: false, seed: 0, layout: null, ink: null }));
 let all = [], byKey = new Map();
@@ -469,7 +471,7 @@ function buildPick() {
     cb.onchange = () => {
       if (cb.checked && state.chosen.length >= 6) {
         cb.checked = false;
-        $('status').textContent = 'Six posts fill pages 2–7. Untick one first, or remove it above.';
+        say('Six posts fill pages 2–7. Untick one first, or remove it above.', 'warn');
         return;
       }
       if (cb.checked) state.chosen.push(it); else state.chosen = state.chosen.filter(x => x !== it);
@@ -492,10 +494,10 @@ function buildPick() {
 }
 function changed() {
   if (state.chosen.length < 6) {
-    $('status').textContent = `Pick ${6 - state.chosen.length} more (six posts fill pages 2–7).`;
+    say(`Pick ${6 - state.chosen.length} more (six posts fill pages 2–7).`);
     renderPageBar();
   } else {
-    $('status').textContent = '';
+    say('');
     build();
   }
   renderPick();
@@ -533,8 +535,8 @@ const rebuild = () => state.chosen.length === 6 && build();
 for (const id of ['title', 'issue']) $(id).oninput = rebuild;
 $('title').addEventListener('input', () => {
   const extra = $('title').value.trim().split(/\s+/).slice(3).join(' ');
-  if (extra) $('status').textContent = `The cover fits three words; “${extra}” is left off.`;
-  else if (state.chosen.length === 6) $('status').textContent = '';
+  if (extra) say(`The cover fits three words; “${extra}” is left off.`, 'warn');
+  else if (state.chosen.length === 6) say('');
 });
 for (const id of ['ink', 'guides']) $(id).onchange = rebuild;
 $('paper').onchange = e => { state.paper = e.target.value; rebuild(); };
