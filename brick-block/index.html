@@ -95,6 +95,9 @@
          padding: 12px max(16px, 3vw); display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
   .bar .btitle { font: 400 24px/1 var(--display); text-transform: uppercase; margin-right: auto; }
   .pages { display: grid; gap: 24px; justify-content: safe center; padding: 24px 12px 64px; overflow-x: auto; max-width: 100%; box-sizing: border-box; }
+  /* On a screen narrower than A4 the pages shrink to fit (--fit is set from the column's width); print is always true size.
+     Without zoom support the column still scrolls sideways */
+  @media screen { .page { zoom: var(--fit, 1); } }
 
   /* A booklet page is paper in both themes: its own light scheme and ink */
   .page { width: 210mm; height: 297mm; box-sizing: border-box; padding: 14mm; background: #fff; color: #111; color-scheme: light;
@@ -1177,6 +1180,13 @@
     $('booklet').hidden = true;
     $('viewer').hidden = false;
   }
+  // Fit A4 pages to the booklet column on narrow screens: zoom = column width ÷ page width, never above 1
+  const A4_PX = 210 * 96 / 25.4;  // .page is 210mm wide
+  const fitPages = new ResizeObserver(([entry]) => {
+    const w = entry.contentBoxSize[0].inlineSize; if (!w) return;  // hidden: keep the last fit
+    $('pages').style.setProperty('--fit', Math.min(1, w / A4_PX).toFixed(4));
+  });
+  fitPages.observe($('pages'));
   $('open-booklet').onclick = openBooklet;
   $('close-booklet').onclick = closeBooklet;
   $('b-print').onclick = () => { ensureBooklet(); window.print(); };
