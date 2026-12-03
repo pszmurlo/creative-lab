@@ -15,28 +15,29 @@
           grid-template-columns: minmax(0, 360px) minmax(0, 1fr); align-items: start; }
   /* Desktop: intro, controls and tips down the left; the preview holds the right column and stays in view */
   .wrap { grid-template-areas: "intro out" "controls out" "tips out"; row-gap: 0; }
-  .intro { grid-area: intro; } .controls { grid-area: controls; } ol.tips { grid-area: tips; }
+  .intro { grid-area: intro; } .controls { grid-area: controls; } .tips { grid-area: tips; }
   .out { grid-area: out; position: sticky; top: 16px; }
-  h1 { font: 400 clamp(52px, 8vw, 104px)/.85 var(--display); font-size-adjust: cap-height from-font; text-transform: uppercase; margin: 14px 0 12px; }
+  h1 { font: 400 var(--h1-tool)/.85 var(--display); font-size-adjust: cap-height from-font; text-transform: uppercase; text-wrap: balance; margin: 14px 0 12px; }
   h1 span { color: var(--acc); }
-  .lede { color: var(--dim); margin: 0 0 22px; }
+  .lede { color: var(--dim); margin: 0 0 22px; text-wrap: pretty; }
   fieldset { border: 0; padding: 0; margin: 0 0 16px; display: grid; gap: 8px; }
-  legend, label { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 0; }
+  legend { padding: 0; }
   label { display: grid; gap: 6px; margin-bottom: 12px; }
   label > span { text-transform: none; } /* values read "6 s", not "6 S" */
-  .seg { display: flex; flex-wrap: wrap; gap: 6px; }
-  input[type=text], select { font: 14px var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); padding: 8px 10px; border-radius: 0; min-width: 0; }
+  input[type=text], select { min-width: 0; }
   input[type=range] { width: 100%; accent-color: var(--acc); }
-  button.primary { font-size: 16px; padding: 14px 22px; }
+  /* Run is the one big target on the page */
+  button.primary { font-size: var(--fs-lg); padding: 14px 22px; }
   .file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
   .file:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; } /* keyboard focus only, not after a click */
-  .preview { background: #000; border: 3px solid var(--line); padding: 16px; display: grid; place-items: center; min-height: 240px; }
+  /* A .frame; black in both themes, because black is what the camera records as nothing */
+  .preview { background: #000; padding: 16px; display: grid; place-items: center; min-height: 240px; }
   .preview canvas { max-width: 100%; height: auto; display: block; }
-  .facts { color: var(--dim); font-size: 12px; margin: 10px 0 0; }
+  .facts { margin: 10px 0 0; }
   .facts b { color: var(--fg); }
-  .msg { color: var(--acc-text); font-size: 12px; margin: 6px 0 0; min-block-size: 1.5em; }
-  ol.tips { color: var(--dim); font-size: 12px; padding-left: 18px; margin: 18px 0 0; }
-  ol.tips li { margin-bottom: 4px; }
+  .msg { margin: 6px 0 0; }
+  .tips ol { color: var(--dim); font-size: var(--fs-sm); padding-left: 18px; margin: 18px 0 0; }
+  .tips li { margin-bottom: 4px; text-wrap: pretty; }
   /* Phone: the preview comes straight after the intro and sticks to the top while you set it up, so Run sits under
      the controls that shape what you see */
   @media (max-width: 860px) {
@@ -68,36 +69,39 @@
     <p class="lede">Paint pictures in the air. Set a camera to a long exposure, press Run, and walk the phone across the frame: the screen plays the image one slice at a time and the camera stitches it together.</p>
   </div>
   <div class="controls">
-    <fieldset><legend>Paint</legend><div class="seg" id="source"></div></fieldset>
-    <label id="textrow">Text <input type="text" id="text" value="HELLO" maxlength="32"></label>
-    <label id="colorrow">Colour <select id="color"><option value="white">White</option><option value="red">Red</option><option value="rainbow">Rainbow</option></select></label>
+    <fieldset><legend class="lbl">Paint</legend><div class="seg" id="source"></div></fieldset>
+    <label class="lbl" id="textrow">Text <input type="text" id="text" value="HELLO" maxlength="32"></label>
+    <label class="lbl" id="colorrow">Colour <select id="color"><option value="white">White</option><option value="red">Red</option><option value="rainbow">Rainbow</option></select></label>
     <div id="filerow" hidden>
       <label class="file btn">Choose image<input type="file" id="file" accept="image/*"></label>
-      <p class="facts">Stays on this device. Raise Black floor to clip dark backgrounds to pure black.</p>
-      <p class="msg" id="filemsg" role="status"></p>
-      <label>Black floor <span id="floorv"></span><input type="range" id="floor" min="0" max="120" step="2" value="24"></label>
-      <label>Contrast <span id="contrastv"></span><input type="range" id="contrast" min="50" max="250" step="5" value="110"></label>
+      <p class="note facts">Stays on this device. Raise Black floor to clip dark backgrounds to pure black.</p>
+      <p class="msg status" id="filemsg" role="status" data-state="error"></p>
+      <label class="lbl">Black floor <span id="floorv"></span><input type="range" id="floor" min="0" max="120" step="2" value="24"></label>
+      <label class="lbl">Contrast <span id="contrastv"></span><input type="range" id="contrast" min="50" max="250" step="5" value="110"></label>
     </div>
-    <label>Sweep time <span id="durv"></span><input type="range" id="dur" min="2" max="15" step="1" value="6"></label>
-    <label>Brush width <span id="bandv"></span><input type="range" id="band" min="5" max="100" step="5" value="40"></label>
-    <label>Brightness <span id="brightv"></span><input type="range" id="bright" min="10" max="100" step="5" value="100"></label>
-    <fieldset><legend>Walking</legend><div class="seg" id="dir"></div></fieldset>
+    <label class="lbl">Sweep time <span id="durv"></span><input type="range" id="dur" min="2" max="15" step="1" value="6"></label>
+    <label class="lbl">Brush width <span id="bandv"></span><input type="range" id="band" min="5" max="100" step="5" value="40"></label>
+    <label class="lbl">Brightness <span id="brightv"></span><input type="range" id="bright" min="10" max="100" step="5" value="100"></label>
+    <fieldset><legend class="lbl">Walking</legend><div class="seg" id="dir"></div></fieldset>
     <div class="seg" style="margin-bottom:14px">
       <button type="button" id="metro" aria-pressed="false">1 s metronome</button>
       <button type="button" id="smear" aria-pressed="false">Smear preview</button>
     </div>
     <button type="button" class="primary" id="go" aria-describedby="gohint">Run</button>
-    <p class="facts" id="gohint" hidden>Choose an image first.</p>
+    <p class="note facts" id="gohint" hidden>Choose an image first.</p>
   </div>
-  <ol class="tips">
+  <div class="tips">
+    <ol>
       <li>Dark room or night. Camera on a tripod, manual focus on where you'll walk.</li>
       <li>Shutter = sweep time + 2 s, ISO 100, f/8. Start the exposure, then press Run.</li>
       <li>Phone screen to full brightness, auto-brightness off. Hold it upright, screen to the camera.</li>
-    <li>Walk sideways at a steady pace for the whole sweep. A beep counts you in.</li>
-  </ol>
+      <li>Walk sideways at a steady pace for the whole sweep. A beep counts you in.</li>
+    </ol>
+    <p class="credit">Light painting after Gjon Mili's 1949 photographs of Picasso drawing with light. The Parking brush draws with Perfect Parking's plotter.</p>
+  </div>
   <div class="out">
-    <div class="preview"><canvas id="prev" role="img" aria-label="What the camera will catch"></canvas></div>
-    <p class="facts" id="facts"></p>
+    <div class="preview frame"><canvas id="prev" role="img" aria-label="What the camera will catch"></canvas></div>
+    <p class="note facts" id="facts"></p>
   </div>
 </main>
 
