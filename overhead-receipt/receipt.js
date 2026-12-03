@@ -9,7 +9,7 @@ const PAST_SAMPLES = 30;
 const BATCH_SIZE = 10; // The positions endpoint accepts up to 10 timestamps per call.
 const TABLE_EVERY = 5;
 let data;
-let observer = { latitude: 52.23, longitude: 21.01 };
+let observer = { latitude: 53.43, longitude: 14.55 };
 let controller;
 let lastRequest = 0;
 

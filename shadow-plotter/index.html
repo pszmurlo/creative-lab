@@ -199,6 +199,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 const PRESETS = [
+  ['Szczecin', 53.4329, 14.5480],
   ['Flatiron, NYC', 40.7411, -73.9897],
   ['Warsaw Old Town', 52.2497, 21.0122],
   ['Eixample, Barcelona', 41.3936, 2.1630],
@@ -209,8 +210,8 @@ const PRESETS = [
 
 const DEMO_PLACE = {
   name: 'Demo Block · Sample City',
-  lat: 40.7500,
-  lon: -74.0000,
+  lat: 53.4300,
+  lon: 14.5500,
   slug: 'demo-block',
 };
 
@@ -1443,9 +1444,9 @@ function optimizePlotForExport(plot) {
 /* ---------- State & UI ---------- */
 const $ = id => document.getElementById(id);
 const state = {
-  lat: 40.7411,
-  lon: -73.9897,
-  name: 'Flatiron, NYC',
+  lat: 53.4329,
+  lon: 14.5480,
+  name: 'Szczecin',
   R: 200,
   doy: 172,        // Summer Solstice Jun 21
   stepMode: '1h',  // '1h' | '2h' | 'single'

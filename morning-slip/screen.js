@@ -62,22 +62,19 @@
   document.addEventListener('click', e => { if (swallowClick) { swallowClick = false; e.preventDefault(); e.stopPropagation(); } }, true);
   document.addEventListener('keydown', () => { swallowClick = false; }, true); // a tap with no click must not eat a later Enter
 
-  /* ---------- Weather: the slip's city, or one guessed from the time zone ---------- */
+  /* ---------- Weather: the slip's city, or the default (Szczecin) until one is set ---------- */
   async function place() {
     const p = Brief.getPlace();
     if (p) return p;
-    const city = Brief.zoneCity(), h = city && await Brief.lookupCity(city);
-    if (!h) throw new Error('no city');
-    const guess = { name: h.name, lat: h.lat, lon: h.lon };
-    Brief.setPlace(guess);
-    return guess;
+    Brief.setPlace({ ...Brief.DEFAULT_PLACE });
+    return Brief.getPlace();
   }
   let weatherSeq = 0;
   async function tickWeather() {
     if (!active || !cfg.panels.weather) return;
     const seq = ++weatherSeq;
     let p, f;
-    try { p = await place(); } catch (e) { if (seq === weatherSeq) showWeather(null, null, e.message === 'no city' ? 'Set a city in settings' : 'Weather unavailable'); return; }
+    try { p = await place(); } catch (e) { if (seq === weatherSeq) showWeather(null, null, 'Weather unavailable'); return; }
     // The "now" reading is refreshed every half hour; a failed refresh keeps showing the last good one
     f = Brief.forecast(p, { maxAge: 25 * 60000 });
     if (f.pending) { if (f.weather) showWeather(p, f.weather); await f.pending; }
