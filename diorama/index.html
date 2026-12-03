@@ -23,7 +23,11 @@
   input[type=search], select { flex: 1; min-width: 0; }
   input[type=range] { width: 100%; accent-color: var(--acc); }
   .presets button { padding: 6px 8px; font-size: var(--fs-xs); }
-  @media (min-width: 861px) { .stagewrap { position: sticky; top: 16px; } }
+  /* In two columns the 4:5 poster is sized to the window's height, so it fits on screen and stays pinned while the controls scroll.
+     Height budget: 16px sticky top + 3px frame ×2 + the hint line under it (~40px) */
+  @media (min-width: 861px) {
+    .stagewrap { position: sticky; top: 16px; inline-size: min(100%, max(360px, (100dvh - 70px) * 4 / 5)); }
+  }
   .stage { position: relative; }
   /* Status lives with the picture: a line under the canvas when idle, a chip over it while loading,
      a panel with Retry when something fails. pointer-events stay off the chip so dragging still turns the model. */
