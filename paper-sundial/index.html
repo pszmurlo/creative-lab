@@ -131,6 +131,7 @@
   </div>
 </main>
 
+<script src="../shared/bench.js" data-bench-bar></script>
 <script>
 const $ = id => document.getElementById(id);
 const RAD = Math.PI / 180, DEG = 180 / Math.PI;
@@ -912,8 +913,38 @@ function loadHash() {
     if (Number.isFinite(doy)) state.doy = clamp(doy, 1, 365);
   } else if (state.view === 'analemma') state.view = '3d';
 }
+function applyBench(ctx, meta) {
+  if (!ctx) return;
+  state.lat = clamp(ctx.lat, -85, 85);
+  state.lon = clamp(ctx.lon, -180, 180);
+  state.name = ctx.place || 'Custom';
+  state.mer = LabBench.meridianFromLon(state.lon);
+  const d = LabBench.resolveDate(ctx);
+  state.doy = LabBench.doy(d);
+  state.mins = clamp(LabBench.localClockMinutes(d, state.lon, ctx.tz), 240, 1260);
+  if (meta && (meta.source === 'remote' || meta.source === 'bar' || meta.source === 'unpin' || meta.source === 'init')) {
+    if (ctx.output === 'print') state.view = 'sheet';
+    else if (ctx.output === 'plot') state.view = 'analemma';
+    else if (ctx.output === 'screen' && meta.source !== 'init') state.view = '3d';
+  }
+  render();
+}
+
 window.addEventListener('hashchange', () => { loadHash(); render(); });
-loadHash(); render(); setInterval(updateAlignReadout, 30000);
+if (location.hash.length > 1) {
+  loadHash();
+  render();
+} else if (typeof LabBench !== 'undefined' && (LabBench.hasURLParams() || LabBench.hasStored())) {
+  applyBench(LabBench.get(), { source: 'init' });
+} else {
+  render();
+}
+if (typeof LabBench !== 'undefined') {
+  LabBench.subscribe((ctx, meta) => {
+    if (meta && meta.source !== 'local') applyBench(ctx, meta);
+  });
+}
+setInterval(updateAlignReadout, 30000);
 </script>
 </body>
 </html>
