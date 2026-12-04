@@ -1,0 +1,787 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Painted Twin</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  /* Layout: header and photo drop on top, then the pair, then its Visual DNA and runner-up matches. */
+  body { font-size: 16px; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 32px max(16px, 4vw) 72px; }
+  header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); gap: 24px 40px; align-items: end;
+           border-bottom: 3px solid var(--line); padding-bottom: 20px; margin: 14px 0 24px; }
+  @media (max-width: 820px) { header { grid-template-columns: minmax(0, 1fr); } }
+  h1 { font: 400 var(--h1-page)/.85 var(--display); text-transform: uppercase; text-wrap: balance; margin: 0 0 12px; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); margin: 0; max-width: 56ch; text-wrap: pretty; }
+  .drop { display: grid; place-items: center; gap: 6px; text-align: center; padding: 22px 16px; border: 2px dashed var(--line);
+          background: var(--field); cursor: pointer; }
+  .drop.over { border-color: var(--acc); color: var(--acc-text); }
+  .drop b { font: 400 26px/1 var(--display); text-transform: uppercase; }
+  .drop small { color: var(--dim); font-size: var(--fs-sm); }
+  .drop .coarse { display: none; }
+  @media (pointer: coarse) { .drop .fine { display: none; } .drop .coarse { display: inline; } }
+  .msg { margin: 8px 0 0; }
+  .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .drop:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .photos { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 20px; }
+  .photos button { box-sizing: border-box; padding: 2px; border: 2px solid transparent; background: none; width: 64px; height: 64px; cursor: pointer; }
+  .photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
+  .bar .spacer { flex: 1; }
+
+  .pair { scroll-margin-top: 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  @media (max-width: 640px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+  figure { margin: 0; }
+  /* lab.css .frame draws the border and field; this adds the 4:5 painting mat */
+  .frame { display: grid; place-items: center; aspect-ratio: 4 / 5; overflow: hidden; }
+  .frame img, .frame canvas, .frame video { max-width: 100%; max-height: 100%; display: block; }
+  .frame img.flip, .frame video.flip { transform: scaleX(-1); }
+  .frame > * { grid-area: 1 / 1; }
+  .grid-overlay { pointer-events: none; image-rendering: pixelated; opacity: 0; transition: opacity .2s; }
+  .show-comp .grid-overlay { opacity: .85; }
+  @media (prefers-reduced-motion: reduce) { .grid-overlay { transition: none; } }
+  figcaption { padding-top: 10px; }
+  figcaption b { display: block; font: 400 26px/1.05 var(--display); text-transform: uppercase; }
+  figcaption span { color: var(--dim); font-size: 12px; }
+  figcaption a { color: inherit; }
+  figcaption .resume { font: inherit; color: inherit; background: none; border: 0; padding: 4px 0; min-block-size: 44px; text-decoration: underline; cursor: pointer; }
+  .score { font: 400 64px/1 var(--display); color: var(--acc-text); }
+  .score small { font: 12px var(--mono); color: var(--dim); display: block; letter-spacing: .1em; text-transform: uppercase; }
+  .empty-frame { max-width: 28ch; padding: 16px; color: var(--dim); text-align: center; }
+
+  .dna { margin-top: 28px; padding-top: 18px; border-top: 3px solid var(--line); container-type: inline-size; }
+  .dna[hidden] { display: none; }
+  .dna-heading { display: grid; grid-template-columns: minmax(0, 1fr) minmax(min(100%, 420px), 1.4fr); gap: 12px 28px; align-items: end; margin-bottom: 14px; }
+  .dna h2 { font: 400 clamp(34px, 6cqi, 58px)/.95 var(--display); letter-spacing: 0; margin: 0; text-transform: uppercase; }
+  .eyebrow { margin: 0 0 4px; color: var(--acc-text); font: 700 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+  .dna-summary { color: var(--dim); font-size: 12px; margin: 0; }
+  .dna-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; }
+  .dna-card { min-width: 0; border: 2px solid var(--line); background: var(--field); padding: 12px; }
+  .dna-card header { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; border: 0; margin: 0; padding: 0; }
+  .dna-card h3 { margin: 0; font: 700 16px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+  .dna-card-score { color: var(--acc-text); font: 400 26px/1 var(--display); }
+  .dna-card > p { min-block-size: 3em; margin: 4px 0 12px; color: var(--dim); font-size: 12px; line-height: 1.35; }
+  .dna-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .dna-side { min-width: 0; }
+  .dna-side b { display: block; overflow: hidden; color: var(--dim); font-size: 12px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+  .dna-side figcaption { padding-top: 5px; font-size: 12px; line-height: 1.25; }
+  .dna-side figcaption span { display: block; color: var(--fg); font-size: 12px; }
+  .dna-map { width: 100%; aspect-ratio: 1; image-rendering: pixelated; border: 1px solid var(--line); background: var(--bg); }
+  .dna-swatches { display: flex; min-block-size: 54px; overflow: hidden; border: 1px solid var(--line); background: var(--bg); }
+  .dna-swatches span { min-width: 5px; flex-basis: 0; }
+  .dna-frame-visual { display: grid; place-items: center; min-block-size: 54px; border: 1px solid var(--line); background: var(--bg); }
+  .dna-frame-box { display: block; border: 3px solid var(--fg); background: var(--field); box-sizing: border-box; }
+  .dna-method { margin-top: 12px; border: 2px solid var(--line); background: var(--field); padding: 0 12px; }
+  .dna-method summary { cursor: pointer; padding: 10px 0; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  .dna-method div { padding: 0 0 12px; color: var(--dim); font-size: 12px; line-height: 1.55; }
+  .dna-method p { margin: 0 0 8px; }
+  .dna-method ul { margin: 0; padding-left: 20px; }
+  @container (max-width: 720px) { .dna-heading { grid-template-columns: minmax(0, 1fr); } }
+  @container (max-width: 390px) { .dna-card > p { min-block-size: 0; } }
+
+  h2 { margin: 28px 0 10px; }
+  .runners { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
+  .runners button { width: 100%; padding: 0; border: 2px solid var(--line); background: var(--field); cursor: pointer; text-align: left; color: inherit; font: inherit; }
+  .runners img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+  .runners span { display: block; padding: 6px 8px; font-size: 12px; line-height: 1.3; }
+  .runners em { font-style: normal; color: var(--acc-text); font-weight: 700; }
+  .runners .empty { grid-column: 1 / -1; border: 2px dashed var(--line); padding: 16px; color: var(--dim); }
+  .credit { margin-top: 32px; }
+
+  /* Print postcard: the pair alone, ink on white, landscape */
+  .postcard-head, .postcard-foot, .print-snap { display: none; }
+  @media print {
+    @page { size: landscape; margin: 12mm; }
+    :root { --bg: #fff; --fg: #111; --dim: #444; --line: #111; --field: #fff; --acc-text: #111; color-scheme: light; }
+    html, body { background: #fff !important; color: #111 !important; color-scheme: light !important; }
+    .wrap { max-width: none; padding: 0; }
+    .back, header, .photos, .bar, .dna, h2, .runners, .credit, .grid-overlay, .frame video, .live-note { display: none !important; }
+    .postcard-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #111; padding-bottom: 4mm; margin-bottom: 6mm; }
+    .postcard-head b { font: 400 24pt/1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
+    .postcard-head span { font: 700 9pt var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #444; }
+    .pair { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8mm; break-inside: avoid; }
+    .frame { border: 2px solid #111; background: #fff; aspect-ratio: 4 / 5; max-height: 120mm; width: 100%; }
+    .print-snap { display: block !important; max-width: 100%; max-height: 100%; }
+    figcaption { padding-top: 3mm; }
+    figcaption b { font-size: 16pt; color: #111; }
+    figcaption span { font-size: 8.5pt; color: #444; }
+    figcaption a { text-decoration: none; color: #444; }
+    .postcard-foot { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #111; margin-top: 6mm; padding-top: 3mm; font: 8pt var(--mono); color: #444; text-transform: uppercase; letter-spacing: .08em; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <a class="back" href="../">← Creative Lab</a>
+  <header>
+    <div>
+      <h1>Painted<br>twin<span>.</span></h1>
+      <p class="lede">Drop in a photo and compare its Visual DNA—composition, light, palette, and frame—with public-domain paintings. Every image measurement happens locally; your photos never leave your browser.</p>
+    </div>
+    <div>
+      <label class="drop" id="drop" for="file">
+        <b><span class="fine">Drop photos</span><span class="coarse">Choose photos</span></b>
+        <small><span class="fine">or click to choose</span><span class="coarse">Tap to pick</span> · JPG, PNG, HEIC if your browser opens it</small>
+        <input type="file" id="file" accept="image/*" multiple aria-describedby="msg">
+      </label>
+      <p class="msg status" id="msg" role="status"></p>
+    </div>
+  </header>
+
+  <div class="photos" id="photos" role="group" aria-label="Your photos"></div>
+
+  <div class="bar">
+    <button type="button" class="btn" id="cam" aria-pressed="false">Live webcam</button>
+    <button type="button" class="btn" id="twins">Shuffle painting twins</button>
+    <button type="button" class="btn" id="mirror" aria-pressed="true">Mirrored matches</button>
+    <button type="button" class="btn" id="comp" aria-pressed="false">Show composition</button>
+    <button type="button" class="btn" id="print">Print postcard</button>
+    <a class="btn" id="mood" href="../moodboard/">Moodboard from these</a>
+    <span class="spacer"></span>
+    <span class="score" id="score" aria-live="polite"></span>
+  </div>
+
+  <div class="postcard-head" aria-hidden="true">
+    <b>Painted Twin</b>
+    <span id="postscore"></span>
+  </div>
+
+  <div class="pair" id="pair">
+    <figure>
+      <div class="frame" id="leftframe"></div>
+      <figcaption id="leftcap"></figcaption>
+    </figure>
+    <figure>
+      <div class="frame" id="rightframe"></div>
+      <figcaption id="rightcap"></figcaption>
+    </figure>
+  </div>
+
+  <div class="postcard-foot" aria-hidden="true">
+    <span>Painted Twin · Creative Lab</span>
+    <span>The Met Open Access</span>
+  </div>
+
+  <section class="dna" id="dna" aria-labelledby="dna-title" hidden>
+    <div class="dna-heading">
+      <div>
+        <p class="eyebrow">Visual DNA</p>
+        <h2 id="dna-title">Why these match</h2>
+      </div>
+      <p class="dna-summary" id="dna-summary"></p>
+    </div>
+    <div class="dna-grid" id="dna-grid"></div>
+    <details class="dna-method">
+      <summary>How the visual similarity is calculated</summary>
+      <div>
+        <p>This is a deterministic, heuristic comparison of pixels and framing—not AI, probability, confidence, authorship, or scene understanding. Four raw signals, each between 0 and 1, are combined as a weighted mean, and paintings are ranked by that mean.</p>
+        <ul>
+          <li><b>Composition · 35%:</b> average root-mean-square difference between 16×16, per-image normalized luminance maps; similarity is 1 minus that difference divided by 2. A featureless image scores 0.</li>
+          <li><b>Tonal mass · 20%:</b> average absolute difference between 4×4 absolute luminance maps, scaled by 255.</li>
+          <li><b>Palette · 25%:</b> symmetric share-weighted nearest-colour distance between up to six dominant colours in CIELAB, scaled by 100.</li>
+          <li><b>Framing · 20%:</b> three quarters log aspect-ratio difference (a 4:1 difference reaches zero), one quarter orientation (1 for the same portrait, landscape, or square class; 0.5 when one is square; otherwise 0).</li>
+        </ul>
+        <p>Raw signals run high: two unrelated paintings average 64%. So every percentage shown is rescaled against the <span class="ncount"></span> paintings in the index: 0% means no closer than the average pair of unrelated paintings, and 100% means identical. Each card is rescaled against its own average, and the headline against the average weighted mean, so the headline is not the average of the cards. Rescaling never changes the ranking.</p>
+        <p>Mirrored mode reflects spatial signals before comparing them. It does not change palette or framing.</p>
+      </div>
+    </details>
+  </section>
+
+  <h2 class="lbl">Next closest</h2>
+  <ul class="runners" id="runners"></ul>
+
+  <p class="credit">Paintings: public-domain works from <a href="https://www.metmuseum.org/about-the-met/policies-and-documents/open-access">The Met Open Access</a>, <span class="ncount"></span> in the local index. Photo pixels and fingerprints stay in this tab.</p>
+</main>
+
+<script src="paintings.js"></script>
+<script src="visual-dna.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const DNA = window.VisualDNA;
+const b64 = text => Uint8Array.from(atob(text), character => character.charCodeAt(0));
+const P = (window.PAINTINGS || []).flatMap(painting => {
+  try {
+    painting.dna = DNA.prepare({ Lr: b64(painting.L), Cr: b64(painting.C), pal: painting.pal, ar: painting.ar });
+    return [painting];
+  } catch {
+    return [];
+  }
+});
+document.querySelectorAll('.ncount').forEach(element => { element.textContent = P.length; });
+$('twins').disabled = !P.length;
+
+const sampleCanvas = document.createElement('canvas');
+sampleCanvas.width = sampleCanvas.height = 128;
+const sampleContext = sampleCanvas.getContext('2d', { willReadFrequently: true });
+sampleContext.imageSmoothingQuality = 'high';
+
+function fingerprint(source, width, height, mirror = false) {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    throw new Error('Image dimensions must be positive');
+  }
+  sampleContext.save();
+  try {
+    sampleContext.fillStyle = '#fff';
+    sampleContext.fillRect(0, 0, 128, 128);
+    // The webcam is shown mirrored, so it is measured mirrored too
+    if (mirror) { sampleContext.translate(128, 0); sampleContext.scale(-1, 1); }
+    sampleContext.drawImage(source, 0, 0, 128, 128);
+    return DNA.fingerprintFromPixels(sampleContext.getImageData(0, 0, 128, 128).data, width, height);
+  } finally {
+    sampleContext.restore();
+  }
+}
+
+function rank(fp, exclude) {
+  if (!fp) return [];
+  const allowFlip = $('mirror').getAttribute('aria-pressed') === 'true';
+  return P.filter(painting => painting !== exclude).map(painting => {
+    const straight = DNA.compare(fp, painting.dna, false);
+    const mirrored = allowFlip ? DNA.compare(fp, painting.dna, true) : null;
+    const flip = mirrored && mirrored.score > straight.score;
+    return {
+      p: painting,
+      fp: painting.dna,
+      score: flip ? mirrored.score : straight.score,
+      scores: flip ? mirrored.scores : straight.scores,
+      shown: DNA.calibrate(flip ? mirrored : straight),
+      flip,
+    };
+  }).sort((a, b) => b.score - a.score || a.p.id - b.p.id).slice(0, 9);
+}
+
+const pct = score => Math.max(0, Math.min(100, Math.round(score * 100)));
+const make = (tag, className, text) => {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
+};
+
+/* The 16×16 luminance map is drawn tiny and scaled over the source image. */
+function overlay(bytes, canvas = document.createElement('canvas')) {
+  canvas.width = canvas.height = 16;
+  canvas.className = 'grid-overlay';
+  canvas.setAttribute('aria-hidden', 'true');
+  const context = canvas.getContext('2d');
+  const image = context.createImageData(16, 16);
+  for (let index = 0; index < 256; index++) {
+    const value = bytes[index], offset = index * 4;
+    image.data[offset] = image.data[offset + 1] = image.data[offset + 2] = value;
+    image.data[offset + 3] = 255;
+  }
+  context.putImageData(image, 0, 0);
+  return canvas;
+}
+
+const fitObserver = new ResizeObserver(entries => entries.forEach(entry => {
+  const overlay = entry.target._overlay;
+  if (overlay) Object.assign(overlay.style, { width: `${entry.target.offsetWidth}px`, height: `${entry.target.offsetHeight}px` });
+}));
+
+function mount(frame, media, map, ...extra) {
+  frame.querySelectorAll('img, video').forEach(old => fitObserver.unobserve(old));
+  media._overlay = map;
+  frame.replaceChildren(media, ...extra, map);
+  fitObserver.observe(media);
+}
+
+function paintingCaption(painting, flip) {
+  const fragment = document.createDocumentFragment();
+  const title = make('b', '', painting.t);
+  const metadata = make('span', '', `${painting.a}${painting.d ? ` · ${painting.d}` : ''}${flip ? ' · shown mirrored' : ''} · `);
+  const link = make('a', '', 'The Met');
+  link.href = `https://www.metmuseum.org/art/collection/search/${painting.id}`;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  metadata.append(link);
+  fragment.append(title, metadata);
+  return fragment;
+}
+
+function paintingImage(painting, flip) {
+  const image = new Image();
+  image.src = painting.img;
+  image.alt = `${painting.t} by ${painting.a}${flip ? ', mirrored' : ''}`;
+  image.decoding = 'async';
+  if (flip) image.className = 'flip';
+  return image;
+}
+
+function mapVisual(values, size, label, normalised = false) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  canvas.className = 'dna-map';
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', label);
+  const context = canvas.getContext('2d');
+  const image = context.createImageData(size, size);
+  for (let index = 0; index < values.length; index++) {
+    const value = normalised ? Math.round(Math.max(0, Math.min(255, (values[index] + 3) / 6 * 255))) : values[index];
+    const offset = index * 4;
+    image.data[offset] = image.data[offset + 1] = image.data[offset + 2] = value;
+    image.data[offset + 3] = 255;
+  }
+  context.putImageData(image, 0, 0);
+  return canvas;
+}
+
+function paletteVisual(fp, label) {
+  const visual = make('div', 'dna-swatches');
+  visual.setAttribute('role', 'img');
+  visual.setAttribute('aria-label', `${label} palette: ${fp.palette.map(colour => colour.hex).join(', ')}`);
+  fp.palette.forEach(colour => {
+    const swatch = document.createElement('span');
+    swatch.setAttribute('aria-hidden', 'true');
+    swatch.style.backgroundColor = colour.hex;
+    swatch.style.flexGrow = String(colour.share);
+    visual.append(swatch);
+  });
+  return visual;
+}
+
+function paletteCaption(fp) {
+  return `${fp.palette.length} dominant colour${fp.palette.length === 1 ? '' : 's'}`;
+}
+
+function frameVisual(fp, label) {
+  const visual = make('div', 'dna-frame-visual');
+  visual.setAttribute('role', 'img');
+  visual.setAttribute('aria-label', `${label} frame: ${fp.orientation}, ${DNA.formatRatio(fp.ar)}`);
+  const box = make('span', 'dna-frame-box');
+  box.style.width = `${fp.ar >= 1 ? 42 : 42 * fp.ar}px`;
+  box.style.height = `${fp.ar >= 1 ? 42 / fp.ar : 42}px`;
+  box.setAttribute('aria-hidden', 'true');
+  visual.append(box);
+  return visual;
+}
+
+function comparisonSide(label, visual, caption) {
+  const figure = make('figure', 'dna-side');
+  const name = make('b', '', label);
+  const figcaption = document.createElement('figcaption');
+  figcaption.append(make('span', '', caption));
+  figure.append(name, visual, figcaption);
+  return figure;
+}
+
+function dnaCard(title, score, description, left, right) {
+  const article = make('article', 'dna-card');
+  const header = document.createElement('header');
+  header.append(make('h3', '', title), make('span', 'dna-card-score', `${pct(score)}%`));
+  const sides = make('div', 'dna-sides');
+  sides.append(left, right);
+  article.append(header, make('p', '', description), sides);
+  return article;
+}
+
+function renderDNA(match) {
+  const left = current.fp;
+  const right = match.fp;
+  const leftLabel = { photo: 'Your photo', cam: 'Webcam' }[current.kind] || 'Selected painting';
+  const rightLabel = match.flip ? 'Mirrored painting' : 'Painting';
+  const rightComposition = match.flip ? right.LzF : right.Lz;
+  const rightTonal = match.flip ? right.massF : right.mass;
+  const cards = [
+    dnaCard(
+      'Composition', match.shown.scores.composition,
+      'The arrangement of normalized light and dark detail, independent of overall exposure.',
+      comparisonSide(leftLabel, mapVisual(left.Lz, 16, `${leftLabel} normalized luminance map`, true), '16×16 light map'),
+      comparisonSide(rightLabel, mapVisual(rightComposition, 16, `${rightLabel} normalized luminance map`, true), '16×16 light map'),
+    ),
+    dnaCard(
+      'Tonal mass', match.shown.scores.tonal,
+      'The coarse placement and absolute level of bright and dark areas.',
+      comparisonSide(leftLabel, mapVisual(left.mass, 4, `${leftLabel} tonal-mass map`), '4×4 tonal masses'),
+      comparisonSide(rightLabel, mapVisual(rightTonal, 4, `${rightLabel} tonal-mass map`), '4×4 tonal masses'),
+    ),
+    dnaCard(
+      'Palette', match.shown.scores.palette,
+      'Up to six dominant colours, compared by perceptual lightness and chroma rather than exact pixels.',
+      comparisonSide(leftLabel, paletteVisual(left, leftLabel), paletteCaption(left)),
+      comparisonSide(rightLabel, paletteVisual(right, rightLabel), paletteCaption(right)),
+    ),
+    dnaCard(
+      'Framing', match.shown.scores.framing,
+      'Aspect ratio on a logarithmic scale, plus whether both are portrait, landscape, or square.',
+      comparisonSide(leftLabel, frameVisual(left, leftLabel), `${DNA.formatRatio(left.ar)} ${left.orientation}`),
+      comparisonSide(rightLabel, frameVisual(right, rightLabel), `${DNA.formatRatio(right.ar)} ${right.orientation}`),
+    ),
+  ];
+  $('dna-grid').replaceChildren(...cards);
+  // The signal that lifts this pair furthest above the average unrelated pair, after weighting.
+  const [lead, lift] = Object.keys(DNA.WEIGHTS)
+    .map(key => [key, (match.scores[key] - DNA.TYPICAL[key]) * DNA.WEIGHTS[key]])
+    .sort((a, b) => b[1] - a[1])[0];
+  const signalNames = { composition: 'Composition', tonal: 'Tonal mass', palette: 'Palette', framing: 'Framing' };
+  const headline = pct(match.shown.score) > 0
+    ? `${pct(match.shown.score)}% on a scale where 0% is the average pair of unrelated paintings and 100% is identical.`
+    : '0%: no closer than the average pair of unrelated paintings.';
+  const leader = lift > 0 && pct(match.shown.score) > 0 ? ` ${signalNames[lead]} lifts it most above average.` : '';
+  $('dna-summary').textContent = `${headline}${leader}${match.flip ? ' The painting is mirrored to align spatial signals.' : ''} This describes visual form, not subject matter.`;
+  $('dna').hidden = false;
+}
+
+const photos = [];
+let current = null; // { kind: 'photo' | 'painting' | 'cam', item, fp, matches, pick }
+const narrow = matchMedia('(max-width: 820px)');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let lastRightKey = '', lastListKey = '', lastScore = '';
+let camHold = false; // live webcam: a runner-up was picked, so ranking pauses until Resume
+let runnersPressed = false; // a press is under way on the runners: a live rebuild now would swallow the click
+
+function setScore(number, label) {
+  // #score is a live region and the webcam re-ranks three times a second: write only on change
+  if (`${number}|${label}` === lastScore) return;
+  lastScore = `${number}|${label}`;
+  const small = make('small', '', label);
+  $('score').replaceChildren(document.createTextNode(number), small);
+  $('postscore').textContent = `${number} ${label}`;
+}
+
+function renderNoMatch(message) {
+  show.token = (show.token || 0) + 1;
+  lastRightKey = lastListKey = '';
+  $('rightframe').replaceChildren(make('p', 'empty-frame', message));
+  $('rightcap').replaceChildren(make('b', '', 'No comparable painting'), make('span', '', 'Try another photo or turn mirrored matching back on.'));
+  setScore('—', 'no visual match');
+  $('dna').hidden = true;
+  $('runners').replaceChildren(make('li', 'empty', 'No ranked paintings are available for this selection.'));
+  $('mood').removeAttribute('href');
+  $('mood').setAttribute('aria-disabled', 'true');
+}
+
+function renderLeft() {
+  if (current.kind === 'photo') {
+    const image = new Image();
+    image.src = current.item.url;
+    image.alt = `Your photo ${current.item.name}`;
+    mount($('leftframe'), image, overlay(current.fp.Lr));
+    $('leftcap').replaceChildren(make('b', '', 'Your photo'), make('span', '', current.item.name));
+  } else if (current.kind === 'painting') {
+    mount($('leftframe'), paintingImage(current.item, false), overlay(current.fp.Lr));
+    $('leftcap').replaceChildren(paintingCaption(current.item, false));
+  }
+  // The webcam mounts its own video once, in startCam
+}
+
+function runnerButton(result, index, state) {
+  const item = document.createElement('li');
+  const button = make('button', 'pick framed');
+  button.type = 'button';
+  button.setAttribute('aria-pressed', String(index === state.pick));
+  const thumbnail = paintingImage(result.p, result.flip);
+  thumbnail.alt = '';
+  thumbnail.loading = 'lazy';
+  const caption = make('span', 'caption');
+  caption.append(make('em', '', `${pct(result.shown.score)}%`), ` ${result.p.t.length > 48 ? `${result.p.t.slice(0, 46)}…` : result.p.t}`);
+  button.setAttribute('aria-label', runnerLabel(result));
+  button.addEventListener('click', () => {
+    // Pick from the list as shown. With the webcam live, hold that pick until Resume.
+    if (state.kind === 'cam' && current?.kind === 'cam') {
+      if (!camHold) { camHold = true; camCaption(); say('Holding this match. Choose Resume live matching to go back to live.'); }
+      current = state;
+    } else if (state !== current) return;
+    state.pick = index;
+    show({ forceRunners: true });
+  });
+  button.append(thumbnail, caption);
+  item.append(button);
+  return item;
+}
+const runnerLabel = result => `${result.p.t} by ${result.p.a}, ${pct(result.shown.score)}% visual similarity${result.flip ? ', mirrored' : ''}`;
+
+// live: a webcam tick. It leaves the video alone, keeps the painting up while it is the same match, and
+// updates the runner-ups in place when the list is unchanged, so a click on one is never lost mid-press.
+function show({ live = false, forceRunners = !live } = {}) {
+  if (!current) return;
+  if (!live) renderLeft();
+  const state = current, match = state.matches[state.pick];
+  if (!match) {
+    renderNoMatch('There is no painting available to compare with this selection yet.');
+    return;
+  }
+
+  // Score, cards and runner-ups come straight from the match data, so they always describe current.matches.
+  setScore(`${pct(match.shown.score)}%`, 'visual similarity');
+  renderDNA(match);
+  const moodIds = [...(state.kind === 'painting' ? [state.item] : []), ...state.matches.map(result => result.p)]
+    .slice(0, 5).map(painting => painting.id);
+  $('mood').href = `../moodboard/#ids=${moodIds.join(',')}`;
+  $('mood').removeAttribute('aria-disabled');
+
+  const runners = $('runners'), hadFocus = runners.contains(document.activeElement);
+  const focusIndex = hadFocus ? [...runners.querySelectorAll('button')].indexOf(document.activeElement) : -1;
+  const listKey = state.matches.map(result => `${result.p.id}:${result.flip}`).join();
+  if (!forceRunners && listKey === lastListKey) {
+    runners.querySelectorAll('button').forEach((button, index) => {
+      const result = state.matches[index], text = `${pct(result.shown.score)}%`, em = button.querySelector('em');
+      button.setAttribute('aria-pressed', String(index === state.pick));
+      if (em.textContent !== text) { em.textContent = text; button.setAttribute('aria-label', runnerLabel(result)); }
+    });
+  } else if (forceRunners || (!hadFocus && !runnersPressed)) {
+    lastListKey = listKey;
+    runners.replaceChildren(...state.matches.map((result, index) => runnerButton(result, index, state)));
+    if (focusIndex >= 0) runners.querySelectorAll('button')[focusIndex]?.focus();
+  }
+
+  // Only the painting and its caption wait for the remote image; the token drops a decode that a newer pick replaced.
+  const rightKey = `${match.p.id}:${match.flip}`;
+  if (!live || rightKey !== lastRightKey) {
+    lastRightKey = rightKey;
+    show.token = (show.token || 0) + 1;
+    const token = show.token;
+    const image = paintingImage(match.p, match.flip);
+    Promise.resolve(image.decode ? image.decode() : undefined).catch(() => {}).then(() => {
+      if (token !== show.token) return;
+      mount($('rightframe'), image, overlay(match.flip ? match.fp.LrF : match.fp.Lr));
+      $('rightcap').replaceChildren(paintingCaption(match.p, match.flip));
+      if (!calm.matches && image.animate) {
+        image.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+      }
+    });
+  }
+  document.querySelectorAll('.photos button').forEach(button => {
+    button.setAttribute('aria-pressed', String(state.kind === 'photo' && button._photo === state.item));
+  });
+}
+
+function select(kind, item, fp) {
+  stopCam();
+  current = { kind, item, fp, matches: rank(fp, kind === 'painting' ? item : null), pick: 0 };
+  show();
+}
+
+function shuffle() {
+  if (!P.length) {
+    stopCam();
+    current = null;
+    renderNoMatch('The painting index is unavailable.');
+    return;
+  }
+  const painting = P[Math.floor(Math.random() * P.length)];
+  select('painting', painting, painting.dna);
+}
+
+/* ---------- Live webcam twin: re-ranks about three times a second, guarded against getUserMedia races ---------- */
+let camStream = null, camRequest = 0, camTimer = 0, camVideo = null, camMap = null, camSnap = null;
+
+function snapshotCam() {
+  if (!camVideo?.videoWidth) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = camVideo.videoWidth;
+  canvas.height = camVideo.videoHeight;
+  const context = canvas.getContext('2d');
+  context.translate(canvas.width, 0);
+  context.scale(-1, 1);
+  context.drawImage(camVideo, 0, 0);
+  return canvas.toDataURL('image/jpeg', 0.92);
+}
+
+function camCaption() {
+  const note = make('span', 'live-note');
+  if (camHold) {
+    const resume = make('button', 'resume', 'Resume live matching');
+    resume.type = 'button';
+    resume.addEventListener('click', () => { camHold = false; camCaption(); $('cam').focus(); say('Live matching resumed.'); });
+    note.append('Holding your pick · ', resume);
+  } else {
+    note.textContent = 'Matching three times a second · Stop webcam keeps this frame';
+  }
+  $('leftcap').replaceChildren(make('b', '', 'Live webcam'), note);
+}
+
+function stopCam({ freeze = false } = {}) {
+  camRequest++;
+  camHold = false;
+  clearTimeout(camTimer);
+  camTimer = 0;
+  $('score').setAttribute('aria-live', 'polite');
+  const snapshot = freeze && current?.kind === 'cam' ? snapshotCam() : null;
+  if (camStream) { camStream.getTracks().forEach(track => track.stop()); camStream = null; }
+  if (camVideo) { camVideo.srcObject = null; camVideo = null; }
+  camMap = camSnap = null;
+  $('cam').setAttribute('aria-pressed', 'false');
+  $('cam').textContent = 'Live webcam';
+  // Stopping keeps the last frame as a photo, with the matches it had
+  if (snapshot && current?.fp) {
+    current = { ...current, kind: 'photo', item: { url: snapshot, name: 'Webcam snapshot' } };
+    show();
+  }
+}
+
+async function startCam() {
+  stopCam();
+  const request = ++camRequest;
+  $('cam').setAttribute('aria-pressed', 'true');
+  $('cam').textContent = 'Stop webcam';
+  if (!navigator.mediaDevices?.getUserMedia) {
+    stopCam();
+    say('No camera available in this browser. Drop or choose a photo instead.', 'warn');
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' }, audio: false });
+    if (request !== camRequest) { stream.getTracks().forEach(track => track.stop()); return; }
+    const video = document.createElement('video');
+    video.playsInline = true;
+    video.muted = true;
+    video.className = 'flip';
+    video.setAttribute('aria-label', 'Live webcam, mirrored');
+    video.srcObject = stream;
+    await video.play();
+    if (request !== camRequest) { stream.getTracks().forEach(track => track.stop()); video.srcObject = null; return; }
+    camStream = stream;
+    camVideo = video;
+    camMap = document.createElement('canvas');
+    camSnap = new Image();
+    camSnap.className = 'print-snap';
+    camSnap.alt = 'Webcam frame';
+    mount($('leftframe'), video, camMap, camSnap);
+    camCaption();
+    $('score').setAttribute('aria-live', 'off'); // the score changes several times a second while live
+    say('Live webcam matching started.');
+    const tick = () => {
+      if (request !== camRequest || !camVideo) return;
+      if (camVideo.videoWidth) {
+        const fp = fingerprint(camVideo, camVideo.videoWidth, camVideo.videoHeight, true);
+        overlay(fp.Lr, camMap);
+        if (!camHold) {
+          const first = current?.kind !== 'cam';
+          current = { kind: 'cam', item: camVideo, fp, matches: rank(fp, null), pick: 0 };
+          show({ live: true, forceRunners: first });
+        }
+      }
+      camTimer = setTimeout(tick, 330);
+    };
+    tick();
+  } catch {
+    if (request !== camRequest) return;
+    stopCam();
+    say('Couldn’t open the camera. Drop or choose a photo instead.', 'error');
+  }
+}
+
+function preparePrint() { if (camSnap && camVideo?.videoWidth) camSnap.src = snapshotCam() || ''; }
+addEventListener('beforeprint', preparePrint);
+addEventListener('pagehide', () => stopCam());
+
+// tone 'warn' or 'error' colours the line (lab.css .status); plain news stays dim
+function say(text, tone = '') {
+  const message = $('msg');
+  message.textContent = '';
+  if (tone) message.dataset.state = tone; else delete message.dataset.state;
+  if (text) requestAnimationFrame(() => { message.textContent = text; });
+}
+
+const list = names => names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(' and ');
+
+async function decodeFile(file, url) {
+  if ('createImageBitmap' in window) {
+    try {
+      const bitmap = await createImageBitmap(file);
+      return { source: bitmap, width: bitmap.width, height: bitmap.height, close: () => bitmap.close() };
+    } catch {
+      // Some browsers expose createImageBitmap but delegate fewer formats than an image element.
+    }
+  }
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve({ source: image, width: image.naturalWidth, height: image.naturalHeight, close: () => {} });
+    image.onerror = reject;
+    image.src = url;
+  });
+}
+
+async function addFiles(files, empty = 'Nothing to add. Choose a JPG or PNG photo.') {
+  files = [...files];
+  if (!files.length) return say(empty, 'warn');
+  const notImage = [], broken = [];
+  let added = 0;
+  say('');
+  for (const file of files) {
+    if (!file.type.startsWith('image/')) {
+      notImage.push(file.name || 'That file');
+      continue;
+    }
+    const url = URL.createObjectURL(file);
+    try {
+      const decoded = await decodeFile(file, url);
+      try {
+        const fp = fingerprint(decoded.source, decoded.width, decoded.height);
+        const item = { url, name: file.name, fp };
+        photos.push(item);
+        const button = make('button', 'pick');
+        button.type = 'button';
+        button._photo = item;
+        button.setAttribute('aria-label', `Show matches for ${file.name}`);
+        const thumbnail = new Image();
+        thumbnail.src = url;
+        thumbnail.alt = '';
+        button.append(thumbnail);
+        button.addEventListener('click', () => select('photo', item, item.fp));
+        $('photos').append(button);
+        select('photo', item, fp);
+        added++;
+      } finally {
+        decoded.close();
+      }
+    } catch {
+      URL.revokeObjectURL(url);
+      broken.push(file.name || 'that image');
+    }
+  }
+  const problems = [];
+  if (notImage.length) problems.push(`Skipped ${list(notImage)}: not ${notImage.length > 1 ? 'images' : 'an image'}.`);
+  if (broken.length) problems.push(`Couldn't open ${list(broken)}. Try a JPG or PNG.`);
+  if (problems.length) say(problems.join(' '), broken.length ? 'error' : 'warn');
+  if (added && narrow.matches) $('pair').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth', block: 'start' });
+}
+
+$('file').addEventListener('change', event => {
+  if (event.target.files.length) addFiles(event.target.files);
+  event.target.value = '';
+});
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(type => drop.addEventListener(type, event => {
+  event.preventDefault();
+  drop.classList.add('over');
+}));
+['dragleave', 'drop'].forEach(type => drop.addEventListener(type, () => drop.classList.remove('over')));
+drop.addEventListener('drop', event => {
+  event.preventDefault();
+  addFiles(event.dataTransfer.files, 'That wasn’t a file. Drop a photo from your computer.');
+});
+document.addEventListener('paste', event => addFiles(event.clipboardData.files, 'Nothing to paste. Copy a photo, then paste it here.'));
+$('cam').addEventListener('click', () => {
+  if ($('cam').getAttribute('aria-pressed') === 'true') stopCam({ freeze: true });
+  else startCam();
+});
+$('twins').addEventListener('click', shuffle);
+$('runners').addEventListener('pointerdown', () => { runnersPressed = true; });
+['pointerup', 'pointercancel', 'blur'].forEach(type => addEventListener(type, () => { runnersPressed = false; }));
+$('mirror').addEventListener('click', event => {
+  const on = event.currentTarget.getAttribute('aria-pressed') !== 'true';
+  event.currentTarget.setAttribute('aria-pressed', String(on));
+  if (!current) return;
+  // Re-rank in place: with the webcam live this also ends a held pick
+  current.matches = rank(current.fp, current.kind === 'painting' ? current.item : null);
+  current.pick = 0;
+  if (camHold) { camHold = false; camCaption(); }
+  show({ live: current.kind === 'cam', forceRunners: true });
+});
+$('print').addEventListener('click', () => { preparePrint(); print(); });
+$('comp').addEventListener('click', event => {
+  const on = event.currentTarget.getAttribute('aria-pressed') !== 'true';
+  event.currentTarget.setAttribute('aria-pressed', String(on));
+  $('pair').classList.toggle('show-comp', on);
+});
+shuffle();
+</script>
+</body>
+</html>
