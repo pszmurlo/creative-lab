@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Phonograph Card — Creative Lab</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px max(16px, 4vw) 72px; }
+  .stage-first { --side: 360px; }
+  h1 { font: 400 clamp(40px, 4.5vw, 64px)/.85 var(--display); text-transform: uppercase; margin: 6px 0 10px; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); margin: 0 0 22px; font-size: 13px; max-width: 44ch; }
+
+  fieldset { border: 0; padding: 0; margin: 0 0 14px; }
+  fieldset legend { margin-bottom: 6px; }
+  button, .btn, .back, input[type="text"] { min-block-size: 44px; box-sizing: border-box; }
+  input[type="text"] { width: 100%; }
+
+  .stage-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
+  .readout { font-size: 12px; color: var(--dim); }
+  .readout b { color: var(--fg); }
+
+  .card-stage { background: var(--paper); color: #111; overflow: hidden; }
+  .card-stage svg { display: block; width: 100%; height: auto; }
+
+  .reader-box { padding: 16px; display: grid; gap: 12px; background: var(--field); }
+  .cam-wrap { position: relative; aspect-ratio: 148 / 105; background: #111; border: 2px solid var(--line); overflow: hidden; display: grid; place-items: center; }
+  .cam-wrap video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cam-guide { position: absolute; inset: 10% 8%; border: 2px dashed var(--acc); pointer-events: none; }
+  .cam-placeholder { color: #f2f0eb; font-size: 12px; text-align: center; padding: 16px; }
+
+  .slider-row { margin-bottom: 10px; }
+  .slider-row label { display: grid; gap: 4px; }
+  .slider-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .slider-head output { font-weight: 700; color: var(--fg); font-size: 11px; }
+  input[type="range"] { width: 100%; min-block-size: 44px; accent-color: var(--primary); cursor: pointer; }
+
+  .file-label { position: relative; overflow: hidden; }
+  .file-label input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 8px; }
+  .controls .note, .controls .status { margin: 8px 0 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; }
+  }
+
+  @media print {
+    html, body { margin: 0; padding: 0; background: #fff !important; color: #000 !important; }
+    .wrap { padding: 0; max-width: none; display: block; }
+    .stage-first > .stagewrap { margin: 0 !important; }
+    .intro, .controls, .stage-bar, #reader, #hint { display: none !important; }
+    #stage { display: block !important; border: 0 !important; background: #fff !important; }
+    #stage svg { width: 148mm; height: 105mm; }
+  }
+</style>
+<style>@page { size: 148mm 105mm; margin: 0; }</style>
+</head>
+<body>
+<main class="wrap stage-first">
+  <header class="intro">
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>Phonograph<br>Card<span>.</span></h1>
+    <p class="lede">Encode a short sound as a 4-track optical waveform postcard, play it back directly in the browser, or line-scan a printed card under your camera to hear paper turn back into sound.</p>
+  </header>
+
+  <div class="stagewrap">
+    <div class="stage-bar">
+      <div class="seg" id="viewSeg" role="group" aria-label="View mode"></div>
+      <div class="readout" id="readout" aria-live="off"></div>
+    </div>
+    <div class="frame card-stage" id="stage"></div>
+    <div class="frame reader-box" id="reader" hidden>
+      <div class="cam-wrap">
+        <video id="camVideo" playsinline muted hidden></video>
+        <div class="cam-placeholder" id="camPlaceholder">Start camera and align the 4 corner marks inside the dashed frame, or scan a photo of a printed card below.</div>
+        <div class="cam-guide" aria-hidden="true"></div>
+      </div>
+      <div class="seg">
+        <button type="button" class="primary" id="camToggleBtn">Start camera</button>
+        <button type="button" id="camScanBtn" disabled>Scan &amp; play</button>
+        <label class="btn file-label">Scan from photo<input id="photoFile" type="file" accept="image/*"></label>
+      </div>
+      <p class="status" id="camStatus" role="status" aria-live="polite"></p>
+    </div>
+    <p class="note" id="hint">Print at 100% scale (A6 148×105 mm). Check the 50 mm scale bar before scanning under even lighting.</p>
+  </div>
+
+  <div class="controls">
+    <fieldset>
+      <legend class="lbl">Sound source</legend>
+      <div class="seg" id="presetSeg"></div>
+      <div class="seg" style="margin-top:8px">
+        <label class="btn file-label">Upload audio<input id="audioFile" type="file" accept="audio/*"></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend class="lbl">Card label</legend>
+      <label class="sr" for="titleIn">Card title</label>
+      <input id="titleIn" type="text" maxlength="36" value="Music Box Chime">
+    </fieldset>
+
+    <div class="slider-row">
+      <label class="lbl" for="durSlider">
+        <span class="slider-head"><span>Playback duration</span><output id="durOut" for="durSlider"></output></span>
+        <input id="durSlider" type="range" min="1.5" max="5.0" step="0.1">
+      </label>
+    </div>
+
+    <div class="actions">
+      <button type="button" class="primary" id="playBtn" aria-pressed="false">Play card</button>
+      <button type="button" id="printBtn">Print / PDF</button>
+      <button type="button" id="svgBtn">Download SVG</button>
+    </div>
+    <p class="note">Playback synthesizes audio directly from the 512 optical bars printed on the card — works offline and without a camera.</p>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+    <p class="credit">Variable-area optical soundtrack encoding (4 tracks × 128 bars). All audio and camera frames stay on your device.</p>
+  </div>
+</main>
+
+<script src="card.js"></script>
+<script>
+(() => {
+  const PC = window.PhonographCard;
+  const $ = id => document.getElementById(id);
+
+  let card = PC.makePreset('chime');
+  let view = 'card'; // 'card' | 'reader'
+  let audioCtx = null;
+  let activeSrc = null;
+  let playStartTime = 0;
+  let animId = 0;
+  let stream = null;
+
+  function setStatus(elId, msg, state) {
+    const el = $(elId);
+    el.textContent = msg || '';
+    if (state) el.dataset.state = state;
+    else delete el.dataset.state;
+  }
+
+  function makeSeg(elId, opts, onPick) {
+    const el = $(elId);
+    el.replaceChildren();
+    for (const [v, label] of opts) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.dataset.v = String(v);
+      b.onclick = () => onPick(v);
+      el.append(b);
+    }
+  }
+
+  function syncUI() {
+    $('viewSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === view)));
+    $('presetSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === card.id)));
+    $('titleIn').value = card.title;
+    $('durSlider').value = card.durationSec;
+    $('durOut').textContent = `${card.durationSec.toFixed(1)} s`;
+    $('playBtn').setAttribute('aria-pressed', String(Boolean(activeSrc)));
+    $('playBtn').textContent = activeSrc ? 'Stop' : 'Play card';
+    $('stage').hidden = view !== 'card';
+    $('reader').hidden = view !== 'reader';
+    $('readout').innerHTML = `<b>${card.title}</b> · ${card.durationSec.toFixed(1)}s · ${card.source}`;
+  }
+
+  function renderCard(playheadCol) {
+    $('stage').innerHTML = PC.buildCardSVG(card, playheadCol);
+  }
+
+  function stopPlayback() {
+    if (activeSrc) {
+      try { activeSrc.stop(); } catch {}
+      activeSrc = null;
+    }
+    if (animId) {
+      cancelAnimationFrame(animId);
+      animId = 0;
+    }
+    syncUI();
+    renderCard(null);
+  }
+
+  async function playCard() {
+    if (activeSrc) { stopPlayback(); return; }
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtor) {
+      setStatus('status', 'Web Audio is unavailable in this browser.', 'error');
+      return;
+    }
+    try {
+      if (!audioCtx) audioCtx = new AudioCtor();
+      if (audioCtx.state === 'suspended') await audioCtx.resume();
+      const pcm = PC.synthesizePCM(card, audioCtx.sampleRate);
+      const buf = audioCtx.createBuffer(1, pcm.length, audioCtx.sampleRate);
+      buf.copyToChannel(pcm, 0);
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      src.connect(audioCtx.destination);
+      src.onended = () => {
+        if (activeSrc === src) stopPlayback();
+      };
+      activeSrc = src;
+      playStartTime = audioCtx.currentTime;
+      src.start();
+      syncUI();
+      setStatus('status', `Playing "${card.title}" (${card.durationSec.toFixed(1)}s)…`);
+
+      const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const step = () => {
+        if (!activeSrc) return;
+        const elapsed = audioCtx.currentTime - playStartTime;
+        const frac = Math.min(1, elapsed / card.durationSec);
+        if (!reduced && view === 'card') {
+          renderCard(Math.floor(frac * (PC.TOTAL_COLS - 1)));
+        }
+        if (frac < 1) animId = requestAnimationFrame(step);
+      };
+      animId = requestAnimationFrame(step);
+    } catch {
+      stopPlayback();
+      setStatus('status', 'Could not start audio playback.', 'error');
+    }
+  }
+
+  makeSeg('viewSeg', [['card', 'Card & playback'], ['reader', 'Camera reader']], v => {
+    view = v;
+    syncUI();
+  });
+
+  makeSeg('presetSeg', [
+    ['chime', 'Chime'],
+    ['beat', 'Pulse Beat'],
+    ['bird', 'Dawn Chirp'],
+    ['chord', 'Warm Chord'],
+  ], id => {
+    stopPlayback();
+    card = PC.makePreset(id);
+    syncUI();
+    renderCard(null);
+    setStatus('status', `Loaded ${card.title}.`);
+  });
+
+  $('titleIn').oninput = e => {
+    card = { ...card, title: e.target.value.slice(0, 36) || 'Phonograph Card' };
+    $('readout').innerHTML = `<b>${card.title}</b> · ${card.durationSec.toFixed(1)}s · ${card.source}`;
+    renderCard(null);
+  };
+
+  $('durSlider').oninput = e => {
+    card = { ...card, durationSec: Number(e.target.value) };
+    syncUI();
+    renderCard(null);
+  };
+
+  $('audioFile').onchange = async e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    stopPlayback();
+    setStatus('status', `Decoding "${file.name}" locally…`);
+    try {
+      const AudioCtor = window.AudioContext || window.webkitAudioContext;
+      if (!audioCtx) audioCtx = new AudioCtor();
+      const arr = await file.arrayBuffer();
+      const decoded = await audioCtx.decodeAudioData(arr);
+      const pcm = decoded.getChannelData(0);
+      const baseName = file.name.replace(/\.[^.]+$/, '');
+      card = PC.extractPatternFromPCM(pcm, decoded.sampleRate, baseName);
+      syncUI();
+      renderCard(null);
+      setStatus('status', `Encoded "${card.title}" (${card.durationSec.toFixed(1)}s) into 4 optical tracks.`);
+    } catch {
+      setStatus('status', 'Could not decode that audio file. Try WAV, MP3, or OGG.', 'error');
+    }
+    e.target.value = '';
+  };
+
+  $('playBtn').onclick = playCard;
+  $('printBtn').onclick = () => {
+    stopPlayback();
+    window.print();
+  };
+  $('svgBtn').onclick = () => {
+    const svg = PC.buildCardSVG(card, null);
+    const slug = (card.title || 'card').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n${svg}`], { type: 'image/svg+xml;charset=utf-8' }));
+    a.download = `phonograph-card-${slug}.svg`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+
+  /* ---------- Camera & Photo Optical Reader ---------- */
+  function stopCamera() {
+    if (stream) {
+      stream.getTracks().forEach(t => t.stop());
+      stream = null;
+    }
+    $('camVideo').srcObject = null;
+    $('camVideo').hidden = true;
+    $('camPlaceholder').hidden = false;
+    $('camToggleBtn').textContent = 'Start camera';
+    $('camScanBtn').disabled = true;
+  }
+
+  function decodeDrawable(source, sw, sh, label) {
+    const cw = 256, ch = 160;
+    const cv = document.createElement('canvas');
+    cv.width = cw;
+    cv.height = ch;
+    const ctx = cv.getContext('2d');
+    // Sample central 80% x 72% region where the 4 tracks sit
+    ctx.drawImage(source, sw * 0.1, sh * 0.16, sw * 0.8, sh * 0.68, 0, 0, cw, ch);
+    const rgba = ctx.getImageData(0, 0, cw, ch).data;
+    const luma = new Uint8Array(cw * ch);
+    for (let i = 0; i < luma.length; i++) {
+      luma[i] = Math.round(rgba[i * 4] * 0.299 + rgba[i * 4 + 1] * 0.587 + rgba[i * 4 + 2] * 0.114);
+    }
+    card = PC.decodeCardImage(luma, cw, ch, label);
+    view = 'card';
+    syncUI();
+    renderCard(null);
+    setStatus('status', `Decoded "${card.title}" from optical scan. Playing…`);
+    playCard();
+  }
+
+  $('camToggleBtn').onclick = async () => {
+    if (stream) {
+      stopCamera();
+      setStatus('camStatus', 'Camera stopped.');
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus('camStatus', 'Camera API is not supported on this device/browser. Use "Scan from photo" instead.', 'error');
+      return;
+    }
+    setStatus('camStatus', 'Requesting camera permission…');
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      const v = $('camVideo');
+      v.srcObject = stream;
+      await v.play();
+      v.hidden = false;
+      $('camPlaceholder').hidden = true;
+      $('camToggleBtn').textContent = 'Stop camera';
+      $('camScanBtn').disabled = false;
+      setStatus('camStatus', 'Camera live. Align the card inside the frame and press "Scan & play".');
+    } catch (err) {
+      stopCamera();
+      const reason = err?.name === 'NotAllowedError'
+        ? 'Camera permission denied. Allow access or use "Scan from photo".'
+        : 'Camera unavailable on this device. Use "Scan from photo" instead.';
+      setStatus('camStatus', reason, 'error');
+    }
+  };
+
+  $('camScanBtn').onclick = () => {
+    const v = $('camVideo');
+    if (!stream || !v.videoWidth) return;
+    decodeDrawable(v, v.videoWidth, v.videoHeight, 'Camera Scan');
+  };
+
+  $('photoFile').onchange = e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      decodeDrawable(img, img.naturalWidth, img.naturalHeight, 'Photo Scan');
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      setStatus('camStatus', 'Could not read that image file.', 'error');
+    };
+    img.src = url;
+    e.target.value = '';
+  };
+
+  syncUI();
+  renderCard(null);
+})();
+</script>
+</body>
+</html>
