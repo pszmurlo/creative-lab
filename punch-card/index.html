@@ -649,8 +649,9 @@ const reader = { cam: false, sim: false, mirror: false, threshold: 118, speed: 1
 
 function scanGeom() {
   const sc = SCALES[state.scale], N = sc.midis.length, W = 960, H = 540, scanX = 250, stripY = 66, stripH = 408, pxPerMm = stripH / sc.widthMm;
+  // Lanes follow the Lane offset (the printed holes move with it); the sprocket rails stay put.
   return { W, H, scanX, stripY, stripH, pxPerMm, N, sc,
-           laneY: i => stripY + stripH - (sc.marginMm + i * sc.pitchMm) * pxPerMm,
+           laneY: i => stripY + stripH - (sc.marginMm + state.offset + i * sc.pitchMm) * pxPerMm,
            railTop: stripY + 2.65 * pxPerMm, railBot: stripY + stripH - 2.65 * pxPerMm };
 }
 function drawSimPaper(dt) {
