@@ -53,7 +53,8 @@ const RECIPES = {
   'paintings': { el: '#pair', wait: 4000 },
   // Ink on paper: the default pale outline washes out at thumbnail size
   'diorama': { hash: mapHash(), setup: p => p.selectOption('#style', 'ink'), el: '#c', wait: 15000 },
-  'poster-machine': { el: '#wall', focus: 'top', wait: 2000 },
+  // Ink plates: a poster's riso proof, grain and drift included
+  'poster-machine': { setup: posterProof, el: '#big', wait: 2000 },
   'ascii-mirror': { el: '#screen', hide: ['#hud', '#toast', '#bar'] },
 };
 
@@ -66,6 +67,13 @@ async function wilderness(page) {
   await page.click('#search-button');
   const ok = await page.waitForFunction(() => !document.querySelector('#print-button')?.disabled, null, { timeout: 20000 }).then(() => true, () => false);
   if (!ok) await page.click('#sample-button');
+}
+
+// Poster Machine: the press proof of the Rauch poster, a riso job in orange and black
+async function posterProof(page) {
+  await page.waitForTimeout(1500);
+  await page.locator('.wall .poster').nth(29).click();
+  await page.click('#lbPlates');
 }
 
 // Tap Log: three stickers with a few weeks of taps, so the cards show streaks and heatmaps
