@@ -131,6 +131,7 @@
   </div>
 </main>
 
+<script src="../shared/solar.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const RAD = Math.PI / 180, DEG = 180 / Math.PI;
@@ -149,20 +150,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const MDAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const state = { lat: 53.43, lon: 14.55, mer: 15, dst: false, name: 'Szczecin', type: 'horizontal', timeMode: 'solar', paper: 'A4', view: '3d', mins: 525, doy: 172 };
 
-/* ---------- Solar ephemeris (Spencer 1971) & 3D ENU sun vector ---------- */
-function ephemeris(doy) {
-  const g = 2 * Math.PI * (doy - 1) / 365;
-  const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
-  const eot = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
-  return { decl, declDeg: decl * DEG, eot };
-}
-function solarPos(lat, lon, mer, doy, clockMins) {
-  const { decl, declDeg, eot } = ephemeris(doy), solarMins = ((clockMins + 4 * (lon - mer) + eot) % 1440 + 1440) % 1440;
-  const H = (solarMins / 60 - 12) * 15 * RAD, phi = lat * RAD;
-  const sE = -Math.cos(decl) * Math.sin(H), sN = Math.cos(phi) * Math.sin(decl) - Math.sin(phi) * Math.cos(decl) * Math.cos(H);
-  const sU = Math.sin(phi) * Math.sin(decl) + Math.cos(phi) * Math.cos(decl) * Math.cos(H);
-  return { decl, declDeg, eot, solarMins, clockMins, sE, sN, sU, alt: Math.asin(clamp(sU, -1, 1)) * DEG, az: (Math.atan2(sE, sN) * DEG + 360) % 360 };
-}
+/* ---------- Solar ephemeris & 3D ENU sun vector: shared/solar.js ---------- */
+const { ephemeris, solarPos } = Solar;
 const effMer = st => st.mer + (st.dst ? 15 : 0);
 const fmtTime = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 const fmtDate = doy => { let d = clamp(Math.round(doy), 1, 365), m = 0; while (m < 11 && d > MDAYS[m]) d -= MDAYS[m++]; return `${MONTHS[m]} ${d}`; };
