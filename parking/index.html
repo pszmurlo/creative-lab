@@ -88,6 +88,7 @@
 
   <div class="controls" id="controls">
     <fieldset><legend class="lbl">Layout</legend><div class="seg" id="layout"></div></fieldset>
+    <fieldset id="scalebox" hidden><legend class="lbl">Scale</legend><div class="seg" id="scale"></div></fieldset>
     <fieldset><legend class="lbl">Paper</legend><div class="seg" id="paper"></div></fieldset>
     <label class="lbl" for="ghosts"><span>Ghosts <output id="ghostsv" for="ghosts"></output></span><input type="range" id="ghosts" min="4" max="40" value="14"></label>
     <label class="lbl" for="count"><span>Cars <output id="countv" for="count"></output></span><input type="range" id="count" min="1" max="24" value="12"></label>
@@ -126,7 +127,7 @@
 /* ---------- UI ---------- */
 const $ = id => document.getElementById(id);
 // Paper and pens are shared by both views; the calendar keeps its own year and language (calendar.js)
-const state = { layout: 'grid', paper: 'A3', pens: 2, ghosts: 14, count: 12, seed: 1 };
+const state = { layout: 'grid', paper: 'A3', pens: 2, ghosts: 14, count: 12, seed: 1, scale: 43 };
 const PLOT_DEFAULTS = { ...state };
 let view = 'plot'; // or 'calendar'
 const clamp = (v, lo, hi, d) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d;
@@ -139,7 +140,8 @@ const seg = (el, key, opts) => {
     $(el).append(b);
   }
 };
-seg('layout', 'layout', [['grid', 'Study grid'], ['street', 'Street'], ['rosette', 'Rosette']]);
+seg('layout', 'layout', [['grid', 'Study grid'], ['street', 'Street'], ['rosette', 'Rosette'], ['scale', 'Toy scale']]);
+seg('scale', 'scale', [[64, '1:64'], [43, '1:43'], [32, '1:32']]);
 seg('paper', 'paper', [['A4', 'A4'], ['A3', 'A3'], ['Square', '30 cm']]);
 seg('pens', 'pens', [[1, 'One pen'], [2, 'Two pens']]);
 seg('cal-paper', 'paper', [['A4', 'A4'], ['A3', 'A3'], ['Square', '30 cm']]);
@@ -158,7 +160,9 @@ function readHash() {
   const defaults = PLOT_DEFAULTS;
   view = params.get('view') === 'calendar' ? 'calendar' : 'plot';
   const layout = params.get('layout');
-  state.layout = ['grid', 'street', 'rosette'].includes(layout) ? layout : defaults.layout;
+  state.layout = ['grid', 'street', 'rosette', 'scale'].includes(layout) ? layout : defaults.layout;
+  const scale = Number(params.get('scale'));
+  state.scale = [64, 43, 32].includes(scale) ? scale : defaults.scale;
   const paper = params.get('paper');
   state.paper = Object.prototype.hasOwnProperty.call(PAPERS, paper) ? paper : defaults.paper;
   const pens = Number(params.get('pens'));
@@ -178,6 +182,7 @@ function hashFor(v, s = state) {
     return '#' + new URLSearchParams(q).toString();
   }
   const q = { layout: s.layout, paper: s.paper, pens: s.pens, ghosts: s.ghosts, count: s.count, seed: s.seed };
+  if (s.layout === 'scale') q.scale = s.scale;
   if (!ParkingCalendar.isDefault()) Object.assign(q, ParkingCalendar.params());
   return '#' + new URLSearchParams(q).toString();
 }
@@ -431,13 +436,88 @@ function startDryRun() {
   dryRaf = requestAnimationFrame(tick);
 }
 
+/* ---------- Toy scale: one manoeuvre at a model-car scale, on a landscape sheet ----------
+   Drawn at true model scale (1:64 Matchbox, 1:43 die-cast, 1:32 slot car), so a toy car of that scale fits the
+   ghosts and can be pushed along the red rear-axle trace. A cut-out car of the same size goes in the corner
+   for anyone without one. Steps down a scale (and says so) when the move doesn't fit the paper. */
+const SCALES = [64, 43, 32];
+// The parts of a polyline with x0 ≤ x ≤ x1 (a band clip, so a box becomes up to two open pieces)
+function clipX(line, x0, x1) {
+  const out = []; let cur = [];
+  const inside = ([x]) => x >= x0 && x <= x1, at = (a, b2, x) => { const t = (x - a[0]) / (b2[0] - a[0]); return [x, a[1] + (b2[1] - a[1]) * t]; };
+  for (let i = 0; i < line.length - 1; i++) {
+    const a = line[i], b2 = line[i + 1], ia = inside(a), ib = inside(b2);
+    if (ia && !cur.length) cur.push(a);
+    if (ia && ib) cur.push(b2);
+    else if (ia && !ib) { cur.push(at(a, b2, b2[0] > x1 ? x1 : x0)); out.push(cur); cur = []; }
+    else if (!ia && ib) cur = [at(a, b2, a[0] > x1 ? x1 : x0), b2];
+    else if ((a[0] < x0 && b2[0] > x1) || (a[0] > x1 && b2[0] < x0)) out.push([at(a, b2, a[0] < x0 ? x0 : x1), at(a, b2, a[0] < x0 ? x1 : x0)]);
+  }
+  if (cur.length > 1) out.push(cur);
+  return out;
+}
+let scaleNote = '';
+function buildScale(o) {
+  const [pw, ph] = PAPERS[o.paper], PW = Math.max(pw, ph), PH = Math.min(pw, ph), M = 15;
+  const rnd = mulberry32(o.seed), c = randomCar(rnd), m = manoeuvre(c, .3 + rnd() * .9);
+  const ev = drawEvent(c, m, o.ghosts, false);
+  // Only the ends of the parked neighbours that frame the gap, and the kerb between them: the full cars would
+  // double the width and push every scale but 1:64 off the sheet
+  const x0 = m.lo - 1.6, x1 = m.hi + 1.6;
+  ev.pen1.splice(-3, 3, ...ev.pen1.slice(-3).flatMap(l => clipX(l, x0, x1)));
+  const b = bounds([...ev.pen1, ...ev.pen2]);
+  let denom = o.scale; scaleNote = '';
+  // Title and start label above, change label and the cut-out row below
+  const fits = d => b.w * 1000 / d <= PW - 2 * M && 22 + b.h * 1000 / d + 14 + c.W * 1000 / d + 10 <= PH - 2 * M;
+  if (!fits(denom)) {
+    const ok = SCALES.filter(d => d >= denom && fits(d));
+    const next = ok.length ? ok.sort((a, b2) => a - b2)[0] : 64;
+    scaleNote = `1:${denom} needs a bigger sheet than ${o.paper}; showing 1:${next}`;
+    denom = next;
+  }
+  const k = 1000 / denom, ox = (PW - b.w * k) / 2, oy = M + 22;
+  const f = ([x, y]) => [ox + (x - b.x) * k, oy + (b.y + b.h - y) * k];
+  const pen1 = tx(ev.pen1, f), pen2 = tx(ev.pen2, f), labels = [];
+  // Where to change lock: the rear-axle centre at the end of the first arc
+  const mid = m.poses[Math.floor(m.poses.length / 2)], st = m.poses[0];
+  const cross = (p, r) => { const [x, y] = f([p.x, p.y]); pen2.push([[x - r, y], [x + r, y]], [[x, y - r], [x, y + r]]); return [x, y]; };
+  const [mx, my] = cross(mid, 2.2), [sx, sy] = cross(st, 2.2), kerbY = f([0, 0])[1], est = t => t.length * 1.6;
+  // Labels sit outside the drawing, joined to their crosses by thin leaders: start above, the change of lock below the kerb
+  const tStart = 'START HERE · FULL RIGHT LOCK, REVERSE', tMid = 'CHANGE TO FULL LEFT LOCK';
+  pen1.push([[sx, sy - 3], [sx, oy - 5]], [[mx, my + 3], [mx, kerbY + 2.5]]);
+  labels.push({ x: Math.max(M, Math.min(sx - 1, PW - M - est(tStart))), y: oy - 7, t: tStart });
+  labels.push({ x: Math.max(M, Math.min(mx - est(tMid) / 2, PW - M - est(tMid))), y: kerbY + 7, t: tMid });
+  const dTop = oy + b.h * k, title = `PERFECT PARKING · 1:${denom} · CAR ${c.L.toFixed(2)} × ${c.W.toFixed(2)} M · R ${c.R.toFixed(1)} M · GAP ${m.gap.toFixed(2)} M`;
+  labels.push({ x: M, y: M + 2, maxW: PW - 2 * M, t: title });
+  // The cut-out car, heading right, with its front axle and a nose arrow
+  const cl = c.L * k, cw = c.W * k, cx = M, cy = Math.min(PH - M - cw - 8, dTop + 14);
+  pen1.push([[cx, cy], [cx + cl, cy], [cx + cl, cy + cw], [cx, cy + cw], [cx, cy]]);
+  const ax = cx + (c.rear + c.b) * k, rx = cx + c.rear * k;
+  pen1.push([[ax, cy + 1.5], [ax, cy + cw - 1.5]], [[rx, cy + 1.5], [rx, cy + cw - 1.5]]);
+  pen1.push([[cx + cl - 6, cy + cw / 2 - 2.5], [cx + cl - 2, cy + cw / 2], [cx + cl - 6, cy + cw / 2 + 2.5]]);
+  pen2.push([[rx - 1, cy + cw / 2], [rx + 1, cy + cw / 2]], [[rx, cy + cw / 2 - 1], [rx, cy + cw / 2 + 1]]);
+  labels.push({ x: cx, y: cy + cw + 6, maxW: cl + 40, t: `CUT OUT, OR USE A 1:${denom} CAR ABOUT ${Math.round(cl)} MM LONG · RED + ON THE REAR AXLE` });
+  // Scale bar: 2 m at this scale, ticked every half metre
+  const bx = PW - M - 2 * k, by = cy + 4;
+  pen1.push([[bx, by], [bx + 2 * k, by]]);
+  for (let i = 0; i <= 4; i++) pen1.push([[bx + i * k / 2, by], [bx + i * k / 2, by - (i % 2 ? 1.5 : 3)]]);
+  labels.push({ x: bx, y: by + 6, t: `0 · 1 · 2 M AT 1:${denom}` });
+  return { PW, PH, pen1, pen2, labels, events: [{ c, m }], denom };
+}
+
 /* ---------- Render ---------- */
 function renderPlot(deferOpt) {
   $('ghosts').value = state.ghosts; $('count').value = state.count;
   $('ghostsv').textContent = state.ghosts; $('countv').textContent = state.count;
-  currentResult = build(state);
+  const scaleView = state.layout === 'scale';
+  $('scalebox').hidden = !scaleView; $('count').closest('label').hidden = scaleView;
+  currentResult = scaleView ? buildScale(state) : build(state);
+  // Print at the drawing's own size (the toy-scale sheet is landscape)
+  $('pagesize').textContent = `@page { size: ${currentResult.PW}mm ${currentResult.PH}mm; margin: 0; }`;
+  document.documentElement.style.setProperty('--pw', currentResult.PW + 'mm'); document.documentElement.style.setProperty('--ph', currentResult.PH + 'mm');
   $('sheet').innerHTML = svg(currentResult, state);
-  $('hint').innerHTML = baseHint();
+  $('hint').innerHTML = baseHint() + (scaleView && scaleNote ? ` · <b>${scaleNote}</b>` : '');
+  if (scaleView) { const r = currentResult, c = r.events[0].c; $('sheet').querySelector('svg').setAttribute('aria-label', `One parallel parking manoeuvre at 1:${r.denom}, with a cut-out ${Math.round(c.L * 1000 / r.denom)} mm car and a 2 metre scale bar`); }
   updateStats(null);
 
   if (deferOpt) {
