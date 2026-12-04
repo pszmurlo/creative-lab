@@ -289,7 +289,8 @@ async function update() {
    in one direction). Brightness counts, as it does for the camera. Red light (red well above green and blue) goes to pen 2. */
 const plot = { paper: 'A4', pitch: .8, svg: '', screen: '' };
 const PLOT_PAPERS = { A4: [297, 210], A3: [420, 297] }; // landscape
-const PLOT_TH = [56, 152, 104, 200];
+// Low enough that even 10% brightness keeps one column in four
+const PLOT_TH = [16, 112, 64, 184];
 function buildPlot() {
   const [PW, PH] = PLOT_PAPERS[plot.paper], m = 18, pitch = plot.pitch, W = src.width, H = src.height, aspect = W / H;
   let w = PW - 2 * m, h = w / aspect; const maxH = PH - 2 * m - 36;
@@ -297,6 +298,7 @@ function buildPlot() {
   const ox = (PW - w) / 2, oy = Math.max(m + 12, (PH - h - 36) / 2 + 6), cols = Math.max(1, Math.floor(w / pitch)), rh = h / H, k = state.bright / 100;
   const d = src.getContext('2d').getImageData(0, 0, W, H).data, pens = [[], []];
   for (let c = 0; c < cols; c++) {
+    const col = [[], []];
     const x = ox + (c + .5) * w / cols, sx = Math.min(W - 1, Math.floor((c + .5) / cols * W)), thr = PLOT_TH[c % 4];
     let pen = 0, start = 0;
     for (let y = 0; y <= H; y++) {
@@ -306,10 +308,13 @@ function buildPlot() {
         if (Math.max(r, g, b) * k > thr) p = r > 1.6 * Math.max(g, b, 1) ? 2 : 1;
       }
       if (p !== pen) {
-        if (pen && (y - start) * rh >= .3) pens[pen - 1].push([[x, oy + start * rh], [x, oy + y * rh]]);
+        if (pen && (y - start) * rh >= .3) col[pen - 1].push([[x, oy + start * rh], [x, oy + y * rh]]);
         pen = p; start = y;
       }
     }
+    // Plot order: down one column and up the next (a serpentine), which is close to the shortest pen-up travel
+    // for vertical strokes and costs nothing to compute, unlike nearest-neighbour search on thousands of strokes
+    for (const k of [0, 1]) pens[k].push(...(c % 2 ? col[k].reverse().map(l => l.slice().reverse()) : col[k]));
   }
   // The walk: an axis under the picture with a tick each second, numbered in the order the slices played
   const ay = oy + h + 7, labels = [], ltr = state.dir === 'ltr';
@@ -325,7 +330,7 @@ function buildPlot() {
   labels.push(...vectorText(`LIGHT BRUSH · ${title}`, ox, oy - 5, 3.4, { maxWidth: w }));
   const meta = `WALK ${(1.1 * state.dur).toFixed(1)} M IN ${state.dur} S · SHUTTER ${state.dur + 2} S · ${W} SLICES · ${cols} LINES ${pitch} MM APART`;
   labels.push(...vectorText(meta, ox, ay + 14, 2.2, { maxWidth: w }));
-  const p1 = optimizePaths(pens[0]), p2 = optimizePaths(pens[1]), lb = optimizePaths(labels);
+  const [p1, p2] = pens, lb = optimizePaths(labels);
   const path = l => 'M' + l.map(([a, b]) => `${a.toFixed(2)} ${b.toFixed(2)}`).join('L');
   const layer = (id, name, col, lines, sw) => lines.length ? `<g id="${id}" inkscape:groupmode="layer" inkscape:label="${name}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"><path d="${lines.map(path).join('')}"/></g>` : '';
   const inkMm = Math.round([...p1, ...p2].reduce((s, l) => s + Math.abs(l[1][1] - l[0][1]), 0));
