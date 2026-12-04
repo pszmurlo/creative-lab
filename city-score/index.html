@@ -29,7 +29,14 @@
            cursor: pointer; touch-action: pan-y pinch-zoom; }
   /* The ↑ North sweep scrubs with vertical drags, so the page pans sideways only there */
   canvas.sweep-sn { touch-action: pan-x pinch-zoom; }
+  canvas.radio-mode { touch-action: none; cursor: crosshair; }
   canvas.scrubbing { cursor: grabbing; }
+  .radio-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; max-width: 240px; }
+  .radio-pad button { min-block-size: 44px; padding: 6px; font-size: var(--fs-xs); }
+  .radio-pad .sp { visibility: hidden; }
+  .radio-controls button, #modeSeg button { min-block-size: 44px; }
+  .radio-level { display: grid; gap: 4px; }
+  .radio-level input[type=range] { width: 100%; min-block-size: 44px; accent-color: var(--primary); }
   /* Status lives with the map: a chip over it while loading, a panel with Retry when something fails.
      Once loaded the caption says what you'll hear, so the status line is only announced, not shown. */
   .msg:not([data-state]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -76,6 +83,33 @@
   </div>
 
   <div class="controls">
+    <fieldset><legend class="lbl">Mode</legend><div class="seg" id="modeSeg" role="group" aria-label="Playback mode"></div></fieldset>
+
+    <div class="radio-controls" id="radioControls" hidden>
+      <fieldset>
+        <legend class="lbl">Listener position (no GPS)</legend>
+        <div class="radio-pad" role="group" aria-label="Move listener on the map">
+          <span class="sp" aria-hidden="true"></span>
+          <button type="button" id="mvN" aria-label="Move north">↑ N</button>
+          <span class="sp" aria-hidden="true"></span>
+          <button type="button" id="mvW" aria-label="Move west">← W</button>
+          <button type="button" id="mvC" aria-label="Recenter listener">Center</button>
+          <button type="button" id="mvE" aria-label="Move east">→ E</button>
+          <span class="sp" aria-hidden="true"></span>
+          <button type="button" id="mvS" aria-label="Move south">↓ S</button>
+          <span class="sp" aria-hidden="true"></span>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button type="button" id="resetRoute">Reset route</button>
+        </div>
+      </fieldset>
+      <fieldset><legend class="lbl">Radio density</legend><div class="seg" id="densitySeg"></div></fieldset>
+      <div class="radio-level">
+        <label class="lbl" for="radioLevel">Output level <output id="radioLevelOut" for="radioLevel">75%</output></label>
+        <input id="radioLevel" type="range" min="0.1" max="1" step="0.05" value="0.75">
+      </div>
+    </div>
+
     <ul class="legend">
       <li>Taller building, lower note</li>
       <li>Bigger footprint, louder</li>
@@ -100,7 +134,7 @@
         <option value="320">Quarter · 640 m</option>
       </select>
     </fieldset>
-    <fieldset><legend class="lbl">Sweep</legend><div class="seg" id="sweep"></div></fieldset>
+    <fieldset id="sweepField"><legend class="lbl">Sweep</legend><div class="seg" id="sweep"></div></fieldset>
     <fieldset>
       <legend class="lbl">Scale and length</legend>
       <div class="row">
@@ -118,9 +152,12 @@
 </main>
 
 <script src="../diorama/osm.js"></script>
+<script src="radio.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-const state = { lat: 53.4329, lon: 14.5480, name: 'Szczecin', R: 200, sweep: 'we', scale: 'penta', len: 20, data: null };
+const Radio = window.CityScoreRadio;
+const state = { lat: 53.4329, lon: 14.5480, name: 'Szczecin', R: 200, sweep: 'we', scale: 'penta', len: 20, mode: 'score', data: null };
+const radio = { x: 0, y: 0, route: [[0, 0]], cache: new Map(), density: 'balanced', gain: 0.75, playing: false, nodes: null, timer: 0, step: 0, lastNarrateAt: 0 };
 
 /* ---------- Turning the map into a score ---------- */
 const SCALES = {
@@ -368,7 +405,25 @@ function draw(time = playheadTime) {
   for (const r of d.roads) { cx.lineWidth = ['primary', 'secondary', 'trunk', 'motorway'].includes(r.cls) ? 5 : 2.5; cx.beginPath(); cx.moveTo(...P(r.a)); cx.lineTo(...P(r.b)); cx.stroke(); }
   const maxH = Math.max(12, ...d.buildings.map(b => b.h));
   for (const b of d.buildings) fill(b.rings, `color-mix(in srgb, ${fg} ${Math.round(25 + 60 * Math.log(Math.max(3, b.h) / 3) / Math.log(maxH / 3))}%, ${field})`);
-  if (current && time >= 0) {
+  if (state.mode === 'radio') {
+    // Draw captured route polyline and listener position
+    if (radio.route.length > 1) {
+      cx.strokeStyle = acc; cx.lineWidth = 2.5; cx.globalAlpha = .55;
+      cx.beginPath();
+      radio.route.forEach((pt, i) => { const [px, py] = P(pt); i ? cx.lineTo(px, py) : cx.moveTo(px, py); });
+      cx.stroke();
+      cx.globalAlpha = 1;
+    }
+    const [lx, ly] = P([radio.x, radio.y]);
+    const sensePx = (Math.max(45, R * 0.35) / (2 * R)) * S;
+    cx.strokeStyle = acc; cx.lineWidth = 2; cx.setLineDash([6, 4]);
+    cx.beginPath(); cx.arc(lx, ly, sensePx, 0, Math.PI * 2); cx.stroke();
+    cx.setLineDash([]);
+    cx.fillStyle = acc; cx.beginPath(); cx.arc(lx, ly, 9, 0, Math.PI * 2); cx.fill();
+    cx.strokeStyle = field; cx.lineWidth = 2.5; cx.beginPath(); cx.arc(lx, ly, 9, 0, Math.PI * 2); cx.stroke();
+    cx.strokeStyle = fg; cx.lineWidth = 2;
+    cx.beginPath(); cx.moveTo(lx - 15, ly); cx.lineTo(lx + 15, ly); cx.moveTo(lx, ly - 15); cx.lineTo(lx, ly + 15); cx.stroke();
+  } else if (current && time >= 0) {
     // Notes light up as they ring, then fade
     for (const n of current.sc.notes) {
       const age = time - n.t;
@@ -441,7 +496,11 @@ async function rebuild() {
   if (id !== buildId) return;
   current = { sc, buf };
   $('play').disabled = $('wav').disabled = $('mid').disabled = false;
-  $('cmeta').textContent = `${sc.notes.length} notes · ${sc.ticks.length} road ticks · ${state.len} s · ${SCALES[state.scale].label}`;
+  if (state.mode === 'radio') {
+    $('cmeta').textContent = `World Radio · ${Radio.describeScene(currentScene())} · ${radio.route.length} route pts`;
+  } else {
+    $('cmeta').textContent = `${sc.notes.length} notes · ${sc.ticks.length} road ticks · ${state.len} s · ${SCALES[state.scale].label}`;
+  }
   status(`${sc.notes.length} buildings ring, ${state.data.buildings.length} pieces mapped.`);
   draw();
 }
@@ -469,9 +528,238 @@ function stop() {
   cancelAnimationFrame(raf); $('play').setAttribute('aria-pressed', 'false');
   playheadTime = -1; lastScrubStep = -1; draw();
 }
-$('play').onclick = () => src ? stop() : play();
+function currentScene() {
+  return Radio.sampleSpatialScene(state.data, radio.x, radio.y, radio.cache);
+}
+
+function syncRadioAudioParams(scene) {
+  if (!radio.nodes || !actx) return;
+  const t = actx.currentTime;
+  const g = radio.gain;
+  radio.nodes.master.gain.setTargetAtTime(g, t, 0.06);
+  radio.nodes.panner.pan.setTargetAtTime(scene.stereoPan, t, 0.08);
+  radio.nodes.parkGain.gain.setTargetAtTime(0.085 * Math.min(1, scene.greenCoverage * 1.6 + 0.04), t, 0.12);
+  radio.nodes.waterGain.gain.setTargetAtTime(0.075 * Math.min(1, scene.waterCoverage * 1.7 + 0.03), t, 0.12);
+  radio.nodes.parkLp.frequency.setTargetAtTime(380 + scene.greenCoverage * 420, t, 0.12);
+  radio.nodes.waterBp.frequency.setTargetAtTime(900 + scene.waterCoverage * 750, t, 0.12);
+}
+
+function triggerRadioStep() {
+  if (!radio.playing || !state.data || !actx || !radio.nodes) return;
+  const scene = currentScene();
+  syncRadioAudioParams(scene);
+  const sc = SCALES[state.scale].steps;
+  const stepIdx = radio.step++;
+
+  // Bounded pitched building voice
+  const prob = radio.density === 'calm' ? 0.55 : radio.density === 'lively' ? 0.92 : 0.75;
+  if (scene.buildingCount > 0 && ((stepIdx * 37) % 100) / 100 < prob) {
+    const v = Radio.pickRadioVoice(scene, sc, stepIdx);
+    const t = actx.currentTime;
+    const g = actx.createGain(), p = actx.createStereoPanner(), lp = actx.createBiquadFilter();
+    p.pan.value = v.pan;
+    lp.type = 'lowpass'; lp.frequency.value = v.cutoffHz;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.18 * v.vel * radio.gain, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + v.dur);
+    const osc = actx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.value = hz(v.midi);
+    osc.connect(lp).connect(g).connect(p).connect(liveBus);
+    osc.onended = () => { try { osc.disconnect(); lp.disconnect(); g.disconnect(); p.disconnect(); } catch {} };
+    osc.start(t);
+    osc.stop(t + v.dur + 0.04);
+  }
+
+  // Bounded road pulse tick
+  if (scene.roadProximity > 0.25 && stepIdx % 2 === 0 && radio.nodes.tickBuf) {
+    const t = actx.currentTime;
+    const srcTick = actx.createBufferSource();
+    srcTick.buffer = radio.nodes.tickBuf;
+    const hp = actx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 3200 + scene.roadProximity * 3500;
+    const g = actx.createGain();
+    g.gain.value = 0.1 * scene.roadProximity * radio.gain;
+    srcTick.connect(hp).connect(g).connect(liveBus);
+    srcTick.onended = () => { try { srcTick.disconnect(); hp.disconnect(); g.disconnect(); } catch {} };
+    srcTick.start(t);
+  }
+}
+
+function startRadio() {
+  if (!state.data) return;
+  stop();
+  const ac = ensureAudio();
+  const sc = SCALES[state.scale].steps;
+  const rootMidi = 45 + sc[0];
+  const master = ac.createGain(); master.gain.value = radio.gain;
+  const panner = ac.createStereoPanner();
+  master.connect(panner).connect(liveBus);
+
+  const parkGain = ac.createGain(); parkGain.gain.value = 0.001;
+  const parkLp = ac.createBiquadFilter(); parkLp.type = 'lowpass'; parkLp.frequency.value = 480;
+  parkLp.connect(parkGain).connect(master);
+  const pOsc1 = ac.createOscillator(); pOsc1.type = 'triangle'; pOsc1.frequency.value = hz(rootMidi - 12);
+  const pOsc2 = ac.createOscillator(); pOsc2.type = 'triangle'; pOsc2.frequency.value = hz(rootMidi - 5); pOsc2.detune.value = 5;
+  pOsc1.connect(parkLp); pOsc2.connect(parkLp);
+
+  const waterGain = ac.createGain(); waterGain.gain.value = 0.001;
+  const waterBp = ac.createBiquadFilter(); waterBp.type = 'bandpass'; waterBp.frequency.value = 1100; waterBp.Q.value = 0.8;
+  waterBp.connect(waterGain).connect(master);
+  const wOsc1 = ac.createOscillator(); wOsc1.type = 'sine'; wOsc1.frequency.value = hz(rootMidi);
+  const wOsc2 = ac.createOscillator(); wOsc2.type = 'sine'; wOsc2.frequency.value = hz(rootMidi + 7); wOsc2.detune.value = -4;
+  wOsc1.connect(waterBp); wOsc2.connect(waterBp);
+
+  const tickBuf = ac.createBuffer(1, Math.ceil(ac.sampleRate * 0.04), ac.sampleRate);
+  const td = tickBuf.getChannelData(0);
+  let seed = 11;
+  for (let i = 0; i < td.length; i++) td[i] = (((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1) * (1 - i / td.length) ** 3;
+
+  for (const o of [pOsc1, pOsc2, wOsc1, wOsc2]) o.start();
+  radio.nodes = { master, panner, parkGain, parkLp, waterGain, waterBp, oscs: [pOsc1, pOsc2, wOsc1, wOsc2], tickBuf };
+  radio.playing = true;
+  radio.step = 0;
+  syncRadioAudioParams(currentScene());
+  const ms = radio.density === 'calm' ? 380 : radio.density === 'lively' ? 180 : 260;
+  radio.timer = setInterval(triggerRadioStep, ms);
+  triggerRadioStep();
+  $('play').setAttribute('aria-pressed', 'true');
+  draw();
+}
+
+function stopRadio() {
+  if (radio.timer) { clearInterval(radio.timer); radio.timer = 0; }
+  if (radio.nodes) {
+    for (const o of radio.nodes.oscs) { try { o.stop(); o.disconnect(); } catch {} }
+    for (const n of [radio.nodes.parkLp, radio.nodes.parkGain, radio.nodes.waterBp, radio.nodes.waterGain, radio.nodes.master, radio.nodes.panner]) {
+      try { n.disconnect(); } catch {}
+    }
+    radio.nodes = null;
+  }
+  radio.playing = false;
+  $('play').setAttribute('aria-pressed', 'false');
+}
+
+async function renderRadioRoute(lenSec) {
+  const rate = 44100, tail = 1.5, ctx = new OfflineAudioContext(2, Math.ceil((lenSec + tail) * rate), rate);
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.connect(ctx.destination);
+  const dry = ctx.createGain(); dry.gain.value = .8; dry.connect(comp);
+  const verb = ctx.createConvolver(); verb.buffer = reverbIR(ctx, 1.8);
+  const wet = ctx.createGain(); wet.gain.value = .28; verb.connect(wet).connect(comp);
+  const bus = ctx.createGain(); bus.connect(dry); bus.connect(verb);
+
+  const sc = SCALES[state.scale].steps;
+  const rootMidi = 45 + sc[0];
+  const stepSec = radio.density === 'calm' ? 0.38 : radio.density === 'lively' ? 0.18 : 0.26;
+  const steps = Math.max(4, Math.floor(lenSec / stepSec));
+
+  const parkGain = ctx.createGain(); parkGain.gain.setValueAtTime(0, 0);
+  const parkLp = ctx.createBiquadFilter(); parkLp.type = 'lowpass'; parkLp.frequency.value = 500;
+  parkLp.connect(parkGain).connect(bus);
+  for (const m of [rootMidi - 12, rootMidi - 5]) {
+    const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = hz(m);
+    o.connect(parkLp); o.start(0); o.stop(lenSec + 0.8);
+  }
+  const waterGain = ctx.createGain(); waterGain.gain.setValueAtTime(0, 0);
+  const waterBp = ctx.createBiquadFilter(); waterBp.type = 'bandpass'; waterBp.frequency.value = 1150; waterBp.Q.value = 0.8;
+  waterBp.connect(waterGain).connect(bus);
+  for (const m of [rootMidi, rootMidi + 7]) {
+    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = hz(m);
+    o.connect(waterBp); o.start(0); o.stop(lenSec + 0.8);
+  }
+
+  for (let i = 0; i < steps; i++) {
+    const t = i * stepSec;
+    const [rx, ry] = Radio.interpolateRoute(radio.route, i / Math.max(1, steps - 1));
+    const scene = Radio.sampleSpatialScene(state.data, rx, ry, radio.cache);
+    parkGain.gain.linearRampToValueAtTime(0.08 * Math.min(1, scene.greenCoverage * 1.6 + 0.04), t + 0.04);
+    waterGain.gain.linearRampToValueAtTime(0.07 * Math.min(1, scene.waterCoverage * 1.7 + 0.03), t + 0.04);
+    if (scene.buildingCount > 0) {
+      const v = Radio.pickRadioVoice(scene, sc, i);
+      const g = ctx.createGain(), p = ctx.createStereoPanner(), lp = ctx.createBiquadFilter();
+      p.pan.value = v.pan; lp.type = 'lowpass'; lp.frequency.value = v.cutoffHz;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.2 * v.vel, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + v.dur);
+      const osc = ctx.createOscillator(); osc.type = 'triangle'; osc.frequency.value = hz(v.midi);
+      osc.connect(lp).connect(g).connect(p).connect(bus);
+      osc.start(t); osc.stop(t + v.dur + 0.05);
+    }
+  }
+  parkGain.gain.linearRampToValueAtTime(0, lenSec + 0.4);
+  waterGain.gain.linearRampToValueAtTime(0, lenSec + 0.4);
+  return ctx.startRendering();
+}
+
+function moveListener(nx, ny, announce = true) {
+  if (!state.data) return;
+  const R = state.data.R;
+  radio.x = Math.max(-R, Math.min(R, nx));
+  radio.y = Math.max(-R, Math.min(R, ny));
+  Radio.appendRoutePoint(radio.route, radio.x, radio.y, 120);
+  const scene = currentScene();
+  syncRadioAudioParams(scene);
+  const now = performance.now();
+  if (announce && now - radio.lastNarrateAt > 280) {
+    radio.lastNarrateAt = now;
+    const desc = Radio.describeScene(scene);
+    $('cmeta').textContent = `World Radio · ${desc} · ${radio.route.length} route pts`;
+    if (!$('msg').dataset.state) $('status').textContent = `Listener at (${Math.round(radio.x)} m, ${Math.round(radio.y)} m): ${desc}.`;
+  }
+  draw();
+}
+
+function setMode(nextMode) {
+  const m = nextMode === 'radio' ? 'radio' : 'score';
+  if (state.mode === m && $('modeSeg').children.length) return;
+  stop();
+  stopRadio();
+  state.mode = m;
+  syncControls();
+  persist();
+  if (state.data) {
+    if (m === 'radio') {
+      const scene = currentScene();
+      $('cmeta').textContent = `World Radio · ${Radio.describeScene(scene)} · ${radio.route.length} route pts`;
+      $('hint').textContent = 'Drag or click the map, use arrow keys (Shift for larger steps), or the directional buttons to move the listener. Press Play to hear the live spatial mix.';
+      cv.setAttribute('aria-label', 'World Radio listener map');
+    } else if (current) {
+      $('cmeta').textContent = `${current.sc.notes.length} notes · ${current.sc.ticks.length} road ticks · ${state.len} s · ${SCALES[state.scale].label}`;
+      $('hint').innerHTML = 'Click or tap a building to pluck it. Drag along the sweep<span class="kbd-hint"> or use ← →</span> to scrub<span class="kbd-hint">; Enter plucks at the playhead</span>.';
+      cv.setAttribute('aria-label', 'Playhead');
+    }
+  }
+  draw();
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && radio.playing) stopRadio();
+});
+
+$('play').onclick = () => {
+  if (state.mode === 'radio') {
+    radio.playing ? stopRadio() : startRadio();
+  } else {
+    src ? stop() : play();
+  }
+};
 const fileSlug = () => (state.name || 'place').toLowerCase().replace(/[^a-z0-9]+/g, '-');
-$('wav').onclick = () => {
+$('wav').onclick = async () => {
+  if (state.mode === 'radio') {
+    if (!state.data) return;
+    $('wav').disabled = true;
+    status('Rendering World Radio route WAV…', 'loading');
+    try {
+      const buf = await renderRadioRoute(state.len);
+      const a = document.createElement('a'); a.href = URL.createObjectURL(wavBlob(buf, state.len + 1));
+      a.download = `city-score-radio-${fileSlug()}.wav`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      status('Exported World Radio route WAV.');
+    } finally {
+      $('wav').disabled = false;
+    }
+    return;
+  }
   const a = document.createElement('a'); a.href = URL.createObjectURL(wavBlob(current.buf, state.len + 3));
   a.download = `city-score-${fileSlug()}.wav`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 };
@@ -521,11 +809,24 @@ function scrubTo(tNorm, { seekAudio = false, pluckStep = true } = {}) {
 cv.addEventListener('pointerdown', e => {
   if (ptr || !e.isPrimary || !state.data) return;
   if (e.pointerType === 'mouse' && e.button !== 0) return;
+  if (state.mode === 'radio') {
+    ptr = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: scrollX, sy: scrollY, type: e.pointerType, scrubbing: true };
+    cv.classList.add('scrubbing');
+    try { cv.setPointerCapture(e.pointerId); } catch {}
+    const [lx, ly] = clientToLocal(e);
+    moveListener(lx, ly);
+    return;
+  }
   ptr = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: scrollX, sy: scrollY, type: e.pointerType, scrubbing: false };
   if (e.pointerType === 'mouse') { try { cv.setPointerCapture(e.pointerId); } catch {} }
 });
 cv.addEventListener('pointermove', e => {
   if (!ptr || e.pointerId !== ptr.id || !state.data) return;
+  if (state.mode === 'radio') {
+    const [lx, ly] = clientToLocal(e);
+    moveListener(lx, ly);
+    return;
+  }
   const dx = e.clientX - ptr.x, dy = e.clientY - ptr.y, dist = Math.hypot(dx, dy);
   if (!ptr.scrubbing) {
     if (Math.abs(scrollY - ptr.sy) >= 4 || Math.abs(scrollX - ptr.sx) >= 4) { ptr = null; return; }
@@ -541,6 +842,7 @@ cv.addEventListener('pointermove', e => {
 function endPtr(e, cancelled) {
   if (!ptr || e.pointerId !== ptr.id) return;
   const p = ptr; ptr = null; cv.classList.remove('scrubbing');
+  if (state.mode === 'radio') return;
   if (cancelled || !state.data) return;
   const scrolled = Math.abs(scrollY - p.sy) >= 4 || Math.abs(scrollX - p.sx) >= 4;
   if (p.scrubbing) {
@@ -554,6 +856,16 @@ function endPtr(e, cancelled) {
 cv.addEventListener('pointerup', e => endPtr(e, false));
 cv.addEventListener('pointercancel', e => endPtr(e, true));
 cv.addEventListener('keydown', e => {
+  if (state.mode === 'radio') {
+    if (!state.data) return;
+    const step = e.shiftKey ? 32 : 12;
+    if (e.key === 'ArrowUp') { e.preventDefault(); moveListener(radio.x, radio.y + step); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); moveListener(radio.x, radio.y - step); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); moveListener(radio.x - step, radio.y); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); moveListener(radio.x + step, radio.y); }
+    else if (e.key === 'Home') { e.preventDefault(); moveListener(0, 0); }
+    return;
+  }
   if (!current) return;
   const stepT = (e.shiftKey ? 4 : 1) / GRID;
   const curT = playheadTime >= 0 ? playheadTime / state.len : 0;
@@ -614,6 +926,7 @@ function parseHash(hashStr) {
       sweep: Object.hasOwn(SWEEPS, p.get('s')) ? p.get('s') : null,
       scale: Object.hasOwn(SCALES, p.get('k')) ? p.get('k') : null,
       len: LENGTHS.includes(l) ? l : null,
+      mode: p.get('m') === 'radio' ? 'radio' : null,
     };
   }
   const parts = raw.split(',');
@@ -637,12 +950,46 @@ for (const [k, v] of Object.entries(SWEEPS)) {
   const b = document.createElement('button'); b.type = 'button'; b.textContent = v; b.title = SWEEP_TITLES[k]; b.dataset.v = k;
   b.onclick = () => { state.sweep = k; syncControls(); persist(); rebuild(); }; $('sweep').append(b);
 }
+for (const [k, label] of [['score', 'Score'], ['radio', 'World Radio']]) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.dataset.v = k;
+  b.onclick = () => setMode(k); $('modeSeg').append(b);
+}
+for (const [k, label] of [['calm', 'Calm'], ['balanced', 'Balanced'], ['lively', 'Lively']]) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.dataset.v = k;
+  b.onclick = () => {
+    radio.density = k;
+    syncControls();
+    if (radio.playing) { stopRadio(); startRadio(); }
+  };
+  $('densitySeg').append(b);
+}
+$('mvN').onclick = () => moveListener(radio.x, radio.y + 20);
+$('mvS').onclick = () => moveListener(radio.x, radio.y - 20);
+$('mvW').onclick = () => moveListener(radio.x - 20, radio.y);
+$('mvE').onclick = () => moveListener(radio.x + 20, radio.y);
+$('mvC').onclick = () => moveListener(0, 0);
+$('resetRoute').onclick = () => { radio.route = [[radio.x, radio.y]]; draw(); if (!$('msg').dataset.state) $('status').textContent = 'Route reset to current listener position.'; };
+$('radioLevel').oninput = e => {
+  radio.gain = Number(e.target.value);
+  $('radioLevelOut').textContent = `${Math.round(radio.gain * 100)}%`;
+  if (radio.playing && state.data) syncRadioAudioParams(currentScene());
+};
 function syncControls() {
+  $('modeSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.mode)));
+  $('densitySeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === radio.density)));
+  $('radioControls').hidden = state.mode !== 'radio';
+  $('sweepField').hidden = state.mode === 'radio';
+  $('mid').hidden = state.mode === 'radio';
   $('sweep').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.sweep)));
   $('scale').value = state.scale; $('length').value = state.len; $('radius').value = state.R;
-  cv.classList.toggle('sweep-sn', state.sweep === 'sn');
+  cv.classList.toggle('sweep-sn', state.mode === 'score' && state.sweep === 'sn');
+  cv.classList.toggle('radio-mode', state.mode === 'radio');
 }
-function persist() { history.replaceState(null, '', '#' + new URLSearchParams({ lat: state.lat.toFixed(5), lon: state.lon.toFixed(5), r: state.R, n: state.name, s: state.sweep, k: state.scale, l: state.len })); }
+function persist() {
+  const q = { lat: state.lat.toFixed(5), lon: state.lon.toFixed(5), r: state.R, n: state.name, s: state.sweep, k: state.scale, l: state.len };
+  if (state.mode === 'radio') q.m = 'radio';
+  history.replaceState(null, '', '#' + new URLSearchParams(q));
+}
 let loadId = 0;
 // opts: sweep/scale/len from a shared link; committed with the place only once it loads
 async function go(lat, lon, name, R = state.R, opts = {}) {
@@ -651,7 +998,11 @@ async function go(lat, lon, name, R = state.R, opts = {}) {
     const data = await loadArea(lat, lon, R);
     if (id !== loadId) return;
     Object.assign(state, { lat, lon, name, R, data,
-      sweep: opts.sweep ?? state.sweep, scale: opts.scale ?? state.scale, len: opts.len ?? state.len });
+      sweep: opts.sweep ?? state.sweep, scale: opts.scale ?? state.scale, len: opts.len ?? state.len,
+      mode: opts.mode ?? state.mode });
+    radio.cache.clear();
+    radio.x = 0; radio.y = 0; radio.route = [[0, 0]];
+    if (radio.playing) stopRadio();
     syncControls();
     $('cname').textContent = name;
     persist();
@@ -686,7 +1037,7 @@ function applyHash(fallback) {
   if (p) {
     syncControls(); // the size select shows the link's size while it loads; the rest follows once it has loaded
     $('radius').value = p.R;
-    go(p.lat, p.lon, p.name, p.R, { sweep: p.sweep, scale: p.scale, len: p.len });
+    go(p.lat, p.lon, p.name, p.R, { sweep: p.sweep, scale: p.scale, len: p.len, mode: p.mode });
   } else if (fallback) {
     syncControls(); updateBridge(); go(state.lat, state.lon, state.name, state.R);
   }
