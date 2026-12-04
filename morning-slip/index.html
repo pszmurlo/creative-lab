@@ -74,6 +74,7 @@
     <fieldset class="checks">
       <legend class="lbl">On the slip</legend>
       <label><input type="checkbox" data-s="weather" checked> Weather</label>
+      <label><input type="checkbox" data-s="sun" checked> Today's sun</label>
       <label><input type="checkbox" data-s="tasks" checked> Today's tasks</label>
       <p class="src" id="tasksrc"><a href="../daily/">Add today's tasks in Daily Page</a></p>
       <label><input type="checkbox" data-s="habits" checked> Tap Log streaks</label>
@@ -135,6 +136,7 @@
 </dialog>
 
 <script src="../shared-hour/hours.js"></script>
+<script src="../shared/solar.js"></script>
 <script src="brief.js"></script>
 <script src="screen.js"></script>
 <script>
@@ -142,7 +144,7 @@ const $ = id => document.getElementById(id);
 const { store, pad2, hhmm, dayKey, sky, getPlace, promptFor } = Brief;
 const savedCfg = store.get('morning-slip', {});
 const cfg = Object.assign({ paper: savedCfg.paper == 80 ? 80 : 58 }, {
-  sections: Object.assign({ weather: true, tasks: true, habits: true, shared: true, prompt: true }, savedCfg.sections),
+  sections: Object.assign({ weather: true, sun: true, tasks: true, habits: true, shared: true, prompt: true }, savedCfg.sections),
 });
 // Merge into what is stored, so the city (kept by Brief) and anything another tab wrote survive
 const save = () => store.set('morning-slip', { ...store.get('morning-slip', {}), paper: cfg.paper, sections: cfg.sections });
@@ -242,6 +244,9 @@ function layout(data, c) {
     } else text(data.weatherErr || 'Set a city for the weather.', 14);
   }
 
+  // Today's sun: its height through the day at the slip's place, with the year's extremes for scale
+  if (cfg.sections.sun) { rule(); drawSun(x, data.place || Brief.DEFAULT_PLACE, now, W, M, k, () => y, v => { y = v; }, text, font); }
+
   // Today's tasks from Daily Page (1-bit tear-off checkbox block; skipped gracefully if none)
   if (cfg.sections.tasks && data.tasks.length) {
     rule();
@@ -319,6 +324,52 @@ function layout(data, c) {
   y += M;
   return Math.ceil(y);
 }
+/* The sun on the slip. Clock times are the browser's (the slip prints where you are); mer is that clock's
+   meridian, so summer time is already in it. Altitude runs on a fixed scale for the place, from the deepest
+   midwinter midnight to the highest midsummer noon, so a winter slip looks low next to a June one. */
+function drawSun(x, place, now, W, M, k, getY, setY, text, font) {
+  const { lat, lon } = place, mer = -now.getTimezoneOffset() / 4;
+  const doyOf = d => Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 0)) / 864e5);
+  const doy = doyOf(now), today = Solar.sunTimes(lat, lon, mer, doy), yday = Solar.sunTimes(lat, lon, mer, doy - 1 || 365);
+  const dur = m => `${Math.floor(m / 60)}H ${pad2(Math.round(m % 60))}M`;
+  text('TODAY\'S SUN', 15, { wt: 700 });
+  font(13, 'Space Mono', 700); x.textAlign = 'right';
+  x.fillText((place.name || '').toUpperCase().slice(0, W > 400 ? 24 : 14), W - M, getY()); x.textAlign = 'left';
+  if (today.polar) text(today.polar === 'day' ? 'MIDNIGHT SUN' : 'POLAR NIGHT', 40, { fam: 'Anton', lh: 1.1 });
+  else {
+    text(`↑${hhmm(Math.round(today.rise))}  ↓${hhmm(Math.round(today.set))}`, 34, { fam: 'Anton', lh: 1.15 });
+    const d = Math.round((today.length - yday.length) * 60), sign = d > 0 ? '+' : d < 0 ? '−' : '±';
+    text(`${dur(today.length)} OF DAYLIGHT, ${sign}${Math.floor(Math.abs(d) / 60)}M ${pad2(Math.abs(d) % 60)}S ON YESTERDAY`, 12.5);
+  }
+  const peak = Math.round(today.noonAlt);   // signed: in polar night the noon sun stays below the horizon
+  text(`HIGHEST ${peak < 0 ? '−' + -peak : peak}° AT ${hhmm(Math.round(today.noon))}`, 12.5);
+
+  // The curve: 00–24 across the slip
+  const top = getY() + 12 * k, gh = 92 * k, gx = M, gw = W - 2 * M;
+  const span = Math.min(90, 90 - Math.abs(lat) + 23.44);   // highest the sun ever gets here; the same depth below
+  const py = alt => top + gh / 2 - alt / span * gh / 2, px = m => gx + gw * m / 1440;
+  const curve = d => { const pts = []; for (let m = 0; m <= 1440; m += 10) pts.push([px(m), py(Solar.solarPos(lat, lon, mer, d, m).alt)]); return pts; };
+  const path = pts => { x.beginPath(); pts.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); };
+  // Daylight: a hatch between the curve and the horizon
+  const pts = curve(doy), h0 = py(0);
+  x.save(); path(pts); x.lineTo(px(1440), h0); x.lineTo(px(0), h0); x.closePath(); x.clip();
+  x.beginPath(); x.rect(gx, top, gw, h0 - top); x.clip();
+  x.lineWidth = 1.6 * k; x.beginPath();
+  for (let s = -gh; s < gw + gh; s += 6 * k) { x.moveTo(gx + s, h0); x.lineTo(gx + s + gh, h0 - gh); }
+  x.stroke(); x.restore();
+  // The year's extremes, dashed: midsummer and midwinter (whichever hemisphere)
+  x.setLineDash([3 * k, 4 * k]); x.lineWidth = 1.5 * k;
+  for (const d of [172, 355]) { path(curve(d)); x.stroke(); }
+  x.setLineDash([]);
+  x.lineWidth = 3.5 * k; path(pts); x.stroke();
+  x.lineWidth = 2 * k; x.beginPath(); x.moveTo(gx, h0); x.lineTo(gx + gw, h0); x.stroke();
+  // Now: a dot on the curve
+  const nm = now.getHours() * 60 + now.getMinutes(), na = Solar.solarPos(lat, lon, mer, doy, nm).alt;
+  x.beginPath(); x.arc(px(nm), py(na), 5 * k, 0, 2 * Math.PI); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 2.5 * k; x.stroke(); x.fillStyle = '#000';
+  font(12); [0, 6, 12, 18, 24].forEach(hr => { x.textAlign = hr === 0 ? 'left' : hr === 24 ? 'right' : 'center'; x.fillText(pad2(hr % 24 === 0 && hr ? 24 : hr), px(hr * 60), top + gh + 14 * k); });
+  setY(top + gh + 16 * k);
+  text('dashed: the longest and shortest days of the year', 11, { align: 'center' });
+}
 function drawIcon(x, kind, ox, oy, s, k) {
   x.save(); x.translate(ox, oy); x.lineWidth = 4 * k; x.lineCap = 'round'; x.lineJoin = 'round';
   const sun = (cx, cy, r) => { x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.stroke(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; x.beginPath(); x.moveTo(cx + Math.cos(a) * r * 1.45, cy + Math.sin(a) * r * 1.45); x.lineTo(cx + Math.cos(a) * r * 1.85, cy + Math.sin(a) * r * 1.85); x.stroke(); } };
@@ -362,7 +413,13 @@ async function paint(data) {
   const tasksAlt = data.tasks.length ? `, ${data.tasks.length} task${data.tasks.length === 1 ? '' : 's'}` : '';
   const n = data.tasks.length;
   $('tasksrc').firstElementChild.textContent = n ? `${n} task${n === 1 ? '' : 's'} from Daily Page · edit` : "Add today's tasks in Daily Page";
-  $('out').alt = `Receipt for ${new Date().toDateString()}${data.weather ? `, ${Math.round(data.weather.min)} to ${Math.round(data.weather.max)} degrees in ${data.place.name}` : ''}${tasksAlt}, ${data.habits.length} habits${sharedAlt}.`;
+  let sunAlt = '';
+  if (cfg.sections.sun) {
+    const pl = data.place || Brief.DEFAULT_PLACE, n = new Date(), doy = Math.floor((Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) - Date.UTC(n.getFullYear(), 0, 0)) / 864e5);
+    const st = Solar.sunTimes(pl.lat, pl.lon, -n.getTimezoneOffset() / 4, doy);
+    sunAlt = st.polar ? (st.polar === 'day' ? ', midnight sun' : ', polar night') : `, sunrise ${hhmm(Math.round(st.rise))} and sunset ${hhmm(Math.round(st.set))} in ${pl.name}`;
+  }
+  $('out').alt = `Receipt for ${new Date().toDateString()}${sunAlt}${data.weather ? `, ${Math.round(data.weather.min)} to ${Math.round(data.weather.max)} degrees in ${data.place.name}` : ''}${tasksAlt}, ${data.habits.length} habits${sharedAlt}.`;
   const mm = cfg.paper == 80 ? 72 : 48; // printable width
   document.documentElement.style.setProperty('--print-w', mm + 'mm');
   $('pagesize').textContent = `@page { size: ${cfg.paper}mm ${Math.ceil(canvas.height / canvas.width * mm) + 10}mm; margin: 0 ${(cfg.paper - mm) / 2}mm; }`;

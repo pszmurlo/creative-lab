@@ -51,11 +51,20 @@
   /* A .pick: the selected shot gets lab.css's ink border, 2px clear of the photo so it reads on dark shots and on dark paper */
   .shots button { flex: none; padding: 2px; border: 2px solid transparent; background: none; }
   .shots img { display: block; height: 150px; width: auto; image-rendering: pixelated; }
-  #printout { display: none; }
+  /* Moving photo: the composite behind its sliding mask, black like the stage and the mask's ink */
+  .mov-stage { background: #000; display: grid; place-items: center; margin-top: 4px; }
+  /* Kept near print scale so the slits stay fine enough for the eye to blend, as on paper */
+  .mov-stage canvas { display: block; width: min(100%, 360px); height: auto; image-rendering: pixelated; }
+  #moving .row { margin-top: 12px; }
+  #moving .row label { flex: 1 1 160px; margin: 0; }
+  #printout, #maskout { display: none; }
   @media print {
     body { background: #fff; }
     .wrap { display: none; }
     #printout { display: block; width: var(--print-w); image-rendering: pixelated; }
+    body.mask-print #printout { display: none; }
+    body.mask-print #maskout { display: grid; grid-template-columns: repeat(2, max-content); gap: 12mm 16mm; }
+    #maskout svg { display: block; }
   }
 </style>
 <style id="pagesize"></style>
@@ -75,6 +84,7 @@
     <div class="shutter">
       <button type="button" class="primary" id="snap">Take photo <span class="kbd-hint">(Space)</span></button>
       <button type="button" id="strip">Photo strip ×4 <span class="kbd-hint">(P)</span></button>
+      <button type="button" id="move">Moving photo <span class="kbd-hint">(M)</span></button>
       <button type="button" id="scan" aria-describedby="scan-tip">Finish-line scan</button>
     </div>
     <p class="note" id="scan-tip">For a finish-line portrait, move across the center of the frame during the four-second scan.</p>
@@ -110,11 +120,26 @@
       <button type="button" id="print" disabled>Print</button>
       <button type="button" id="save" disabled>Save PNG</button>
     </div>
+    <section id="moving" hidden aria-labelledby="moving-h">
+      <h2 class="lbl" id="moving-h">Moving photo</h2>
+      <div class="mov-stage frame"><canvas id="movview" role="img" aria-label="Moving photo behind its mask"></canvas></div>
+      <div class="row">
+        <label class="lbl">Slide the mask <input type="range" id="slide" min="0" max="23" value="0" step="1"></label>
+        <label class="lbl">Slit <select id="slit"><option value="4">0.5 mm</option><option value="6" selected>0.75 mm</option><option value="8">1 mm</option></select></label>
+      </div>
+      <div class="shutter">
+        <button type="button" id="play" aria-pressed="true">Auto-slide</button>
+        <button type="button" id="maskprint">Print mask</button>
+        <button type="button" id="masksave">Save mask SVG</button>
+      </div>
+      <p class="note">Four frames share the receipt in thin columns. Print the receipt, then print the mask on clear transparency film at 100% (check its 40 mm scale). Lay the mask over the photo with the ticks lined up and slide it sideways: each slit width shows the next frame.</p>
+    </section>
     <p class="note">Print sends the selected shot at true width to a receipt printer set up as a normal printer; for phone-app printers, save the PNG, which is already 1-bit at 203 dpi.</p>
     <p class="credit">Error diffusion after Floyd and Steinberg (1976) and Bill Atkinson's MacPaint dither.</p>
   </div>
 </main>
 <img id="printout" alt="">
+<div id="maskout" aria-hidden="true"></div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -334,6 +359,120 @@ async function takeStrip() {
   addShot(c, 'strip');
   setBusy(false);
 }
+/* ---------- Moving photo: a scanimation on a receipt ----------
+   Four frames shot in about a second are cut into columns one slit wide and interleaved, so column c shows frame c mod 4.
+   A mask of black bars three slits wide with one clear slit, printed on transparency, shows one frame at a time;
+   sliding it by one slit steps to the next frame. At 203 dpi a dot is 0.125 mm, so a 6-dot slit is 0.75 mm. */
+const DOT_MM = 25.4 / 203, MOV_N = 4;
+const zoomCanvas = document.createElement('canvas');
+async function takeMoving() {
+  if (state.busy) return; setBusy(true);
+  // Fix the size now: Paper and Shape stay live during the burst, and every frame must match for interleaving
+  const frames = [], [W, H] = size();
+  if (!state.photo) { say('get ready to move: four frames in about a second'); await countdown(3); }
+  for (let k = 0; k < MOV_N; k++) {
+    if (k && !state.photo) await sleep(300);
+    drawSource(performance.now(), W, H, state.live && video.videoWidth > 0);
+    // A still photo can't move, so its frames push in slowly instead: 0, 4, 8 and 12% closer
+    if (state.photo && k) {
+      const z = 1 + k * .04;
+      zoomCanvas.width = W; zoomCanvas.height = H; zoomCanvas.getContext('2d').drawImage(src, 0, 0);
+      sctx.drawImage(zoomCanvas, W * (1 - 1 / z) / 2, H * (1 - 1 / z) / 2, W / z, H / z, 0, 0, W, H);
+    }
+    const f = ditherCanvas(sctx); flash(); paint(vctx, f); frames.push(f);
+  }
+  await fontsReady;
+  const shot = { kind: 'moving', frames, slit: +$('slit').value, header: ($('header').value.trim() || 'MOVING PHOTO').toUpperCase(), at: new Date() };
+  buildMoving(shot);
+  state.shots.unshift(shot); state.pick = 0; renderShots();
+  say(state.photo ? 'moving photo made from a still: it slowly zooms in · use the camera for real motion' : 'moving photo ready · slide the mask under Your shots');
+  if (matchMedia('(max-width: 860px)').matches) $('moving').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  setBusy(false);
+}
+function interleave(frames, slit) {
+  const { W, H } = frames[0], bits = new Uint8Array(W * H);
+  for (let x = 0; x < W; x++) { const fb = frames[Math.floor(x / slit) % MOV_N].bits; for (let y = 0; y < H; y++) bits[y * W + x] = fb[y * W + x]; }
+  return { bits, W, H };
+}
+// Ticks one pitch apart under the photo, at the start of each frame-1 column, repeated on the mask: line them up to see frame 1
+function pitchTicks(x, W, y, slit, h) { for (let c = 0; c < W; c += slit * MOV_N) x.fillRect(c, y, Math.min(2, W - c), h); }
+function buildMoving(shot) {
+  const comp = frameToCanvas(interleave(shot.frames, shot.slit)), W = comp.width, H = comp.height;
+  const head = Math.round(W * .17), tick = 10, foot = Math.round(W * .2);
+  const c = document.createElement('canvas'); c.width = W; c.height = head + tick + H + tick + foot;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, c.height); x.fillStyle = '#000';
+  let hsz = Math.round(head * .6);
+  x.font = `400 ${hsz}px ${FONTS.display}`;
+  while (x.measureText(shot.header).width > W - 16 && hsz > 18) { hsz -= 2; x.font = `400 ${hsz}px ${FONTS.display}`; }
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(shot.header, W / 2, head / 2);
+  pitchTicks(x, W, head, shot.slit, tick - 3);
+  x.drawImage(comp, 0, head + tick);
+  pitchTicks(x, W, head + tick + H + 3, shot.slit, tick - 3);
+  x.font = `700 ${Math.round(W * .036)}px ${FONTS.mono}`;
+  x.fillText('LAY THE MASK ON, TICKS TO TICKS,', W / 2, head + 2 * tick + H + foot * .24);
+  x.fillText('AND SLIDE IT SIDEWAYS →', W / 2, head + 2 * tick + H + foot * .46);
+  x.font = `400 ${Math.round(W * .03)}px ${FONTS.mono}`;
+  const when = new Intl.DateTimeFormat(navigator.language || 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(shot.at).toUpperCase();
+  x.fillText(`${when} · SLIT ${(shot.slit * DOT_MM).toFixed(2)} MM`, W / 2, head + 2 * tick + H + foot * .74);
+  const img = x.getImageData(0, 0, W, c.height), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const v = d[i] < 128 ? 0 : 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+  x.putImageData(img, 0, 0);
+  Object.assign(shot, { canvas: c, comp, url: c.toDataURL('image/png') });
+}
+// The mask at true size in mm: bars over three of every four slits, the same ticks, corner marks and a scale check
+function maskSvg(shot) {
+  const { W, H } = shot.frames[0], s = shot.slit * DOT_MM, pitch = s * MOV_N, w = W * DOT_MM, h = H * DOT_MM;
+  const m = 6, tk = 10 * DOT_MM, top = m + 6 + tk, total = top + h + tk + 26, sw = Math.max(w, 58) + 2 * m;
+  let bars = '', ticks = '';
+  for (let p = 0; p * pitch < w - 1e-6; p++) {
+    const x0 = p * pitch + s;
+    bars += `<rect x="${(m + x0).toFixed(3)}" y="${top}" width="${Math.min(3 * s, w - x0).toFixed(3)}" height="${h.toFixed(3)}"/>`;
+    for (const ty of [top - tk, top + h + 3 * DOT_MM]) ticks += `<rect x="${(m + p * pitch).toFixed(3)}" y="${ty.toFixed(3)}" width="${(2 * DOT_MM).toFixed(3)}" height="${(7 * DOT_MM).toFixed(3)}"/>`;
+  }
+  const L = 3, corners = [[m, top, 1, 1], [m + w, top, -1, 1], [m, top + h, 1, -1], [m + w, top + h, -1, -1]]
+    .map(([cx, cy, dx, dy]) => `M${cx - dx * 1.5} ${cy + dy * (L - 1.5)}V${cy - dy * 1.5}H${cx + dx * (L - 1.5)}`).join('');
+  const sy = top + h + tk + 6;
+  let scale = `M${m} ${sy}H${m + 40}`; for (let mm = 0; mm <= 40; mm += 5) scale += `M${m + mm} ${sy}v${mm % 10 ? -1.4 : -2.4}`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${sw}mm" height="${total}mm" viewBox="0 0 ${sw} ${total}" font-family="Space Mono, monospace">
+  <rect width="100%" height="100%" fill="#fff"/>
+  <text x="${m}" y="${m + 2}" font-size="2.6" font-weight="700">DITHER BOOTH · MOVING PHOTO MASK</text>
+  <g fill="#000">${bars}${ticks}</g>
+  <path d="${corners}" fill="none" stroke="#000" stroke-width="0.25"/>
+  <path d="${scale}" fill="none" stroke="#000" stroke-width="0.25"/>
+  <text x="${m}" y="${sy + 4}" font-size="2">THIS LINE IS 40 MM AT 100%</text>
+  <text x="${m}" y="${sy + 8.5}" font-size="2">SLIT ${s.toFixed(2)} MM · PITCH ${pitch.toFixed(2)} MM · ${W === 576 ? 80 : 58} MM PAPER</text>
+  <text x="${m}" y="${sy + 12.5}" font-size="2">Print on clear film. Ticks to ticks, then slide.</text>
+</svg>`;
+}
+// The preview: the composite with the mask's bars drawn over it, slid by `off` dots
+let movRaf = 0, movOff = 0, movFrame = -1;
+function drawMoving(shot, off) {
+  const cv = $('movview'), { comp, slit } = shot, W = comp.width, H = comp.height, pitch = slit * MOV_N, o = ((Math.round(off) % pitch) + pitch) % pitch;
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const x = cv.getContext('2d'); x.drawImage(comp, 0, 0); x.fillStyle = '#000';
+  for (let p = -1; p * pitch < W; p++) x.fillRect(p * pitch + slit + o, 0, 3 * slit, H);
+  // The clear slit sits on frame 1's columns at 0 and moves one frame per slit
+  const fr = Math.floor(o / slit) % MOV_N + 1;
+  if (fr !== movFrame) { movFrame = fr; const t = `Frame ${fr} of ${MOV_N}`; $('slide').setAttribute('aria-valuetext', t); cv.setAttribute('aria-label', `Moving photo behind its mask, showing frame ${fr} of ${MOV_N}`); }
+}
+function movLoop(t) {
+  const shot = state.shots[state.pick];
+  if (!shot || shot.kind !== 'moving' || $('play').getAttribute('aria-pressed') !== 'true') { movRaf = 0; return; }
+  // One frame every quarter second, whatever the slit
+  movOff = (t / 250 * shot.slit) % (shot.slit * MOV_N); drawMoving(shot, movOff);
+  $('slide').value = Math.floor(movOff);
+  movRaf = requestAnimationFrame(movLoop);
+}
+function syncMoving() {
+  const shot = state.shots[state.pick], on = shot?.kind === 'moving';
+  $('moving').hidden = !on;
+  if (!on) { cancelAnimationFrame(movRaf); movRaf = 0; return; }
+  $('slit').value = shot.slit; $('slide').max = shot.slit * MOV_N - 1;
+  movOff = Math.min(movOff, +$('slide').max); $('slide').value = Math.floor(movOff);
+  movFrame = -1; drawMoving(shot, movOff);
+  if ($('play').getAttribute('aria-pressed') === 'true' && !movRaf) movRaf = requestAnimationFrame(movLoop);
+}
+const setPlay = on => { $('play').setAttribute('aria-pressed', String(on)); if (!on) { cancelAnimationFrame(movRaf); movRaf = 0; } else syncMoving(); };
 async function takeScan() {
   if (state.busy) return;
   setBusy(true);
@@ -384,7 +523,7 @@ async function takeScan() {
   }
 }
 // The finish-line scan needs motion, so it waits for the camera while a still photo is loaded
-function setBusy(b) { state.busy = b; $('snap').disabled = $('strip').disabled = b; $('scan').disabled = b || !!state.photo; }
+function setBusy(b) { state.busy = b; $('snap').disabled = $('strip').disabled = $('move').disabled = b; $('scan').disabled = b || !!state.photo; }
 function addShot(canvas, kind) {
   state.shots.unshift({ canvas, kind, url: canvas.toDataURL('image/png'), at: new Date() }); state.pick = 0;
   renderShots();
@@ -394,7 +533,7 @@ function addShot(canvas, kind) {
 function renderShots() {
   $('shots').replaceChildren(...state.shots.map((s, i) => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'pick'; b.dataset.i = i;
-    const label = { photo: 'Photo', strip: 'Photo strip', 'finish-line': 'Finish-line portrait' }[s.kind];
+    const label = { photo: 'Photo', strip: 'Photo strip', 'finish-line': 'Finish-line portrait', moving: 'Moving photo' }[s.kind];
     b.setAttribute('aria-label', `${label} ${state.shots.length - i}, ${s.at.toLocaleTimeString()}`);
     const im = new Image(); im.src = s.url; im.alt = ''; b.append(im); b.onclick = () => pickShot(i);
     return b;
@@ -408,8 +547,11 @@ function pickShot(i) {
   const s = state.shots[state.pick]; if (!s) return;
   const mm = s.canvas.width >= 576 ? 72 : 48; // printable width of 80 / 58 mm paper
   $('printout').src = s.url; document.documentElement.style.setProperty('--print-w', mm + 'mm');
-  $('pagesize').textContent = `@page { size: ${s.canvas.width >= 576 ? 80 : 58}mm ${Math.ceil(s.canvas.height / s.canvas.width * mm) + 8}mm; margin: 4mm ${(s.canvas.width >= 576 ? 8 : 10) / 2}mm; }`;
+  receiptPage = `@page { size: ${s.canvas.width >= 576 ? 80 : 58}mm ${Math.ceil(s.canvas.height / s.canvas.width * mm) + 8}mm; margin: 4mm ${(s.canvas.width >= 576 ? 8 : 10) / 2}mm; }`;
+  $('pagesize').textContent = receiptPage;
+  syncMoving();
 }
+let receiptPage = '';
 
 /* ---------- Controls ---------- */
 for (const [k, a] of Object.entries(ALGOS)) {
@@ -423,7 +565,28 @@ const syncAlgo = () => {
 const toggle = (id, key) => { state[key] = !state[key]; $(id).setAttribute('aria-pressed', String(state[key])); };
 $('mirror').onclick = () => toggle('mirror', 'mirror');
 $('invert').onclick = () => toggle('invert', 'invert');
-$('snap').onclick = takePhoto; $('strip').onclick = takeStrip; $('scan').onclick = takeScan;
+$('snap').onclick = takePhoto; $('strip').onclick = takeStrip; $('scan').onclick = takeScan; $('move').onclick = takeMoving;
+// Moving photo controls: the slider stops the auto-slide; a new slit re-cuts the same four frames
+$('slide').oninput = e => { setPlay(false); movOff = +e.target.value; drawMoving(state.shots[state.pick], movOff); };
+$('play').onclick = () => setPlay($('play').getAttribute('aria-pressed') !== 'true');
+$('slit').onchange = e => {
+  const shot = state.shots[state.pick]; if (shot?.kind !== 'moving') return;
+  shot.slit = +e.target.value; movOff = 0; buildMoving(shot); renderShots();
+};
+// The mask prints on its own A4 sheet, with spare copies to cut (two when the photo is tall); the receipt page comes back after printing
+$('maskprint').onclick = () => {
+  const shot = state.shots[state.pick]; if (shot?.kind !== 'moving') return;
+  const svg = maskSvg(shot), copies = shot.frames[0].H * DOT_MM > 90 ? 2 : 4; $('maskout').innerHTML = svg.repeat(copies);
+  document.body.classList.add('mask-print'); $('pagesize').textContent = '@page { size: A4; margin: 12mm; }';
+  print();
+};
+addEventListener('afterprint', () => { if (!document.body.classList.contains('mask-print')) return; document.body.classList.remove('mask-print'); $('pagesize').textContent = receiptPage; });
+$('masksave').onclick = () => {
+  const shot = state.shots[state.pick]; if (shot?.kind !== 'moving') return;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([maskSvg(shot)], { type: 'image/svg+xml' }));
+  a.download = `dither-mask-${(shot.slit * DOT_MM).toFixed(2)}mm-${shot.frames[0].W}.svg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) $('play').setAttribute('aria-pressed', 'false');
 $('flip').onclick = () => { if (state.photo) clearPhoto(); camera(state.facing === 'user' ? 'environment' : 'user'); };
 $('usecam').onclick = () => { clearPhoto(); ($('flip').hidden ? $('snap') : $('flip')).focus(); camera(state.facing); };
 $('file').onchange = e => { if (e.target.files.length) loadPhoto(e.target.files); e.target.value = ''; };
@@ -442,6 +605,7 @@ document.addEventListener('keydown', e => {
   // Space on a focused button or link presses it; the shutter shortcut is only for the page itself
   if (e.key === ' ' && !e.target.closest('button, a, summary')) { e.preventDefault(); takePhoto(); }
   if (e.key === 'p' || e.key === 'P') takeStrip();
+  if (e.key === 'm' || e.key === 'M') takeMoving();
 });
 syncAlgo(); camera(); raf = requestAnimationFrame(loop);
 </script>

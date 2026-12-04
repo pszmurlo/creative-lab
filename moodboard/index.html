@@ -424,11 +424,13 @@ function recipe(hex) {
     };
     walk(0);
   }
+  // Titanium White on its own, for the palest colours (no tube needed beside it)
+  if (TUBE_SETS[tubeSet].includes('white')) top.push({ coarse: 0, sub: [], ns: [], w: 1 });
   let best = null;
   for (const c of top) {
     const parts = Object.fromEntries(c.sub.map((id, i) => [id, c.ns[i]]));
     if (c.w) parts.white = c.w;
-    const mix = mixHex(parts), d = dE00(target, hexToLab(mix)), score = d + .7 * (c.sub.length - 1) + .5 * Math.log2(c.ns.reduce((a, b) => a + b, 0) + c.w);
+    const mix = mixHex(parts), d = dE00(target, hexToLab(mix)), score = d + .7 * Math.max(0, c.sub.length - 1) + .5 * Math.log2(c.ns.reduce((a, b) => a + b, 0) + c.w);
     if (!best || score < best.score) best = { score, d, mix, parts };
   }
   // Lowest terms, white last
