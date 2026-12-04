@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Flipbook Printer</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  .wrap { max-width: 1280px; margin: auto; padding: 28px max(16px, 3vw) 72px; }
+  .stage-first { --side: 350px; }
+  h1 { font: 400 clamp(48px, 6vw, 78px)/.85 var(--display); text-transform: uppercase; margin: 14px 0; }
+  h1 span { color: var(--acc); }
+  .lede, .note { color: var(--dim); }
+  h2 { margin: 22px 0 8px; }
+  .controls label:not(.btn) { display: grid; gap: 6px; margin: 14px 0; }
+  select, input[type=number] { width: 100%; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  button, .btn, select { min-height: 44px; }
+  .btn:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .stage { background: var(--paper); color: #111; color-scheme: light; padding: clamp(16px, 4vw, 40px); }
+  .stage-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; border-bottom: 2px solid #111; padding-bottom: 8px; font-size: 12px; text-transform: uppercase; }
+  .stage-head strong { font: 400 30px/1 var(--display); }
+  .book { max-width: 540px; margin: 28px auto; display: grid; grid-template-columns: 1fr 1fr; box-shadow: 5px 7px 0 #111; border: 2px solid #111; background: #fff; }
+  .book .binding { display: grid; place-items: center; padding: 12px; border-right: 1px dashed #111; font: 400 clamp(25px, 5vw, 54px)/.9 var(--display); text-transform: uppercase; }
+  .book img { display: block; width: 100%; aspect-ratio: 90 / 55; object-fit: cover; background: white; }
+  .stage-foot { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid #111; padding-top: 8px; font-size: 11px; }
+  .preview-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+  .preview-controls span { color: var(--dim); font-size: var(--fs-sm); }
+  .strip { display: flex; overflow-x: auto; gap: 8px; padding: 4px 2px 12px; }
+  .strip button { flex: 0 0 98px; padding: 4px; background: var(--field); display: grid; gap: 4px; text-align: left; }
+  .strip button[aria-pressed=true] { border-color: var(--acc); color: var(--fg); background: var(--field); }
+  .strip img { display: block; width: 100%; aspect-ratio: 90 / 55; object-fit: cover; background: #fff; }
+  .strip span { font-size: 11px; }
+  .how { padding-left: 20px; color: var(--dim); font-size: var(--fs-sm); }
+  .how li { margin-bottom: 8px; }
+  #print-sheets { display: none; }
+  @media print {
+    html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; color: #000 !important; }
+    .wrap { display: none !important; }
+    #print-sheets { display: block; }
+    .print-page { width: var(--pw); height: var(--ph); break-after: page; page-break-after: always; overflow: hidden; background: #fff; }
+    .print-page:last-child { break-after: auto; page-break-after: auto; }
+    .print-page svg { width: var(--pw); height: var(--ph); display: block; }
+  }
+</style>
+<style id="pagesize">@page { size: 210mm 297mm; margin: 0; }</style>
+</head>
+<body>
+<main class="wrap stage-first">
+  <header class="intro">
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>Flipbook<br>printer<span>.</span></h1>
+    <p class="lede">A little motion, held in your hands. Turn a short clip into a double-sided paper booklet, then flick its cut edge.</p>
+  </header>
+  <section class="stagewrap" aria-label="Flipbook preview">
+    <div class="stage frame" id="stage">
+      <div class="stage-head"><strong>Paper motion</strong><span>Fold / bind / flip</span></div>
+      <div class="book">
+        <div class="binding">A moment<br>in your<br>hands.</div>
+        <img id="preview" alt="">
+      </div>
+      <div class="stage-foot"><span>01 — A BOOK OF FRAMES</span><span id="stage-count"></span></div>
+    </div>
+    <div class="preview-controls">
+      <button type="button" id="play" aria-pressed="false">Play preview</button>
+      <span id="preview-label"></span>
+    </div>
+    <h2 class="lbl">Pages in reading order</h2>
+    <div class="strip" id="strip" aria-label="Choose a page to preview"></div>
+    <p class="note">Each image is a page. Flick the right edge; the binding is on the left.</p>
+  </section>
+  <section class="controls" aria-label="Make a flipbook">
+    <h2 class="lbl">01 / Your motion</h2>
+    <div class="actions">
+      <label class="btn" for="upload">Choose clip or GIF<input class="sr" id="upload" type="file" accept="video/*,image/gif"></label>
+      <button type="button" id="sample">Use sample</button>
+    </div>
+    <label for="count"><span class="lbl">Pages sampled</span>
+      <select id="count"><option value="8">8 pages</option><option value="12">12 pages</option><option value="16" selected>16 pages</option><option value="24">24 pages</option></select>
+    </label>
+    <p class="note">Local files only, up to 50 MB. Videos must be 60 seconds or less. GIF support depends on your browser. The sample needs no upload.</p>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+    <h2 class="lbl">02 / Print &amp; assemble</h2>
+    <label for="paper"><span class="lbl">Paper</span>
+      <select id="paper"><option value="A4">A4</option><option value="Letter">US Letter</option></select>
+    </label>
+    <button class="primary" id="print" type="button">Print booklet</button>
+    <ol class="how">
+      <li>Print double-sided, <b>flip on long edge</b>, at 100% / actual size. Turn off headers and footers. Check the 50 mm bar.</li>
+      <li>Cut out the numbered strips on their solid borders. Fold each at the dashed centre line, with the front side outside.</li>
+      <li>Nest strips in order: strip 1 outside, then 2, and so on. Staple or sew along the left fold. Trim the right edge flush if needed.</li>
+      <li>Hold the fold in your left hand and flick the free right edge with your thumb. No transparency needed.</li>
+    </ol>
+    <p class="credit">Frames are processed in your browser and never uploaded. Browser codecs determine which videos can be opened.</p>
+  </section>
+</main>
+<div id="print-sheets" aria-hidden="true"></div>
+<script src="flipbook.js"></script>
+</body>
+</html>

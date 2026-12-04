@@ -4,6 +4,7 @@
 //   node tools/thumbs/shoot.mjs                 every piece on the gallery
 //   node tools/thumbs/shoot.mjs dither tap      just these
 //   OUT=/tmp/thumbs node tools/thumbs/shoot.mjs write somewhere else (default: thumbs/)
+//   PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/path/to/chrome use an installed Chrome
 //
 // Needs Playwright with Chromium (npm i -D playwright && npx playwright install chromium,
 // or any global install). Map and image pieces need the network: run it where
@@ -26,6 +27,7 @@ const W = 256, H = 160;
 // Each recipe: hash or query for the URL, optional setup(page), the artwork selector,
 // focus ('center', 'top' or 'left') for the 8:5 crop, and hide: overlays to leave out of the shot.
 const RECIPES = {
+  'flipbook': { el: '#stage' },
   'morphogenesis': { el: '#canvas', wait: 6000 },
   'sunprint': { setup: p => p.click('#sample'), el: '.stagewrap .sheet' },
   'impossible-group-photo': { el: '.paper-demo' },
@@ -95,7 +97,8 @@ const slugs = process.argv.slice(2).length ? process.argv.slice(2)
   : [...readFileSync(join(ROOT, 'index.html'), 'utf8').matchAll(/thumbs\/([a-z0-9-]+)\.webp/g)].map(m => m[1]);
 mkdirSync(OUT, { recursive: true });
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
+  ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {});
 const done = [];
 for (const slug of slugs) {
   const r = RECIPES[slug];
