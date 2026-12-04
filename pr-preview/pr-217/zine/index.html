@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Bookmark Zine</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  /* Layout: controls and the picker on the left; on the right the printable sheet and the zine as it reads once folded */
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 32px max(16px, 3vw) 72px; display: grid; gap: 32px; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); align-items: start; }
+  .wrap > div { min-width: 0; }
+  /* Phone: the sheet sits between the settings and the post picker, so edits show where you make them */
+  @media (max-width: 900px) {
+    .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .wrap > div { display: contents; }
+    .sheet, .preview-extra { order: 1; margin-top: 16px; }
+    .picker { order: 2; }
+  }
+  /* --h1-tool, capped at 80px like Life Almanac: "BOOKMARK" is one wide word in a 340px column */
+  h1 { font: 400 min(var(--h1-tool), 80px)/.85 var(--display); text-transform: uppercase; text-wrap: balance; margin: 14px 0 12px; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); margin: 0 0 20px; text-wrap: pretty; }
+  label { display: grid; gap: 6px; margin-bottom: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  select, input[type=text] { min-width: 0; max-width: 100%; }
+  label.inline { display: flex; align-items: center; gap: 8px; }
+  h2 { margin: 22px 0 8px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 10px; }
+  h2 span { color: var(--dim); font-weight: 400; }
+  .src-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+  .src-filter button { padding: 4px 8px; font-size: 11px; }
+  /* The post list: not lab.css's .pick (a selected item), so it has its own name */
+  ul.posts { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow: auto; border: 2px solid var(--line); background: var(--field); }
+  ul.posts li label { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; margin: 0; padding: 6px 8px; font: 12px/1.35 var(--mono); letter-spacing: 0; text-transform: none; border-bottom: 1px solid color-mix(in srgb, var(--line) 15%, transparent); cursor: pointer; }
+  ul.posts li label b { display: inline; font-weight: 700; margin-right: 6px; }
+  ul.posts li .pick-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-bottom: 2px; }
+  ul.posts li .tag { font: 700 9px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; border: 1px solid var(--line); padding: 1px 4px; color: var(--fg); }
+  ul.posts input { accent-color: var(--acc); width: 16px; height: 16px; margin: 1px 0 0; }
+  .pick-note { margin: 6px 0 0; }
+  ul.chips { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  ul.chips button { padding: 4px 8px; font-size: 11px; letter-spacing: .02em; text-transform: none; }
+  ul.chips b { font-weight: 700; margin-right: 4px; }
+  /* The printed sheet: a .frame, so it reads as a sheet on the dark page too */
+  .sheet { background: #fff; }
+  .sheet img { display: block; width: 100%; height: auto; }
+  .spreads { display: flex; gap: 14px; overflow-x: auto; max-width: 100%; padding: 6px 2px 12px; overscroll-behavior-x: contain; }
+  .spread { flex: none; display: flex; align-items: stretch; box-shadow: 0 10px 20px -14px rgb(0 0 0 / .5); }
+  .spread > img { display: block; height: 180px; width: auto; }
+  .spread .pg-btn {
+    position: relative; padding: 0; border: 2px solid transparent; background: none; display: block;
+    line-height: 0; letter-spacing: 0; text-transform: none; flex: none;
+  }
+  .spread .pg-btn img { display: block; height: 180px; width: auto; }
+  .spread .pg-btn .pg-num {
+    position: absolute; bottom: 4px; left: 4px; padding: 2px 4px; font: 700 10px/1 var(--mono);
+    background: var(--bg); color: var(--fg); border: 1px solid var(--line); opacity: .88;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .spread .pg-btn:hover { background: none; color: inherit; border-color: var(--dim); }
+  }
+  .spread .pg-btn[aria-pressed="true"] { border-color: var(--fg); box-shadow: 0 0 0 2px var(--fg); z-index: 1; }
+  .spread .pg-btn[aria-pressed="true"] .pg-num { background: var(--fg); color: var(--bg); opacity: 1; }
+  .spread figcaption { display: none; }
+  figure { margin: 0; }
+  .cap { font-size: var(--fs-xs); color: var(--dim); text-align: center; margin-top: 4px; }
+  .pagebar {
+    margin-top: 12px; padding: 12px; border: 2px solid var(--line); background: var(--field);
+    display: grid; gap: 10px; min-width: 0; max-width: 100%; box-sizing: border-box;
+  }
+  .pagebar-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
+  .pagebar-meta { font-size: var(--fs-sm); color: var(--dim); overflow-wrap: anywhere; }
+  .pagebar-pages { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pagebar-pages button { padding: 5px 9px; font-size: 11px; }
+  .pagebar-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pagebar-acts button { padding: 6px 10px; font-size: 11px; }
+  ol.how { color: var(--dim); font-size: var(--fs-sm); padding-left: 18px; }
+  ol.how li { margin-bottom: 4px; text-wrap: pretty; }
+  @media print {
+    html, body { margin: 0; padding: 0; background: #fff; width: var(--sheet-w); height: var(--sheet-h); overflow: hidden; }
+    .wrap { display: block; padding: 0; margin: 0; max-width: none; }
+    .wrap > div:first-child, .preview-extra { display: none !important; }
+    .sheet { border: 0; box-shadow: none; margin: 0; padding: 0; break-inside: avoid; page-break-inside: avoid; }
+    .sheet img { display: block; width: var(--sheet-w); height: var(--sheet-h); max-inline-size: none; }
+  }
+</style>
+<style id="pagesize">@page { size: A4 landscape; margin: 0; }</style>
+</head>
+<body>
+<main class="wrap">
+  <div>
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>Bookmark<br>zine<span>.</span></h1>
+    <p class="lede">Six of your X bookmarks as an eight-page zine, printed on one sheet, one cut, folded by hand. Pages are set by the <a href="../poster-machine/">Poster Machine</a>.</p>
+
+    <label class="lbl">Title <input type="text" id="title" value="Bookmarked" maxlength="18"></label>
+    <div class="row">
+      <label class="lbl">Issue <input type="text" id="issue" value="01" maxlength="4" size="4"></label>
+      <label class="lbl">Cover ink <select id="ink"></select></label>
+    </div>
+    <div class="row">
+      <label class="lbl">Paper <select id="paper"><option>A4</option><option>Letter</option><option>A3</option></select></label>
+      <label class="inline"><input type="checkbox" id="guides" checked> fold and cut guides</label>
+    </div>
+    <div class="row">
+      <button type="button" id="shuffle">Shuffle posts</button>
+      <button type="button" id="restyle">New styles</button>
+    </div>
+    <div class="picker">
+    <h2 class="lbl">Posts <span id="pickcount"></span></h2>
+    <ul class="chips" id="chips" aria-label="Chosen posts, in page order"></ul>
+    <div class="src-filter" id="srcFilter" role="group" aria-label="Filter post source" hidden>
+      <button type="button" data-src="all" aria-pressed="true">All</button>
+      <button type="button" data-src="personal" aria-pressed="false" id="srcPersonal">Personal</button>
+      <button type="button" data-src="bookmarks" aria-pressed="false">Bookmarks</button>
+    </div>
+    <ul class="posts" id="pick"></ul>
+    <p class="pick-note note" id="pickNote">Want your own quotes or Daily Page notes? Add them in <a href="../poster-machine/">Poster Machine</a>.</p>
+    <div class="row" style="margin-top:14px">
+      <button type="button" class="primary" id="print">Print / PDF</button>
+      <button type="button" id="png">Save PNG</button>
+    </div>
+    <p class="status" id="status" role="status"></p>
+    <h2 class="lbl">Folding</h2>
+    <ol class="how">
+      <li>Print single-sided, landscape, at 100% (no "fit to page").</li>
+      <li>Fold in half the long way, then in quarters the short way; unfold.</li>
+      <li>Fold in half the long way again, printed side out, and cut along the solid line from the fold to the middle.</li>
+      <li>Open it, fold the long way again, and push the two ends together so the cut opens into a diamond.</li>
+      <li>Fold flat into a booklet with the cover on top.</li>
+    </ol>
+    <p class="credit">The posts belong to the people who posted them on X; each page carries its author's handle.</p>
+    </div>
+  </div>
+  <div>
+    <div class="sheet frame"><img id="sheet" alt=""></div>
+    <h2 class="lbl preview-extra">Folded, as it reads <span>click pages 2–7 to art-direct</span></h2>
+    <div class="spreads preview-extra" id="spreads"></div>
+    <section class="pagebar preview-extra" id="pageBar" aria-label="Per-page art direction">
+      <div class="pagebar-head">
+        <span class="pagebar-title lbl">Page art direction</span>
+        <span class="pagebar-meta" id="pgMeta">Select a page (2–7)</span>
+      </div>
+      <div class="pagebar-pages" id="pgTabs" role="group" aria-label="Select page 2 to 7">
+        <button type="button" data-page="2" aria-pressed="true">02</button>
+        <button type="button" data-page="3" aria-pressed="false">03</button>
+        <button type="button" data-page="4" aria-pressed="false">04</button>
+        <button type="button" data-page="5" aria-pressed="false">05</button>
+        <button type="button" data-page="6" aria-pressed="false">06</button>
+        <button type="button" data-page="7" aria-pressed="false">07</button>
+      </div>
+      <div class="pagebar-acts">
+        <button type="button" id="pgLayout">Layout</button>
+        <button type="button" id="pgInk">Ink</button>
+        <button type="button" id="pgSeed">Reroll</button>
+        <button type="button" id="pgReset">Auto</button>
+        <button type="button" id="pgLeft" aria-label="Move page earlier">← Earlier</button>
+        <button type="button" id="pgRight" aria-label="Move page later">Later →</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script src="../poster-machine/bookmarks.js"></script>
+<script src="../poster-machine/posters.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+// The status line under Print; tone 'warn' colours it (lab.css .status)
+const say = (msg, tone = '') => { const el = $('status'); el.textContent = msg; if (tone) el.dataset.state = tone; else delete el.dataset.state; };
+const PAPERS = { A4: [297, 210], Letter: [279.4, 215.9], A3: [420, 297] }; // landscape, mm
+const builtinAll = (window.BOOKMARKS || []).map((b, i) => ({ ...b, key: String(i), custom: false, seed: 0, layout: null, ink: null }));
+let all = [], byKey = new Map();
+function syncPool() {
+  const prev = new Map(all.map(it => [it.key, { seed: it.seed, layout: it.layout, ink: it.ink }]));
+  const customAll = loadLabBookmarks().map(b => {
+    const key = 'c:' + b.id;
+    return { ...b, key, custom: true, ...(prev.get(key) || { seed: 0, layout: null, ink: null }) };
+  });
+  all = [...customAll, ...builtinAll];
+  byKey = new Map(all.map(it => [it.key, it]));
+}
+syncPool();
+const state = { chosen: [], seed: 1, paper: 'A4', selected: 2, srcFilter: 'all' };
+
+/* ---------- Imposition: where each page sits on the sheet ---------- */
+// One sheet, 4 × 2 panels. The top row prints upside down so it reads upright once folded behind:
+//   [5][4][3][2]   (rotated 180°)
+//   [6][7][8][1]   (8 = back cover, 1 = front cover)
+const SLOTS = { 5: [0, 0, true], 4: [1, 0, true], 3: [2, 0, true], 2: [3, 0, true], 6: [0, 1, false], 7: [1, 1, false], 8: [2, 1, false], 1: [3, 1, false] };
+
+/* ---------- Pages (each drawn on the poster's W × H canvas) ---------- */
+const opts = () => ({ layout: 'auto', ink: 'auto', seed: state.seed, total: 6 });
+function cover(ctx) {
+  const inkKey = Object.prototype.hasOwnProperty.call(INKS, $('ink').value) ? $('ink').value : 'signal';
+  const ink = INKS[inkKey];
+  ctx.fillStyle = ink.bg; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = ink.ink; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  font(ctx, 18, F.mono); ctx.fillText(`ISSUE № ${$('issue').value || '01'}`, M, M - 20);
+  ctx.textAlign = 'right'; ctx.fillText(new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric' }).format(new Date()).toUpperCase(), W - M, M - 20); ctx.textAlign = 'left';
+  ctx.fillRect(M, M - 8, INNER, 3);
+  // Title: one word per line, each fitted to the full width
+  const words = ($('title').value || 'Bookmarked').toUpperCase().split(/\s+/).filter(Boolean).slice(0, 3);
+  if (!words.length) words.push('BOOKMARKED');
+  let y = TOP + 10;
+  // Contents need 54px of heading plus 42px per post above the footer rule; the title shrinks to leave that room
+  const contentsH = 54 + 42 * state.chosen.length, footTop = H - M - 30;
+  const sizes = words.map(w => { font(ctx, 100, F.display); return Math.min(420, 100 * INNER / Math.max(1, ctx.measureText(w).width)); });
+  const titleH = () => words.reduce((sum, w, i) => { font(ctx, sizes[i], F.display); return sum + ascent(ctx, w) + 18; }, 0);
+  const room = footTop - contentsH - 40 - y;
+  const h0 = titleH(); if (h0 > room && h0 > 0) { const k = room / h0; sizes.forEach((v, i) => sizes[i] = v * k); }
+  words.forEach((w, i) => {
+    const s = sizes[i];
+    font(ctx, s, F.display); const a = ascent(ctx, w);
+    if (i === words.length - 1) { ctx.fillStyle = ink.acc; ctx.fillRect(M - 8, y - 8, Math.min(ctx.measureText(w).width + 16, INNER + 16), a + 16); ctx.fillStyle = ink.on; }
+    ctx.fillText(w, M, y + a); ctx.fillStyle = ink.ink; y += a + 18;
+  });
+  // Big outlined issue number in the space left above the contents
+  const num = ($('issue').value || '01').toUpperCase(), roomTop = y + 20, roomBot = H * .6;
+  if (roomBot - roomTop > 120) {
+    font(ctx, 100, F.display); let s = Math.min(100 * INNER / Math.max(1, ctx.measureText(num).width), (roomBot - roomTop) / .74);
+    font(ctx, s, F.display); const a = ascent(ctx, num); if (a > roomBot - roomTop) { s *= (roomBot - roomTop) / a; font(ctx, s, F.display); }
+    ctx.lineWidth = 5; ctx.strokeStyle = ink.ink; ctx.textAlign = 'right';
+    ctx.strokeText(num, W - M, roomTop + ascent(ctx, num)); ctx.textAlign = 'left';
+  }
+  // Contents
+  font(ctx, 22, F.mono); y = Math.min(Math.max(y + 40, H * .62), footTop - contentsH);
+  ctx.fillText('INSIDE', M, y); y += 14; ctx.fillRect(M, y, INNER, 2); y += 40;
+  state.chosen.forEach((it, i) => {
+    const line = `${String(i + 2).padStart(2, '0')}  @${it.handle || 'you'}`.toUpperCase();
+    font(ctx, 26, F.mono); ctx.fillText(line, M, y); y += 42;
+  });
+  ctx.fillRect(M, H - M - 2, INNER, 3);
+  font(ctx, 18, F.mono); ctx.fillText(state.chosen.some(it => it.custom) ? 'A PERSONAL ZINE EDITION' : 'A ZINE OF SAVED POSTS', M, H - M + 30);
+}
+function backCover(ctx) {
+  const ink = INKS.newsprint;
+  ctx.fillStyle = ink.bg; ctx.fillRect(0, 0, W, H); ctx.fillStyle = ink.ink; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  font(ctx, 18, F.mono); ctx.fillText('SOURCES', M, M - 20); ctx.fillRect(M, M - 8, INNER, 3);
+  let y = TOP + 30;
+  state.chosen.forEach((it, i) => {
+    font(ctx, 64, F.display); ctx.fillText(String(i + 2).padStart(2, '0'), M, y + 52);
+    font(ctx, 22, F.mono); ctx.fillText(`${it.name || 'You'}`.toUpperCase().slice(0, 34), M + 110, y + 18);
+    font(ctx, 18, F.mono); ctx.fillText(`@${it.handle || 'you'} · ${(it.date || '').split('-').reverse().join('.')}`, M + 110, y + 46);
+    const b = fitBlock(ctx, clean(it.text || '') || (it.text || '').trim(), F.mono, INNER - 110, 60, 16, 1.3, 14); font(ctx, b.size, F.mono);
+    b.lines.slice(0, 2).forEach((l, k) => ctx.fillText(l, M + 110, y + 76 + k * b.size * 1.3));
+    y += 165;
+  });
+  ctx.fillRect(M, H - M - 2, INNER, 3);
+  font(ctx, 18, F.mono); ctx.fillText('MADE WITH CREATIVE LAB', M, H - M + 30);
+  ctx.textAlign = 'right'; ctx.fillText('PSZMURLO.GITHUB.IO/CREATIVE-LAB', W - M, H - M + 30); ctx.textAlign = 'left';
+}
+// Page n (1..8) into a canvas sized to the panel
+function page(n, px, py) {
+  const c = document.createElement('canvas'); c.width = px; c.height = py; const ctx = c.getContext('2d');
+  // Fit the W × H poster into the panel (A-series panels match exactly; Letter gets thin bands)
+  const s = Math.min(px / W, py / H), ox = (px - W * s) / 2, oy = (py - H * s) / 2;
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, px, py);
+  const tmp = document.createElement('canvas'); tmp.width = Math.round(W * s); tmp.height = Math.round(H * s);
+  if (n === 1) { tmp.getContext('2d').setTransform(s, 0, 0, s, 0, 0); cover(tmp.getContext('2d')); }
+  else if (n === 8) { tmp.getContext('2d').setTransform(s, 0, 0, s, 0, 0); backCover(tmp.getContext('2d')); }
+  else renderPoster(tmp, state.chosen[n - 2], n - 2, s, opts());
+  ctx.drawImage(tmp, ox, oy);
+  return c;
+}
+
+/* ---------- Spreads DOM (built once so keyboard focus never drops) ---------- */
+const spreadImgs = {};
+const spreadBtns = {};
+function initSpreads() {
+  const spreads = [[1], [2, 3], [4, 5], [6, 7], [8]];
+  $('spreads').replaceChildren(...spreads.map(sp => {
+    const f = document.createElement('figure');
+    const box = document.createElement('div'); box.className = 'spread';
+    for (const n of sp) {
+      const im = new Image();
+      im.alt = n === 1 ? 'Front cover' : n === 8 ? 'Back cover' : `Page ${n}`;
+      spreadImgs[n] = im;
+      if (n >= 2 && n <= 7) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'pg-btn pick'; b.dataset.page = String(n);
+        b.setAttribute('aria-pressed', String(state.selected === n));
+        b.setAttribute('aria-label', `Select page ${n}`);
+        const badge = document.createElement('span'); badge.className = 'pg-num'; badge.textContent = String(n).padStart(2, '0'); badge.setAttribute('aria-hidden', 'true');
+        b.append(im, badge);
+        b.onclick = () => selectPage(n);
+        spreadBtns[n] = b;
+        box.append(b);
+      } else {
+        box.append(im);
+      }
+    }
+    const cap = document.createElement('div'); cap.className = 'cap';
+    cap.textContent = sp.length === 1 ? (sp[0] === 1 ? 'front' : 'back') : `${sp[0]} · ${sp[1]}`;
+    f.append(box, cap);
+    return f;
+  }));
+}
+
+/* ---------- Per-page art direction toolbar ---------- */
+function selectPage(n) {
+  state.selected = Math.min(7, Math.max(2, n));
+  renderPageBar();
+}
+function renderPageBar() {
+  const complete = state.chosen.length === 6;
+  const idx = state.selected - 2;
+  const it = complete ? state.chosen[idx] : null;
+  for (let n = 2; n <= 7; n++) {
+    const pressed = String(state.selected === n);
+    if (spreadBtns[n]) {
+      spreadBtns[n].setAttribute('aria-pressed', pressed);
+      const pIt = state.chosen[n - 2];
+      spreadBtns[n].setAttribute('aria-label', pIt ? `Select page ${n}: @${pIt.handle}` : `Select page ${n}`);
+    }
+  }
+  $('pgTabs').querySelectorAll('button[data-page]').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(+btn.dataset.page === state.selected));
+  });
+  if (!it) {
+    $('pgMeta').textContent = 'Pick 6 posts to art-direct pages 2–7.';
+    for (const id of ['pgLayout', 'pgInk', 'pgSeed', 'pgReset', 'pgLeft', 'pgRight']) $(id).disabled = true;
+    return;
+  }
+  const c = choose(it, idx, opts());
+  const flags = [];
+  if (it.layout) flags.push('custom layout');
+  if (it.ink) flags.push('custom ink');
+  if (it.seed) flags.push(`seed +${it.seed}`);
+  $('pgMeta').textContent = `Page 0${state.selected} · @${it.handle} · ${c.layout} · ${c.inkName}${flags.length ? ` (${flags.join(', ')})` : ''}`;
+  $('pgLayout').disabled = false;
+  $('pgInk').disabled = false;
+  $('pgSeed').disabled = false;
+  const resetDis = !(it.layout || it.ink || it.seed);
+  if (resetDis && document.activeElement === $('pgReset')) $('pgLayout').focus();
+  $('pgReset').disabled = resetDis;
+  const leftDis = state.selected <= 2, rightDis = state.selected >= 7;
+  if (leftDis && document.activeElement === $('pgLeft')) $('pgRight').focus();
+  if (rightDis && document.activeElement === $('pgRight')) $('pgLeft').focus();
+  $('pgLeft').disabled = leftDis;
+  $('pgRight').disabled = rightDis;
+}
+
+/* ---------- Hash serialization & live sync ---------- */
+let lastWrittenHash = '';
+function writeHash() {
+  const params = new URLSearchParams();
+  params.set('p', state.chosen.map(it => it.key).join(','));
+  params.set('s', String(state.seed));
+  params.set('paper', state.paper);
+  params.set('title', $('title').value);
+  params.set('issue', $('issue').value);
+  params.set('ink', $('ink').value);
+  params.set('guides', $('guides').checked ? '1' : '0');
+  if (state.chosen.some(it => it.layout || it.ink || it.seed)) {
+    params.set('o', state.chosen.map(it => [it.layout || '', it.ink || '', it.seed ? String(it.seed) : ''].join('.')).join(','));
+  }
+  const next = '#' + params.toString();
+  lastWrittenHash = next;
+  history.replaceState(null, '', next);
+}
+
+function applyHash(isInitial) {
+  let h;
+  try { h = new URLSearchParams(location.hash.slice(1)); } catch { h = new URLSearchParams(); }
+  // Clear per-page overrides before applying hash
+  all.forEach(it => { it.layout = null; it.ink = null; it.seed = 0; });
+  // Posts (deduplicated, backwards-compatible with numeric indices and personal c:<id> keys).
+  // Each of the six slots keeps its own p token when it resolves; a missing one (say, a personal
+  // note the recipient doesn't have) is filled from the shuffled pool, so the other picks survive.
+  const slots = [], fromHash = [], seen = new Set();
+  const rawP = (h.get('p') || '').trim();
+  const toks = rawP ? rawP.split(',').slice(0, 6) : [];
+  for (let i = 0; i < 6; i++) {
+    const it = i < toks.length ? byKey.get(toks[i].trim()) : null;
+    const ok = !!it && !seen.has(it.key);
+    if (ok) seen.add(it.key);
+    slots.push(ok ? it : null); fromHash.push(ok);
+  }
+  const spare = shuffledPool().filter(it => !seen.has(it.key));
+  state.chosen = slots.map(it => it || spare.shift()).filter(Boolean);
+  // Seed
+  const sVal = Number(h.get('s'));
+  state.seed = Number.isInteger(sVal) && sVal >= 1 && sVal <= 999999 ? sVal : 1;
+  // Paper
+  const pVal = h.get('paper');
+  state.paper = pVal && Object.prototype.hasOwnProperty.call(PAPERS, pVal) ? pVal : 'A4';
+  $('paper').value = state.paper;
+  // Title, issue, cover ink, guides
+  $('title').value = h.has('title') ? String(h.get('title')).slice(0, 18) : 'Bookmarked';
+  $('issue').value = h.has('issue') ? String(h.get('issue')).slice(0, 4) : '01';
+  const inkVal = h.get('ink');
+  $('ink').value = inkVal && Object.prototype.hasOwnProperty.call(INKS, inkVal) ? inkVal : 'signal';
+  const gVal = h.get('guides');
+  $('guides').checked = !(gVal === '0' || gVal === 'false');
+  // Per-page overrides: o=layout.ink.seed,...
+  const rawO = h.get('o');
+  if (rawO) {
+    const slots = rawO.split(',').slice(0, 6);
+    slots.forEach((slot, i) => {
+      // Only a post that came from its own p token takes that slot's art direction
+      const it = fromHash[i] ? state.chosen[i] : null;
+      if (!it || !slot) return;
+      const [lay, ik, sd] = slot.split('.');
+      if (lay && LAYOUTS.includes(lay)) it.layout = lay;
+      if (ik && Object.prototype.hasOwnProperty.call(INKS, ik)) it.ink = ik;
+      const n = Number(sd);
+      if (Number.isInteger(n) && n >= 0 && n <= 9999) it.seed = n;
+    });
+  }
+  renderPick();
+  if (!isInitial) build();
+}
+
+/* ---------- Sheet ---------- */
+let sheetCanvas = null, pageCanvases = [];
+function build() {
+  if (state.chosen.length < 6) { renderPageBar(); return; }
+  const [PWmm, PHmm] = PAPERS[state.paper], dpi = 200, mm = dpi / 25.4;
+  const SW = Math.round(PWmm * mm), SH = Math.round(PHmm * mm), pw = SW / 4, ph = SH / 2;
+  pageCanvases = [null]; for (let n = 1; n <= 8; n++) pageCanvases.push(page(n, Math.round(pw), Math.round(ph)));
+  const sc = document.createElement('canvas'); sc.width = SW; sc.height = SH; const x = sc.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, SW, SH);
+  for (const [n, [col, row, flip]] of Object.entries(SLOTS)) {
+    const p = pageCanvases[n];
+    x.save(); x.translate(col * pw + (flip ? pw : 0), row * ph + (flip ? ph : 0)); if (flip) x.rotate(Math.PI);
+    x.drawImage(p, 0, 0, pw, ph); x.restore();
+  }
+  if ($('guides').checked) {
+    x.lineWidth = Math.max(1, mm * .2); x.strokeStyle = 'rgb(0 0 0 / .35)'; x.setLineDash([mm * 2, mm * 2]);
+    for (let i = 1; i < 4; i++) { x.beginPath(); x.moveTo(i * pw, 0); x.lineTo(i * pw, SH); x.stroke(); }
+    x.beginPath(); x.moveTo(0, ph); x.lineTo(pw, ph); x.moveTo(3 * pw, ph); x.lineTo(SW, ph); x.stroke();
+    // The one cut: along the middle fold, across the two centre panels
+    x.setLineDash([]); x.strokeStyle = '#000'; x.lineWidth = mm * .4;
+    x.beginPath(); x.moveTo(pw, ph); x.lineTo(3 * pw, ph); x.stroke();
+    x.fillStyle = '#000'; x.font = `${Math.round(mm * 3)}px "Space Mono"`; x.fillText('✂ cut', pw + mm * 2, ph - mm * 1.5);
+  }
+  sheetCanvas = sc;
+  $('sheet').src = sc.toDataURL('image/png');
+  $('sheet').alt = `Printable sheet: an eight-page zine of ${state.chosen.length} bookmarks, top row upside down for folding.`;
+  document.documentElement.style.setProperty('--sheet-w', PWmm + 'mm'); document.documentElement.style.setProperty('--sheet-h', PHmm + 'mm');
+  $('pagesize').textContent = `@page { size: ${state.paper} landscape; margin: 0; }`;
+  // Update reading-order spread images in place (never rebuilding the interactive page buttons)
+  for (let n = 1; n <= 8; n++) {
+    if (spreadImgs[n]) spreadImgs[n].src = pageCanvases[n].toDataURL('image/jpeg', .85);
+  }
+  renderPageBar();
+  writeHash();
+}
+
+/* ---------- Picking posts ---------- */
+// The list is built once; picking and filtering only update it in place, so keyboard focus stays put
+function applySrcFilter() {
+  const customCount = all.filter(it => it.custom).length;
+  $('srcFilter').hidden = customCount === 0;
+  $('srcPersonal').textContent = `Personal (${customCount})`;
+  if (!customCount) state.srcFilter = 'all';
+  $('srcFilter').querySelectorAll('button[data-src]').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.src === state.srcFilter));
+  });
+  $('pick').querySelectorAll('li').forEach(li => {
+    const isCustom = li.dataset.custom === '1';
+    li.hidden = (state.srcFilter === 'personal' && !isCustom) || (state.srcFilter === 'bookmarks' && isCustom);
+  });
+}
+function buildPick() {
+  $('pick').replaceChildren(...all.map(it => {
+    const li = document.createElement('li'), l = document.createElement('label'), cb = document.createElement('input');
+    li.dataset.custom = it.custom ? '1' : '0';
+    cb.type = 'checkbox'; cb.dataset.key = it.key;
+    cb.onchange = () => {
+      if (cb.checked && state.chosen.length >= 6) {
+        cb.checked = false;
+        say('Six posts fill pages 2–7. Untick one first, or remove it above.', 'warn');
+        return;
+      }
+      if (cb.checked) state.chosen.push(it); else state.chosen = state.chosen.filter(x => x !== it);
+      changed();
+    };
+    const t = document.createElement('span');
+    const head = document.createElement('span'); head.className = 'pick-head';
+    const b = document.createElement('b'); b.textContent = `@${it.handle}`;
+    head.append(b);
+    if (it.custom) {
+      const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = 'Personal';
+      head.append(tag);
+    }
+    const preview = document.createElement('span');
+    preview.textContent = (clean(it.text || '') || (it.text || '').trim()).slice(0, 90);
+    t.append(head, preview);
+    l.append(cb, t); li.append(l); return li;
+  }));
+  applySrcFilter();
+}
+function changed() {
+  if (state.chosen.length < 6) {
+    say(`Pick ${6 - state.chosen.length} more (six posts fill pages 2–7).`);
+    renderPageBar();
+  } else {
+    say('');
+    build();
+  }
+  renderPick();
+}
+function renderPick() {
+  $('pick').querySelectorAll('input').forEach(cb => cb.checked = state.chosen.includes(byKey.get(cb.dataset.key)));
+  $('chips').replaceChildren(...state.chosen.map((it, k) => {
+    const li = document.createElement('li'), b = document.createElement('button'); b.type = 'button';
+    const n = document.createElement('b'); n.textContent = String(k + 2).padStart(2, '0');
+    b.append(n, `@${it.handle} ×`); b.setAttribute('aria-label', `Remove @${it.handle} (page ${k + 2})`);
+    b.onclick = () => {
+      state.chosen = state.chosen.filter(x => x !== it); changed();
+      ($('chips').querySelectorAll('button')[k] || $('chips').querySelector('button:last-of-type') || $('pick').querySelector('input'))?.focus();
+    };
+    li.append(b); return li;
+  }));
+  $('pickcount').textContent = `${state.chosen.length} of 6`;
+  // Print and PNG would export the last complete sheet, which no longer matches the picks
+  $('print').disabled = $('png').disabled = state.chosen.length < 6;
+}
+function shuffledPool() {
+  // Prefer posts with something to say: the longest texts, shuffled; the rest follow as a fallback
+  const sorted = all.toSorted((a, b) => clean(b.text).length - clean(a.text).length);
+  const pool = sorted.slice(0, 24);
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  return [...pool, ...sorted.slice(24)];
+}
+function shuffle() { state.chosen = shuffledPool().slice(0, 6); }
+
+/* ---------- Controls ---------- */
+Object.keys(INKS).forEach(k => $('ink').add(new Option(k[0].toUpperCase() + k.slice(1), k)));
+$('ink').value = 'signal';
+// The sheet needs all six posts; with fewer, settings are kept and applied once the sixth is picked
+const rebuild = () => state.chosen.length === 6 && build();
+for (const id of ['title', 'issue']) $(id).oninput = rebuild;
+$('title').addEventListener('input', () => {
+  const extra = $('title').value.trim().split(/\s+/).slice(3).join(' ');
+  if (extra) say(`The cover fits three words; “${extra}” is left off.`, 'warn');
+  else if (state.chosen.length === 6) say('');
+});
+for (const id of ['ink', 'guides']) $(id).onchange = rebuild;
+$('paper').onchange = e => { state.paper = e.target.value; rebuild(); };
+$('shuffle').onclick = () => { shuffle(); renderPick(); build(); };
+$('restyle').onclick = () => {
+  state.seed++;
+  state.chosen.forEach(it => { it.layout = null; it.ink = null; it.seed = 0; });
+  rebuild();
+};
+$('print').onclick = () => print();
+$('png').onclick = () => sheetCanvas.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `zine-${$('issue').value || '01'}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
+
+// Source filter buttons (update aria-pressed in place without dropping focus)
+$('srcFilter').querySelectorAll('button[data-src]').forEach(btn => {
+  btn.onclick = () => { state.srcFilter = btn.dataset.src; applySrcFilter(); };
+});
+
+// Per-page art direction controls
+$('pgTabs').querySelectorAll('button[data-page]').forEach(btn => {
+  btn.onclick = () => selectPage(+btn.dataset.page);
+});
+function cycleSelected(prop, list) {
+  if (state.chosen.length < 6) return;
+  const idx = state.selected - 2, it = state.chosen[idx];
+  const cur = choose(it, idx, opts());
+  const now = prop === 'layout' ? cur.layout : cur.inkName;
+  it[prop] = list[(list.indexOf(now) + 1) % list.length];
+  build();
+}
+$('pgLayout').onclick = () => cycleSelected('layout', LAYOUTS);
+$('pgInk').onclick = () => cycleSelected('ink', Object.keys(INKS));
+$('pgSeed').onclick = () => {
+  if (state.chosen.length < 6) return;
+  const it = state.chosen[state.selected - 2];
+  it.seed = ((it.seed || 0) + 1) % 9999;
+  build();
+};
+$('pgReset').onclick = () => {
+  if (state.chosen.length < 6) return;
+  const it = state.chosen[state.selected - 2];
+  it.layout = null; it.ink = null; it.seed = 0;
+  build();
+};
+function moveSelected(delta) {
+  if (state.chosen.length < 6) return;
+  const idx = state.selected - 2, next = idx + delta;
+  if (next < 0 || next >= 6) return;
+  [state.chosen[idx], state.chosen[next]] = [state.chosen[next], state.chosen[idx]];
+  state.selected = next + 2;
+  renderPick();
+  build();
+}
+$('pgLeft').onclick = () => moveSelected(-1);
+$('pgRight').onclick = () => moveSelected(1);
+
+addEventListener('hashchange', () => {
+  if (location.hash === lastWrittenHash) return;
+  applyHash(false);
+});
+addEventListener('storage', e => {
+  if (e.key !== LAB_BOOKMARKS_KEY) return;
+  const chosenKeys = state.chosen.map(it => it.key);
+  syncPool();
+  state.chosen = chosenKeys.map(k => byKey.get(k)).filter(Boolean);
+  buildPick();
+  changed();
+});
+
+initSpreads();
+buildPick();
+applyHash(true);
+Promise.race([Promise.all(['100px Anton', '100px "Archivo Black"', '20px "Space Mono"'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 3000))]).finally(build);
+</script>
+</body>
+</html>
