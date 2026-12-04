@@ -153,8 +153,8 @@ function parseHashSafe(raw) {
   catch { return new URLSearchParams(); }
 }
 
-// Single sheet: #layout=…&paper=…&pens=…&ghosts=…&count=…&seed=… (the calendar's year and lang only when changed).
-// Calendar: #view=calendar&year=…&paper=…&lang=…&pens=… (the sheet's layout, seed, ghosts and count only when changed).
+// Single sheet: #layout=…&paper=…&pens=…&ghosts=…&count=…&seed=… (&scale=… for Toy scale; the calendar's year and lang only when changed).
+// Calendar: #view=calendar&year=…&paper=…&lang=…&pens=… (the sheet's layout, seed, ghosts, count and toy scale only when changed).
 function readHash() {
   const params = parseHashSafe(location.hash);
   const defaults = PLOT_DEFAULTS;
@@ -179,6 +179,7 @@ function hashFor(v, s = state) {
     const cal = ParkingCalendar.params();
     const q = { view: 'calendar', year: cal.year, paper: s.paper, lang: cal.lang, pens: s.pens };
     for (const k of ['layout', 'seed', 'ghosts', 'count']) if (s[k] !== PLOT_DEFAULTS[k]) q[k] = s[k];
+    if (s.layout === 'scale' && s.scale !== PLOT_DEFAULTS.scale) q.scale = s.scale;
     return '#' + new URLSearchParams(q).toString();
   }
   const q = { layout: s.layout, paper: s.paper, pens: s.pens, ghosts: s.ghosts, count: s.count, seed: s.seed };
