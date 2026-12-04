@@ -49,8 +49,6 @@
   ol.recent li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 25%, transparent); }
   ol.recent time { color: var(--dim); }
   .tools { display: flex; flex-wrap: wrap; gap: 8px; }
-  .sec-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 32px 0 10px; }
-  .sec-head h2 { margin: 0; }
   .status { margin: 6px 0 0; }
   form.edit { display: grid; gap: 12px; }
   form.edit .row2 { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 8px; }
@@ -97,23 +95,24 @@
 
   .btn:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
 
-  /* Printable A4 sticker sheet: hidden on screen, pure white & black cut-out grid when printed */
-  .sheet { display: none; }
+  /* Sticker sheet: an A4 preview on screen (a --paper sheet in a frame), the same SVG pages when printed */
+  .sheet-ui { display: grid; gap: 16px 28px; grid-template-columns: minmax(0, 300px) minmax(0, 520px); align-items: start; }
+  @media (max-width: 720px) { .sheet-ui { grid-template-columns: minmax(0, 1fr); } .sheet-ui .sheet-frame { order: -1; } }
+  .sheet-ctl { display: grid; gap: 14px; justify-items: start; }
+  .sheet-ctl fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .sheet-frame { background: var(--paper); line-height: 0; }
+  .sheet-frame svg { width: 100%; height: auto; display: block; }
+  .stk-display { font-family: var(--display), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+  .stk-mono { font-family: var(--mono); }
+  .stk-emo { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", system-ui, sans-serif; }
+  .sheetprint { display: none; }
   @media print {
-    @page { size: A4 portrait; margin: 10mm; }
-    :root { --bg: #fff; --fg: #111; --dim: #444; --line: #111; --field: #fff; --acc-text: #111; color-scheme: light; }
-    html, body { background: #fff !important; color: #111 !important; color-scheme: light !important; }
+    @page { size: A4 portrait; margin: 0; }
+    html, body { background: #fff !important; color: #111 !important; color-scheme: light !important; margin: 0; }
     #dash, #tap, dialog { display: none !important; }
-    .sheet { display: block !important; color: #111; background: #fff; }
-    .sheet-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1.5pt solid #111; padding-bottom: 3mm; margin-bottom: 6mm; }
-    .sheet-head b { font: 400 18pt/1 var(--display); text-transform: uppercase; }
-    .sheet-head span { font: 8pt var(--mono); color: #444; text-transform: uppercase; letter-spacing: .08em; }
-    .sheet-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5mm; }
-    .tile { border: 1px dashed #666; padding: 4mm; text-align: center; background: #fff; color: #111; break-inside: avoid; display: grid; justify-items: center; gap: 2.5mm; }
-    .tile svg { width: 38mm; height: 38mm; display: block; }
-    .tile .tile-warn { width: 38mm; height: 38mm; box-sizing: border-box; display: grid; place-items: center; padding: 3mm; border: 1.5pt solid #111; font: 700 8pt/1.25 var(--mono); text-transform: uppercase; }
-    .tile .tile-title { font: 400 13pt/1.05 var(--display), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; text-transform: uppercase; word-break: break-word; }
-    .tile .tile-sub { font: 7.5pt/1.2 var(--mono); color: #444; word-break: break-all; max-width: 100%; }
+    .sheetprint { display: block !important; }
+    .sheetprint svg { display: block; width: 210mm; height: 297mm; break-after: page; }
+    .sheetprint svg:last-child { break-after: auto; }
   }
 </style>
 </head>
@@ -147,11 +146,21 @@
   <p class="status err" id="formerr" role="status"></p>
 
   <p class="sr" role="status" id="say"></p>
-  <div class="sec-head">
-    <h2 class="lbl">Your stickers</h2>
-    <button type="button" id="printsheet" disabled>Print A4 sheet</button>
-  </div>
+  <h2 class="lbl">Your stickers</h2>
   <div class="cards" id="cards"></div>
+
+  <section id="sheetsec" hidden aria-labelledby="sheet-h">
+    <h2 class="lbl" id="sheet-h">Sticker sheet</h2>
+    <div class="sheet-ui">
+      <div class="sheet-ctl">
+        <fieldset><legend class="lbl">Shape</legend><div class="seg" id="shape"></div></fieldset>
+        <fieldset><legend class="lbl">Copies</legend><div class="seg" id="copies"></div></fieldset>
+        <p class="note" id="sheetnote"></p>
+        <button type="button" id="printsheet">Print A4 sheet</button>
+      </div>
+      <div class="frame sheet-frame" id="sheet"></div>
+    </div>
+  </section>
 
   <h2 class="lbl">Recent taps</h2>
   <ol class="recent" id="recent"></ol>
@@ -200,7 +209,7 @@
   </form>
 </dialog>
 
-<section class="sheet" id="sheet" aria-hidden="true"></section>
+<div class="sheetprint" id="sheetprint" aria-hidden="true"></div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -513,7 +522,7 @@ function renderDash(keepFocus = false) {
     if (lastLog?.slug === slug) acts.after(logMsg(slug, t));
     return c;
   }));
-  $('printsheet').disabled = !slugs.length;
+  renderSheet();
   const fmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   $('recent').replaceChildren(...log.slice(-15).reverse().map(x => {
     const li = document.createElement('li'), t = tags[x.t] || { e: '●', n: x.t };
@@ -526,28 +535,132 @@ function renderDash(keepFocus = false) {
 }
 
 /* ---------- Printable A4 sticker sheet ---------- */
-function renderSheet() {
-  const sheet = $('sheet'), slugs = Object.keys(tags);
-  if (!slugs.length) { sheet.replaceChildren(); return; }
-  const head = document.createElement('div'); head.className = 'sheet-head';
-  head.append(
-    Object.assign(document.createElement('b'), { textContent: 'Tap Log · Sticker Sheet' }),
-    Object.assign(document.createElement('span'), { textContent: `${slugs.length} sticker${slugs.length === 1 ? '' : 's'} · cut along dashed lines` }),
-  );
-  const grid = document.createElement('div'); grid.className = 'sheet-grid';
-  for (const slug of slugs) {
-    const t = tags[slug], url = tagUrl(slug, t);
-    const tile = document.createElement('div'); tile.className = 'tile';
-    try { tile.append(qrSvg(url, '', 4)); }
-    catch { tile.append(Object.assign(document.createElement('div'), { className: 'tile-warn', textContent: 'Link too long for a QR code. Shorten the “Then open” link, or write this sticker by NFC.' })); }
-    tile.append(
-      Object.assign(document.createElement('div'), { className: 'tile-title', textContent: `${t.e} ${t.n}` }),
-      Object.assign(document.createElement('div'), { className: 'tile-sub', textContent: t.go ? `→ ${t.go}` : `#${slug}` }),
-    );
-    grid.append(tile);
-  }
-  sheet.replaceChildren(head, grid);
+// Everything is drawn in millimetres on a 210 × 297 viewBox, so the preview and the print are the same drawing.
+// Round: 40 mm stickers, 4 × 6, each covering a 25 or 30 mm NFC tag stuck underneath. Cards: 60 × 62 mm, 3 × 4.
+const SHEET = {
+  round: { per: 24, cols: 4, rows: 6, w: 40, h: 40, px: 46, py: 44 },
+  cards: { per: 12, cols: 3, rows: 4, w: 60, h: 62, px: 65, py: 66 },
+};
+let sheetPrefs = { shape: 'round', copies: 'one', ...store.get('tap-sheet', {}) };
+if (!SHEET[sheetPrefs.shape]) sheetPrefs.shape = 'round';
+if (!['one', 'fill'].includes(sheetPrefs.copies)) sheetPrefs.copies = 'one';
+const SVGNS = 'http://www.w3.org/2000/svg';
+const el = (name, attrs = {}, text) => {
+  const n = document.createElementNS(SVGNS, name);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (text != null) n.textContent = text;
+  return n;
+};
+// Text widths for fitting, measured with the page's own fonts (in mm at a 1 mm font size)
+const measure = (() => { const c = document.createElement('canvas').getContext('2d'); return (txt, family, ls = 0) => {
+  c.font = `100px ${family}`; return c.measureText(txt).width / 100 + ls * [...txt].length; }; })();
+const DISPLAY = getComputedStyle(document.documentElement).getPropertyValue('--display') || 'Anton, sans-serif';
+const MONO = getComputedStyle(document.documentElement).getPropertyValue('--mono') || 'monospace';
+function fitLine(txt, family, size, max, min, ls = 0) {
+  // Letter spacing doesn't scale with the font, so solve for the size that fills max exactly
+  const n = [...txt].length, w1 = measure(txt, family);
+  if (w1 * size + ls * n <= max) return { txt, size };
+  const fit = (max - ls * n) / w1;
+  if (fit >= min) return { txt, size: fit };
+  let t = txt;
+  while (t.length > 1 && measure(t + '…', family) * min + ls * ([...t].length + 1) > max) t = t.slice(0, -1);
+  return { txt: t.trimEnd() + '…', size: min };
 }
+// A QR code as one path inside a box of side `side` at (x, y), with a white quiet zone of `quiet` modules
+function qrInto(g, url, x, y, side, quiet) {
+  const { size, modules } = makeQR(url), m = side / (size + quiet * 2);
+  let d = '';
+  for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) if (modules[r][c]) d += `M${c + quiet},${r + quiet}h1v1h-1z`;
+  g.append(el('rect', { x, y, width: side, height: side, fill: '#fff' }),
+    el('path', { d, fill: '#111', transform: `translate(${x} ${y}) scale(${m})`, 'shape-rendering': 'crispEdges' }));
+}
+const noQR = (g, x, y, side) => {
+  g.append(el('rect', { x, y, width: side, height: side, fill: 'none', stroke: '#111', 'stroke-width': .4 }));
+  ['LINK TOO LONG', 'FOR A QR CODE:', 'WRITE IT BY NFC'].forEach((l, i) =>
+    g.append(el('text', { x: x + side / 2, y: y + side / 2 - 2.6 + i * 2.8, 'font-size': 1.9, 'text-anchor': 'middle', class: 'stk-mono', fill: '#111' }, l)));
+};
+
+function roundSticker(g, item, cx, cy, uid) {
+  const { t, url } = item, R = 20;
+  g.append(el('circle', { cx, cy, r: R, fill: '#fff', stroke: '#888', 'stroke-width': .2, 'stroke-dasharray': '1 1' }));
+  g.append(el('circle', { cx, cy, r: 18.9, fill: 'none', stroke: '#111', 'stroke-width': .3 }));
+  // The name rides the top of the ring (Anton's tall caps stay inside the 18.9 mm ring), "tap · scan · log" the bottom; both read left to right
+  const top = `${uid}t`, bot = `${uid}b`, rt = 14.6, rb = 17.5;
+  g.append(el('path', { id: top, d: `M${cx - rt},${cy} A${rt},${rt} 0 0 1 ${cx + rt},${cy}`, fill: 'none' }),
+    el('path', { id: bot, d: `M${cx - rb},${cy} A${rb},${rb} 0 0 0 ${cx + rb},${cy}`, fill: 'none' }));
+  const name = fitLine(t.n.toUpperCase(), DISPLAY, 3.8, 27, 2.4, .25);
+  const tt = el('text', { 'font-size': name.size.toFixed(2), 'letter-spacing': .25, class: 'stk-display', fill: '#111' });
+  tt.append(el('textPath', { href: `#${top}`, startOffset: '50%', 'text-anchor': 'middle' }, name.txt));
+  const bt = el('text', { 'font-size': 2.1, 'letter-spacing': .2, class: 'stk-mono', fill: '#111', 'font-weight': 700 });
+  bt.append(el('textPath', { href: `#${bot}`, startOffset: '50%', 'text-anchor': 'middle' }, 'TAP · SCAN · LOG'));
+  g.append(tt, bt);
+  for (const sx of [-1, 1]) g.append(el('text', { x: cx + sx * 16.6, y: cy + 1.3, 'font-size': 3.6, 'text-anchor': 'middle', class: 'stk-emo' }, t.e));
+  // The QR's data square stays inside the ring's inner edge; its quiet zone runs on into the white sticker
+  try { qrInto(g, url, cx - 11, cy - 11, 22, 2); } catch { noQR(g, cx - 10, cy - 10, 20); }
+}
+
+function cardSticker(g, item, x, y) {
+  const { t, url, slug } = item, w = 60, h = 62;
+  g.append(el('rect', { x, y, width: w, height: h, fill: '#fff', stroke: '#888', 'stroke-width': .2, 'stroke-dasharray': '1 1' }));
+  try { qrInto(g, url, x + 11, y + 4, 38, 3); } catch { noQR(g, x + 13, y + 6, 34); }
+  const title = fitLine(`${t.e} ${t.n.toUpperCase()}`, DISPLAY, 5.2, w - 8, 3.2, .1);
+  g.append(el('text', { x: x + w / 2, y: y + 50, 'font-size': title.size.toFixed(2), 'letter-spacing': .1, 'text-anchor': 'middle', class: 'stk-display', fill: '#111' }, title.txt));
+  const sub = fitLine(t.go ? `→ ${t.go}` : 'TAP · SCAN · LOG', MONO, 2.2, w - 8, 2.2);
+  g.append(el('text', { x: x + w / 2, y: y + 56, 'font-size': sub.size, 'text-anchor': 'middle', class: 'stk-mono', fill: '#444' }, sub.txt));
+}
+
+function sheetPages(prefix) {
+  const slugs = Object.keys(tags), L = SHEET[sheetPrefs.shape];
+  let items = slugs.map(slug => ({ slug, t: tags[slug], url: tagUrl(slug, tags[slug]) }));
+  if (sheetPrefs.copies === 'fill' && items.length) {
+    const n = Math.ceil(items.length / L.per) * L.per;
+    items = Array.from({ length: n }, (_, i) => items[i % items.length]);
+  }
+  const pages = [];
+  for (let p = 0; p * L.per < items.length; p++) {
+    const svg = el('svg', { viewBox: '0 0 210 297', 'aria-hidden': 'true' }), g = el('g');
+    const onPage = items.slice(p * L.per, (p + 1) * L.per), total = Math.ceil(items.length / L.per);
+    const span = (L.cols - 1) * L.px + L.w, x0 = (210 - span) / 2, y0 = 24;
+    g.append(el('text', { x: x0, y: 16, 'font-size': 6.4, class: 'stk-display', fill: '#111' }, 'TAP LOG · STICKER SHEET'),
+      el('text', { x: x0 + span, y: 16, 'font-size': 2.3, 'letter-spacing': .3, 'text-anchor': 'end', class: 'stk-mono', fill: '#444' },
+        `${onPage.length} ${sheetPrefs.shape === 'round' ? '40 MM ROUND' : 'CARD'}${onPage.length === 1 ? '' : 'S'} · CUT ON THE DASHES${total > 1 ? ` · PAGE ${p + 1}/${total}` : ''}`),
+      el('line', { x1: x0, x2: x0 + span, y1: 19, y2: 19, stroke: '#111', 'stroke-width': .5 }));
+    onPage.forEach((item, i) => {
+      const x = x0 + (i % L.cols) * L.px, y = y0 + Math.floor(i / L.cols) * L.py;
+      if (sheetPrefs.shape === 'round') roundSticker(g, item, x + L.w / 2, y + L.h / 2, `${prefix}${p}-${i}`);
+      else cardSticker(g, item, x, y);
+    });
+    svg.append(g); pages.push(svg);
+  }
+  return pages;
+}
+
+function renderSheet() {
+  const n = Object.keys(tags).length;
+  $('sheetsec').hidden = !n;
+  if (!n) { $('sheet').replaceChildren(); $('sheetprint').replaceChildren(); return; }
+  for (const box of ['shape', 'copies']) for (const b of $(box).children) b.setAttribute('aria-pressed', b.dataset.v === sheetPrefs[box]);
+  const preview = sheetPages('pv'), L = SHEET[sheetPrefs.shape];
+  preview[0].setAttribute('role', 'img');
+  preview[0].removeAttribute('aria-hidden');
+  const count = sheetPrefs.copies === 'fill' ? Math.ceil(n / L.per) * L.per : n;
+  preview[0].setAttribute('aria-label', `A4 sticker sheet preview: ${Math.min(count, L.per)} ${sheetPrefs.shape === 'round' ? 'round stickers' : 'cards'}, each with its QR code and name`);
+  $('sheet').replaceChildren(preview[0]);
+  $('sheetprint').replaceChildren(...sheetPages('pr'));
+  const pages = Math.ceil(count / L.per);
+  $('sheetnote').textContent = (sheetPrefs.shape === 'round'
+    ? '40 mm rounds on sticker paper, 24 to a sheet. Stick a 25 or 30 mm NFC tag first and the printed round on top: one tap or one scan logs it.'
+    : 'Cut-out cards with a big QR code, 12 to a sheet, for anywhere an NFC tag won’t go.')
+    + ` Print at 100%.${pages > 1 ? ` ${pages} pages.` : ''}`;
+}
+const sheetSeg = (box, opts) => { for (const [v, label] of opts) {
+  const b = document.createElement('button'); b.type = 'button'; b.dataset.v = v; b.textContent = label;
+  b.onclick = () => { sheetPrefs[box] = v; store.set('tap-sheet', sheetPrefs); renderSheet(); };
+  $(box).append(b);
+} };
+sheetSeg('shape', [['round', 'Round 40 mm'], ['cards', 'Cards']]);
+sheetSeg('copies', [['one', 'One each'], ['fill', 'Fill the sheet']]);
+document.fonts?.ready.then(() => { if (!$('dash').hidden) renderSheet(); });
 
 /* ---------- Sticker dialog: link, QR, NFC write ---------- */
 const dlg = $('dlg');
@@ -635,8 +748,7 @@ $('newtag').addEventListener('submit', e => {
   tags[slug] = { n, e: em, go }; save(); renderDash(); openSticker(slug);
   e.target.reset(); $('emoji').value = '☕';
 });
-$('printsheet').onclick = () => { renderSheet(); print(); };
-addEventListener('beforeprint', renderSheet);
+$('printsheet').onclick = () => print();
 $('export').onclick = () => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify({ tags, log }, null, 1)], { type: 'application/json' }));
