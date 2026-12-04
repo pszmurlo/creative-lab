@@ -50,6 +50,17 @@
   .summary b { color: var(--fg); }
 
   @media (pointer: coarse) { button.x { min-inline-size: 44px; } }
+
+  /* Paper dial: a two-disc volvelle. The discs stay paper-coloured in both themes, so dark mode frames them as a sheet */
+  .viewseg { justify-self: stretch; justify-content: center; }
+  .viewseg button { min-inline-size: 9em; }
+  .dialbox.paper svg { border-radius: 50%; }
+  #print-sheet { display: none; }
+  @media print {
+    body > :not(#print-sheet) { display: none !important; }
+    #print-sheet { display: block; }
+    #print-sheet svg { display: block; width: 186mm; height: 273mm; }
+  }
   /* Phones: name and remove on the first row, the time zone on its own row, hours and local time under it */
   @media (max-width: 560px) {
     ul.people li { grid-template-columns: 10px minmax(0, 1fr) auto; }
@@ -70,6 +81,10 @@
 
   <div class="main">
     <div class="dialbox" id="dialbox">
+      <div class="seg viewseg" role="group" aria-label="Dial">
+        <button type="button" id="view-clock" aria-pressed="true">Clock</button>
+        <button type="button" id="view-paper" aria-pressed="false">Paper dial</button>
+      </div>
       <svg id="dial" viewBox="0 0 640 640" role="group" aria-labelledby="dialdesc">
         <desc id="dialdesc"></desc>
         <g id="dial-art"></g>
@@ -92,17 +107,20 @@
         <button type="button" id="add">Add person</button>
         <button type="button" id="copy-times">Copy meeting times</button>
         <button type="button" id="export-ics">Export .ics</button>
+        <button type="button" id="print-dial">Print paper dial</button>
         <button type="button" id="full">Ambient mode</button>
         <button type="button" id="share">Copy share link</button>
         <span class="sr" role="status" id="sharemsg"></span>
       </div>
       <p class="summary" id="summary"></p>
+      <p class="note" id="paper-note" hidden>Print it on card, cut out both discs and the window, and join the centres with a paper fastener. Turn the window to any hour on the rim to read every friend's own clock. The red arc on the rim is when everyone is up.</p>
       <p class="credit">Time zones and daylight saving come from the IANA time zone database built into your browser. Friends stay in this browser, or in the link you share.</p>
     </div>
   </div>
 </main>
 
 <datalist id="zones"></datalist>
+<div id="print-sheet"></div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -210,6 +228,7 @@ function draw(r) {
   const n = people.length, outer = 262, step = Math.min(30, 150 / Math.max(1, n)), sw = step * .62, inner = outer - step * (n - 1) - sw, small = narrow.matches;
   const curMin = activeMin(r), scrubbing = scrubMin !== null;
   $('dialdesc').textContent = desc(r);
+  if (view === 'paper') { drawPaper(r, curMin, scrubbing); return; }
   // The hatch pattern lives inside #dial-art; #dial-handle stays mounted so keyboard focus never drops
   let s = `<defs><pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="9" fill="var(--acc-text)"/></pattern></defs>`;
   // Hour ticks and labels
@@ -288,6 +307,155 @@ function desc(r) {
   const when = scrubMin !== null ? `Previewing ${fmt(scrubMin)}` : `Now ${fmt(r.nowMin)}`;
   return `24-hour clock for ${people.length} people. ${r.all ? 'Everyone is awake' : `At most ${r.most} of ${people.length} are awake`} from ${ws || 'never'}, in your time. ${when}.`;
 }
+
+/* ---------- Paper dial: a volvelle of two card discs, drawn in millimetres ----------
+   Base disc (140 mm): your 24 hours round the rim, the shared window as a red arc beside it, and one ring per
+   friend printed with that friend's own clock, shaded while they're awake. Top disc (116 mm): opaque, with a
+   one-hour window and a pointer tab. Turn the pointer to an hour on the rim; the window shows every friend's
+   local hour at that moment. Offsets are fixed at print time, so the dial says until when they hold. */
+let view = 'clock';
+const PAPER = '#fbfaf6', INK = '#111', RED = '#c2210b', SLEEP = '#ebe8e1', MUTED = '#8d8a83';
+const BASE_R = 70, TOP_R = 58, TAB = 64.5, RING_OUT = 55, RING_IN = 16.5, WIN = 7.5;   // mm; WIN is half the window, in degrees
+const mpt = (r, deg) => { const a = deg * Math.PI / 180; return [+(r * Math.sin(a)).toFixed(2), +(-r * Math.cos(a)).toFixed(2)]; };
+const mdeg = m => m / 1440 * 360;
+const marc = (r, a, b) => { const [x1, y1] = mpt(r, mdeg(a)), [x2, y2] = mpt(r, mdeg(b - .01)); return `M${x1} ${y1}A${r} ${r} 0 ${b - a > 720 ? 1 : 0} 1 ${x2} ${y2}`; };
+const mwedge = (r0, r1, d0, d1) => { const [x1, y1] = mpt(r1, d0), [x2, y2] = mpt(r1, d1), [x3, y3] = mpt(r0, d1), [x4, y4] = mpt(r0, d0), L = d1 - d0 > 180 ? 1 : 0;
+  return `M${x1} ${y1}A${r1} ${r1} 0 ${L} 1 ${x2} ${y2}L${x3} ${y3}A${r0} ${r0} 0 ${L} 0 ${x4} ${y4}Z`; };
+// Ring colours lightened toward the paper, so the black hour numbers stay readable on them (and print in grey on mono printers)
+const tint = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = c => Math.round(c + (255 - c) * k); return `rgb(${f(n >> 16)} ${f((n >> 8) & 255)} ${f(n & 255)})`; };
+const city = z => (z.split('/').pop() || z).replace(/_/g, ' ');
+const relLabel = m => m === 0 ? 'your time' : `${m > 0 ? '+' : '−'}${Math.floor(Math.abs(m) / 60)}${Math.abs(m) % 60 ? ':' + String(Math.abs(m) % 60).padStart(2, '0') : ''}h`;
+const ringGeom = n => { const w = Math.min(7.5, (RING_OUT - RING_IN) / Math.max(1, n)); return i => ({ rc: RING_OUT - i * w - w / 2, w }); };
+
+function baseDisc(r) {
+  const n = people.length, ring = ringGeom(n);
+  let s = `<circle r="${BASE_R}" fill="${PAPER}" stroke="${INK}" stroke-width=".3"/>`;
+  // Your day round the rim
+  for (let q = 0; q < 96; q++) {
+    const h = q / 4, major = q % 24 === 0, hour = q % 4 === 0;
+    const [x1, y1] = mpt(BASE_R - (major ? 5 : hour ? 3.6 : 1.6), q * 3.75), [x2, y2] = mpt(BASE_R - .2, q * 3.75);
+    s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${INK}" stroke-width="${major ? .5 : hour ? .3 : .18}"/>`;
+    if (hour) { const [lx, ly] = mpt(BASE_R - 7.6, q * 3.75); s += `<text x="${lx}" y="${ly}" text-anchor="middle" dominant-baseline="central" font-family="Space Mono, monospace" font-size="${major ? 3.9 : 3}" font-weight="700" fill="${major ? INK : '#57544f'}">${String(h).padStart(2, '0')}</text>`; }
+  }
+  // The shared window on the rim, outside the top disc, so it shows whichever way the dial is turned
+  for (const w of runs(r.best)) s += `<path d="${marc(TOP_R + 1.5, w.a, w.b)}" fill="none" stroke="${RED}" stroke-width="${r.all ? 2.2 : 1.2}"${r.all ? '' : ' stroke-dasharray="2.4 1.2"'}/>`;
+  // One ring per friend, in that friend's clock
+  people.forEach((p, i) => {
+    const { rc, w } = ring(i), sw = w * .9, col = COLORS[i % COLORS.length], fs = Math.min(2.9, w * .46);
+    s += `<circle r="${rc}" fill="none" stroke="${SLEEP}" stroke-width="${sw}"/>`;
+    for (const run of runs(r.masks[i])) s += `<path d="${marc(rc, run.a, run.b)}" fill="none" stroke="${tint(col, .55)}" stroke-width="${sw}"/>`;
+    for (let h = 0; h < 24; h++) {
+      const m = h * 60 - r.rel[i], up = awakeAt(p, h * 60), [x, y] = mpt(rc, mdeg(m));
+      s += `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-family="Space Mono, monospace" font-size="${fs}" font-weight="${up ? 700 : 400}" fill="${up ? INK : MUTED}">${String(h).padStart(2, '0')}</text>`;
+    }
+  });
+  // The shared window across the rings too, for when the window sits on it
+  for (const w of runs(r.best)) s += `<path d="${mwedge(RING_OUT - ringGeom(n)(n - 1).w * n, RING_OUT, mdeg(w.a), mdeg(w.b))}" fill="${RED}" fill-opacity=".1" stroke="${RED}" stroke-width=".35"${r.all ? '' : ' stroke-dasharray="1.2 .9"'}/>`;
+  s += centreMark();
+  return s;
+}
+const centreMark = () => `<circle r="1.3" fill="none" stroke="${INK}" stroke-width=".25"/><path d="M-3 0h6M0 -3v6" stroke="${INK}" stroke-width=".18"/>`;
+
+// The days the printed offsets hold: the first date any friend's clock moves against yours (daylight saving)
+let validCache = null;
+function validUntil() {
+  const key = new Date().toDateString() + JSON.stringify(people.map(p => p.z));
+  if (validCache?.key !== key) validCache = { key, v: findValidUntil() };
+  return validCache.v;
+}
+function findValidUntil() {
+  const day = 864e5, now = Date.now(), at = t => people.map(p => offset(p.z, new Date(t)) - offset(HERE, new Date(t))).join();
+  const today = at(now);
+  for (let d = 1; d <= 400; d++) {
+    if (at(now + d * day) === today) continue;
+    const t = new Date(now + d * day), who = people.find(p => offset(p.z, new Date(now + (d - 1) * day)) !== offset(p.z, t)) || { n: 'You', z: HERE };
+    return { date: t, who: who.z === HERE ? 'your clocks change' : `${who.n}'s clocks change` };
+  }
+  return null;
+}
+
+function topDisc(r, valid) {
+  const n = people.length, ring = ringGeom(n);
+  const [ax, ay] = mpt(TOP_R, WIN * .8), [bx, by] = mpt(TOP_R, -WIN * .8);
+  const outer = `M${ax} ${ay}A${TOP_R} ${TOP_R} 0 1 1 ${bx} ${by}L0 ${-TAB}Z`;
+  const win = mwedge(RING_IN, RING_OUT + .4, -WIN, WIN);
+  let s = `<path d="${outer} ${win}" fill-rule="evenodd" fill="${PAPER}" stroke="${INK}" stroke-width=".3"/>`;
+  s += `<path d="M0 ${-TOP_R + 1}V${-TAB + 2.2}" stroke="${RED}" stroke-width=".5"/>`;
+  // Who each ring is, beside the window: name on the right, their offset on the left
+  const fs = Math.min(2.5, ring(0).w * .42);
+  people.forEach((p, i) => {
+    const { rc } = ring(i), y = -rc + .1, x = rc * Math.sin(WIN * Math.PI / 180) + 1.4;
+    s += `<circle cx="${x + .8}" cy="${y}" r=".8" fill="${COLORS[i % COLORS.length]}"/>`;
+    s += `<text x="${x + 2.4}" y="${y}" dominant-baseline="central" font-family="Space Mono, monospace" font-size="${fs}" font-weight="700" fill="${INK}">${esc(p.n.slice(0, 14).toUpperCase())}</text>`;
+    s += `<text x="${-x}" y="${y}" text-anchor="end" dominant-baseline="central" font-family="Space Mono, monospace" font-size="${fs * .9}" fill="#57544f">${esc(i && r.rel[i] === 0 ? city(p.z) : relLabel(r.rel[i]))}</text>`;
+  });
+  // Title and how to read it, on the half below the pivot
+  const lines = [
+    'Turn the window to an hour on the rim:',
+    'each ring is a friend’s own clock,',
+    'bold while they’re awake. Red: everyone up.',
+  ];
+  s += `<text y="13" text-anchor="middle" font-family="Anton, Impact, sans-serif" font-size="8" fill="${INK}">SHARED HOUR</text>`;
+  lines.forEach((l, i) => { s += `<text y="${19.5 + i * 3.4}" text-anchor="middle" font-family="Space Mono, monospace" font-size="2.3" fill="${INK}">${esc(l)}</text>`; });
+  const fmtD = d => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(d);
+  const v = valid ? [`Good until ${fmtD(valid.date)},`, `when ${valid.who}.`] : ['Nobody here changes clocks:', 'good all year.'];
+  v.forEach((l, i) => { s += `<text y="${33 + i * 3.2}" text-anchor="middle" font-family="Space Mono, monospace" font-size="2.2" fill="${RED}">${esc(l)}</text>`; });
+  s += `<text y="44" text-anchor="middle" font-family="Space Mono, monospace" font-size="1.9" fill="${MUTED}">${esc(`Printed ${fmtD(new Date())} · ${city(HERE)}`)}</text>`;
+  s += centreMark();
+  return s;
+}
+
+const S = 300 / BASE_R;   // screen: the base disc fills the 640 dial
+function drawPaper(r, curMin, scrubbing) {
+  const valid = validUntil();
+  $('dial-art').innerHTML = `<defs><filter id="lift" x="-15%" y="-15%" width="130%" height="130%"><feDropShadow dx=".5" dy="1.1" stdDeviation=".9" flood-color="#000" flood-opacity=".32"/></filter></defs>
+    <g transform="translate(${C} ${C}) scale(${S})">
+      <g filter="url(#lift)">${baseDisc(r)}</g>
+      <g transform="rotate(${mdeg(curMin)})" filter="url(#lift)">${topDisc(r, valid)}</g>
+    </g>`;
+  // The handle rides on the pointer tab: drag it, or use the arrow keys, to turn the top disc
+  const [hx, hy] = pt(TAB * S, curMin), hl = $('h-line');
+  hl.setAttribute('x1', hx); hl.setAttribute('y1', hy); hl.setAttribute('x2', hx); hl.setAttribute('y2', hy);
+  for (const id of ['h-hit', 'h-focus', 'h-knob']) { $(id).setAttribute('cx', hx); $(id).setAttribute('cy', hy); }
+  $('h-knob').setAttribute('fill', RED);
+  const awakeNow = r.count[curMin] || 0, handle = $('dial-handle');
+  handle.setAttribute('aria-valuenow', String(curMin));
+  const readout = people.map((p, i) => `${p.n} ${fmt(curMin + r.rel[i])}${r.masks[i][curMin] ? '' : ' asleep'}`).join(', ');
+  handle.setAttribute('aria-label', 'Turn the paper dial');
+  handle.setAttribute('aria-valuetext', `${fmt(curMin)} your time: ${readout}`);
+  $('scrub-reset').hidden = !scrubbing;
+  $('scrub-text').innerHTML = `Window at <b>${esc(fmt(curMin))}</b> your time · <b>${awakeNow} of ${people.length}</b> awake · ${valid ? `good until ${esc(new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(valid.date))}` : 'good all year'}`;
+}
+
+function setView(v) {
+  view = v;
+  $('view-clock').setAttribute('aria-pressed', String(v === 'clock'));
+  $('view-paper').setAttribute('aria-pressed', String(v === 'paper'));
+  $('dialbox').classList.toggle('paper', v === 'paper');
+  $('paper-note').hidden = v !== 'paper';
+  if (v === 'clock') { $('h-knob').setAttribute('fill', 'var(--fg)'); $('dial-handle').setAttribute('aria-label', 'Preview time of day'); }
+  draw(compute());
+}
+$('view-clock').onclick = () => setView('clock');
+$('view-paper').onclick = () => setView('paper');
+
+// Print: base disc above, top disc below, on one A4 sheet at true size (186 × 273 mm inside the lab's 12 mm margins)
+function buildSheet() {
+  const r = compute(), valid = validUntil();
+  const steps = ['1 Print at 100%,', '  on card if you can.', '2 Cut out both discs', '  and the window.', '3 Pierce both centres.', '  Join them with a', '  paper fastener, top', '  disc over the base.'];
+  const txt = (lines, x, y, size = 2.6, fill = INK) => lines.map((l, i) => `<text x="${x}" y="${y + i * size * 1.45}" font-family="Space Mono, monospace" font-size="${size}" fill="${fill}" xml:space="preserve">${esc(l)}</text>`).join('');
+  const who = people.flatMap((p, i) => [p.n.slice(0, 18).toUpperCase(), `${city(p.z).slice(0, 13)}${i ? ' ' + relLabel(r.rel[i]) : ''}`, '']);
+  $('print-sheet').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 186 273" width="186mm" height="273mm" role="img" aria-label="Shared Hour paper dial, two discs to cut out">
+    <g transform="translate(93 71)">${baseDisc(r)}</g>
+    <g transform="translate(93 ${142 + 2 + TAB})">${topDisc(r, valid)}</g>
+    ${txt(['BASE'], 0, 4, 3)}${txt(['TOP'], 0, 150, 3)}
+    ${txt(steps, 0, 186, 2.2)}
+    ${txt(who, 152, 186, 2)}
+    <path d="M0 268h50M0 266.5v3M50 266.5v3" stroke="${INK}" stroke-width=".3"/>${txt(['50 mm: check this before cutting'], 0, 272.4, 2)}
+  </svg>`;
+}
+$('print-dial').onclick = () => { buildSheet(); print(); };
+addEventListener('beforeprint', buildSheet);
 
 /* ---------- Dial scrubbing (pointer + keyboard) ---------- */
 function minuteFromEvent(e) {

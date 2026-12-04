@@ -47,7 +47,8 @@ const RECIPES = {
   'city-score': { hash: mapHash(), el: '.stage', wait: 15000 },
   // A fixed set of five Met paintings (the first Surprise pick), shown as the collage
   'moodboard': { hash: 'ids=435952,435868,436591,439405,436407', el: '#collage', wait: 6000 },
-  'shared-hour': { el: '#dial' },
+  // The paper dial, window turned to midnight so the top disc's title reads upright
+  'shared-hour': { setup: async p => { await p.click('#view-paper'); await p.evaluate(() => setScrub(0)); }, el: '#dial' },
   'parking': { el: '#sheet' },
   'tap': { storage: tapSample, el: '.card', focus: 'top' },
   'paintings': { el: '#pair', wait: 4000 },
