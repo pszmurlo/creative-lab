@@ -14,8 +14,23 @@
   .wrap { max-width: 1180px; margin: 0 auto; padding: 32px max(16px, 3vw) 72px; display: grid; gap: 32px;
           grid-template-columns: minmax(0, 360px) minmax(0, 1fr); align-items: start; }
   /* Desktop: intro, controls and tips down the left; the preview holds the right column and stays in view */
-  .wrap { grid-template-areas: "intro out" "controls out" "tips out"; row-gap: 0; }
+  .wrap { grid-template-areas: "intro out" "controls out" "tips out" "plot plot"; row-gap: 0; }
   .intro { grid-area: intro; } .controls { grid-area: controls; } .tips { grid-area: tips; }
+  /* The companion plot: the sweep as a pen drawing, settings beside a paper preview */
+  .plot { grid-area: plot; display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 32px; align-items: start; margin-top: 40px; padding-top: 24px; border-top: 3px solid var(--fg); }
+  .plot h2 { margin: 0 0 10px; }
+  .plot .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .plot .row label { flex: 1 1 120px; }
+  .plot .btns { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+  .sheet { background: var(--paper); color-scheme: light; padding: 8px; }
+  .sheet svg { display: block; width: 100%; height: auto; }
+  #plotprint { display: none; }
+  @media print {
+    body { background: #fff; }
+    .wrap, #run { display: none !important; }
+    #plotprint { display: block; }
+    #plotprint svg { display: block; }
+  }
   .out { grid-area: out; position: sticky; top: 16px; }
   h1 { font: 400 var(--h1-tool)/.85 var(--display); font-size-adjust: cap-height from-font; text-transform: uppercase; text-wrap: balance; margin: 14px 0 12px; }
   h1 span { color: var(--acc); }
@@ -41,11 +56,13 @@
   /* Phone: the preview comes straight after the intro and sticks to the top while you set it up, so Run sits under
      the controls that shape what you see */
   @media (max-width: 860px) {
-    .wrap { grid-template-columns: minmax(0, 1fr); grid-template-areas: "intro" "preview" "facts" "controls" "tips"; }
+    .wrap { grid-template-columns: minmax(0, 1fr); grid-template-areas: "intro" "preview" "facts" "controls" "tips" "plot"; }
     .out { display: contents; }
     .preview { grid-area: preview; position: sticky; top: 0; z-index: 1; min-height: 0; padding: 10px; }
     .preview canvas { width: auto; max-height: 24svh; }
     #facts { grid-area: facts; margin: 8px 0 20px; }
+    .plot { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .plot .sheet { order: -1; }
   }
   /* Run: full black modal dialog, the brush band, countdown numbers */
   #run { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #000; color: #fff; cursor: none; overflow: hidden; overscroll-behavior: contain; }
@@ -103,7 +120,25 @@
     <div class="preview frame"><canvas id="prev" role="img" aria-label="What the camera will catch"></canvas></div>
     <p class="note facts" id="facts"></p>
   </div>
+  <section class="plot" aria-labelledby="plot-h">
+    <div>
+      <h2 class="lbl" id="plot-h">Companion plot</h2>
+      <p class="note">The same sweep for a pen plotter. Light becomes ink: each line is one slice of the screen, drawn where it shines, and the seconds of your walk run along the bottom. Red light goes to a second pen. Frame the plot next to the photo.</p>
+      <div class="row">
+        <label class="lbl">Paper <select id="ppaper"><option value="A4">A4 landscape</option><option value="A3">A3 landscape</option></select></label>
+        <label class="lbl">Line spacing <select id="ppitch"><option value="0.5">0.5 mm</option><option value="0.8" selected>0.8 mm</option><option value="1.2">1.2 mm</option></select></label>
+      </div>
+      <div class="btns">
+        <button type="button" id="psave">Save plot SVG</button>
+        <button type="button" id="pprint">Print plot</button>
+      </div>
+      <p class="note" id="pfacts" role="status"></p>
+    </div>
+    <div class="sheet frame" id="plotprev"></div>
+  </section>
 </main>
+<div id="plotprint" aria-hidden="true"></div>
+<style id="pagesize">@page { size: 297mm 210mm; margin: 0; }</style>
 
 <dialog id="run" aria-label="Light brush run">
   <canvas id="stage"></canvas>
@@ -244,8 +279,78 @@ async function update() {
   $('durv').textContent = `${state.dur} s`; $('bandv').textContent = `${state.band}% of the screen`; $('brightv').textContent = `${state.bright}%`;
   $('floorv').textContent = state.floor ? `clip ≤ ${state.floor}` : 'off'; $('contrastv').textContent = `${state.contrast}%`;
   const pace = 1.1; // metres per second, a slow walk
+  buildPlot();
   $('facts').innerHTML = `Walk about <b>${(pace * state.dur).toFixed(1)} m</b> in <b>${state.dur} s</b>. Set the shutter to <b>${state.dur + 2} s</b>. ${src.width} slices, ${Math.round(src.width / state.dur)} per second.${smearR ? ` <b>Smear preview</b>: ~${smearR * 2 + 1} px horizontal blur.` : ''}`;
 }
+
+/* ---------- Companion plot: the sweep as pen strokes ----------
+   One vertical stroke per column of the plot, sampled from the slice the screen shows at that moment, drawn wherever
+   the slice is lit. Four thresholds take turns across the columns so dim light draws fewer lines (an ordered dither
+   in one direction). Brightness counts, as it does for the camera. Red light (red well above green and blue) goes to pen 2. */
+const plot = { paper: 'A4', pitch: .8, svg: '', screen: '' };
+const PLOT_PAPERS = { A4: [297, 210], A3: [420, 297] }; // landscape
+const PLOT_TH = [56, 152, 104, 200];
+function buildPlot() {
+  const [PW, PH] = PLOT_PAPERS[plot.paper], m = 18, pitch = plot.pitch, W = src.width, H = src.height, aspect = W / H;
+  let w = PW - 2 * m, h = w / aspect; const maxH = PH - 2 * m - 36;
+  if (h > maxH) { h = maxH; w = h * aspect; }
+  const ox = (PW - w) / 2, oy = Math.max(m + 12, (PH - h - 36) / 2 + 6), cols = Math.max(1, Math.floor(w / pitch)), rh = h / H, k = state.bright / 100;
+  const d = src.getContext('2d').getImageData(0, 0, W, H).data, pens = [[], []];
+  for (let c = 0; c < cols; c++) {
+    const x = ox + (c + .5) * w / cols, sx = Math.min(W - 1, Math.floor((c + .5) / cols * W)), thr = PLOT_TH[c % 4];
+    let pen = 0, start = 0;
+    for (let y = 0; y <= H; y++) {
+      let p = 0;
+      if (y < H) {
+        const i = (y * W + sx) * 4, r = d[i], g = d[i + 1], b = d[i + 2];
+        if (Math.max(r, g, b) * k > thr) p = r > 1.6 * Math.max(g, b, 1) ? 2 : 1;
+      }
+      if (p !== pen) {
+        if (pen && (y - start) * rh >= .3) pens[pen - 1].push([[x, oy + start * rh], [x, oy + y * rh]]);
+        pen = p; start = y;
+      }
+    }
+  }
+  // The walk: an axis under the picture with a tick each second, numbered in the order the slices played
+  const ay = oy + h + 7, labels = [], ltr = state.dir === 'ltr';
+  labels.push([[ox, ay], [ox + w, ay]]);
+  for (let sec = 0; sec <= state.dur; sec++) {
+    const tx = ox + (ltr ? sec / state.dur : 1 - sec / state.dur) * w, end = sec === 0 || sec === state.dur;
+    labels.push([[tx, ay], [tx, ay + (end ? 3 : 1.8)]]);
+    labels.push(...vectorText(`${sec} S`, tx, ay + 7, 2.2, { align: 'center' }));
+  }
+  const ax = ltr ? ox + w : ox, dx = ltr ? 1 : -1;
+  labels.push([[ax, ay], [ax + dx * 6, ay]], [[ax + dx * 4, ay - 1.2], [ax + dx * 6, ay], [ax + dx * 4, ay + 1.2]]);
+  const title = state.source === 'text' ? (state.text.trim() || ' ').toUpperCase() : SOURCES[state.source].label.toUpperCase();
+  labels.push(...vectorText(`LIGHT BRUSH · ${title}`, ox, oy - 5, 3.4, { maxWidth: w }));
+  const meta = `WALK ${(1.1 * state.dur).toFixed(1)} M IN ${state.dur} S · SHUTTER ${state.dur + 2} S · ${W} SLICES · ${cols} LINES ${pitch} MM APART`;
+  labels.push(...vectorText(meta, ox, ay + 14, 2.2, { maxWidth: w }));
+  const p1 = optimizePaths(pens[0]), p2 = optimizePaths(pens[1]), lb = optimizePaths(labels);
+  const path = l => 'M' + l.map(([a, b]) => `${a.toFixed(2)} ${b.toFixed(2)}`).join('L');
+  const layer = (id, name, col, lines, sw) => lines.length ? `<g id="${id}" inkscape:groupmode="layer" inkscape:label="${name}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"><path d="${lines.map(path).join('')}"/></g>` : '';
+  const inkMm = Math.round([...p1, ...p2].reduce((s, l) => s + Math.abs(l[1][1] - l[0][1]), 0));
+  const label = `Pen plot of the sweep: ${p1.length + p2.length} strokes ${p2.length ? 'in black and red' : 'in one pen'}, over a ${state.dur} second timeline`;
+  const body = `viewBox="0 0 ${PW} ${PH}" role="img" aria-label="${label}">`
+    + layer('pen1', '1 light', '#111', p1, Math.min(.5, pitch * .55)) + layer('pen2', '2 red light', '#e8341c', p2, Math.min(.5, pitch * .55)) + layer('labels', '3 timeline', '#111', lb, .25) + '</svg>';
+  const head = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" `;
+  plot.svg = `${head}width="${PW}mm" height="${PH}mm" ${body}`;
+  plot.screen = `${head}${body}`;
+  $('plotprev').innerHTML = plot.screen;
+  $('pfacts').textContent = `${p1.length + p2.length} strokes, about ${(inkMm / 1000).toFixed(1)} m of ink${p2.length ? `, ${p2.length} of them in red` : ''}.`;
+}
+$('ppaper').onchange = e => { plot.paper = e.target.value; buildPlot(); };
+$('ppitch').onchange = e => { plot.pitch = +e.target.value; buildPlot(); };
+$('psave').onclick = () => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([plot.svg], { type: 'image/svg+xml' }));
+  a.download = `light-brush-plot-${state.source}-${plot.paper}.svg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+// Printing the page prints the plot at true size; the page rule follows the paper
+const preparePrint = () => {
+  const [PW, PH] = PLOT_PAPERS[plot.paper];
+  $('pagesize').textContent = `@page { size: ${PW}mm ${PH}mm; margin: 0; }`; $('plotprint').innerHTML = plot.svg;
+};
+addEventListener('beforeprint', preparePrint);
+$('pprint').onclick = () => { preparePrint(); print(); };
 
 /* ---------- Running ---------- */
 let actx = null, raf = 0, endTimer = 0, lock = null, running = false;
