@@ -79,7 +79,7 @@
   /* Photo booth: a 3-2-1 count over the mirror, four shots, then a receipt strip made only of text */
   .count { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none;
            font: 400 min(42vmin, 320px)/1 var(--display); color: #fff; text-shadow: 0 0 40px rgb(0 0 0 / .6); }
-  .count:empty { display: none; }
+  /* No display:none when empty: a live region taken out of the tree can miss its first announcement */
   .count small { display: block; font: 700 14px var(--mono); letter-spacing: .14em; text-align: center; }
   .flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
   .flash.go { animation: flash 420ms ease-out; }
@@ -91,8 +91,9 @@
   .paper-strip pre { margin: 0 auto; inline-size: fit-content; font-family: var(--glyph); white-space: pre; color: #000; }
   #print { display: none; }
   @media print {
-    body > :not(#print) { display: none !important; }
-    html, body { height: auto; overflow: visible; background: #fff; }
+    /* Only once a strip exists; before that, Ctrl+P prints the mirror as it always did */
+    body:has(#print:not(:empty)) > :not(#print) { display: none !important; }
+    body:has(#print:not(:empty)) { height: auto; overflow: visible; background: #fff; }
     #print { display: block; }
     #print pre { margin: 0; font-family: var(--glyph); white-space: pre; color: #000; }
   }
