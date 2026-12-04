@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#e9e6df">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='%23c76f3b'/%3E%3C/svg%3E">
+<title>Solar Canticle · Creative Lab</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../lab.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap">
+  <nav><a class="back" href="../">← Creative Lab</a><span>Sound study / 32</span></nav>
+  <header class="masthead">
+    <div><p class="eyebrow">A composition for one turning earth</p><h1>Solar<br><em>Canticle.</em></h1></div>
+    <p class="intro">A whole day, held in the ear. Listen to the sun climb, linger, and disappear below the horizon.</p>
+  </header>
+
+  <section class="record" aria-labelledby="score-title">
+    <div class="record-top"><div><p class="eyebrow">The day's score</p><h2 id="score-title">Szczecin <span> / </span> 21 June 2026</h2></div><span class="edition">24 HOURS → 45 SECONDS</span></div>
+    <div class="score-frame">
+      <svg id="score" viewBox="0 0 1000 380" role="img" aria-labelledby="score-title score-description">
+        <desc id="score-description"></desc>
+        <defs><linearGradient id="sky" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#f0be72"/><stop offset="1" stop-color="#f8e9ca"/></linearGradient><clipPath id="above"><rect x="60" y="0" width="880" height="180"/></clipPath></defs>
+        <rect width="1000" height="380" fill="url(#sky)"/>
+        <g class="grid"><path d="M60 60H940 M60 140H940 M60 220H940 M60 300H940"/><path d="M60 60V300 M280 60V300 M500 60V300 M720 60V300 M940 60V300"/></g>
+        <path id="day-fill" class="day-fill" clip-path="url(#above)"></path>
+        <path id="sun-path" class="sun-path"></path>
+        <path class="horizon" d="M60 180H940"/>
+        <g id="milestones"></g>
+        <g class="score-labels"><text x="60" y="338">MIDNIGHT</text><text x="280" y="338" text-anchor="middle">06</text><text x="500" y="338" text-anchor="middle">NOON</text><text x="720" y="338" text-anchor="middle">18</text><text x="940" y="338" text-anchor="end">MIDNIGHT</text><text x="64" y="171">HORIZON</text><text x="64" y="51">ALTITUDE ↑</text></g>
+        <g id="cursor" visibility="hidden"><line y1="60" y2="300"></line><circle r="7"></circle></g>
+      </svg>
+    </div>
+    <div class="transport">
+      <button id="play" class="primary" type="button">▶ &nbsp; Listen to this day</button>
+      <div><p id="status" role="status">Ready to listen · sound begins only when you press play</p><p class="small">Best with headphones or a little quiet.</p></div>
+      <span class="duration">00:45</span>
+    </div>
+    <p id="summary" class="summary"></p>
+  </section>
+
+  <div class="below">
+    <section class="settings" aria-labelledby="settings-title">
+      <p class="eyebrow">Make another portrait</p><h2 id="settings-title">A place &amp; a day</h2>
+      <div class="fields">
+        <label>Place <select id="place"><option value="53.4285,14.5528">Szczecin, Poland</option><option value="0.3476,32.5825">Kampala, Uganda</option><option value="69.6492,18.9553">Tromsø, Norway</option><option value="-33.8688,151.2093">Sydney, Australia</option><option value="custom">Custom coordinates</option></select></label>
+        <label>Date <input id="date" type="date" min="1900-01-01" max="2099-12-31" value="2026-06-21"></label>
+        <label>Latitude <input id="lat" type="number" min="-90" max="90" step="any" value="53.4285"></label>
+        <label>Longitude <input id="lon" type="number" min="-180" max="180" step="any" value="14.5528"></label>
+      </div>
+      <p class="small">Coordinates are decimal degrees; north and east are positive. Everything stays on your device.</p>
+    </section>
+    <section class="listening" aria-labelledby="listening-title">
+      <p class="eyebrow">How to listen</p><h2 id="listening-title">Three voices of light</h2>
+      <p><b>Bell</b> marks sunrise, solar noon and sunset. <b>Breath</b> swells as the sun rises higher. <b>Pulse</b> crosses the stereo field with the sun's east–west position.</p>
+      <p>A dark polar day becomes a quiet, low nocturne; a sun that never sets keeps breathing through midnight. The horizontal line is the horizon, not a measure of volume.</p>
+      <p class="credit">Solar position and day length use the lab's <a href="../shared/solar.js">Spencer (1971) approximation</a>, including a −0.833° sunrise horizon for refraction. The score uses local mean solar time, not civil time or time zones. Terrain and weather are not modelled.</p>
+    </section>
+  </div>
+</main>
+<script src="../shared/solar.js"></script>
+<script src="canticle.js"></script>
+</body>
+</html>
