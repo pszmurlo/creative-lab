@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Night-Sky Planisphere</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  .wrap { max-width: 1240px; margin: auto; padding: 32px max(16px, 3vw) 64px; }
+  header { border-bottom: 3px solid var(--line); margin: 14px 0 24px; padding-bottom: 16px; }
+  h1 { font: 400 var(--h1-page)/.85 var(--display); text-transform: uppercase; margin: 0 0 16px; }
+  h1 span { color: var(--acc); }
+  .lede { max-width: 66ch; color: var(--dim); }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(290px, .85fr); gap: 32px; align-items: start; }
+  .sheet { background: var(--paper); padding: 12px; }
+  .sheet svg { display: block; width: 100%; height: auto; }
+  .controls { display: grid; gap: 14px; }
+  .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  label { display: grid; gap: 5px; font-size: 12px; }
+  input { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; }
+  button { min-height: 44px; }
+  .controls p { margin: 0; }
+  .controls h2 { margin: 8px 0 0; }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; }
+  #print-sheet { display: none; }
+  @media (max-width: 800px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+  @media print {
+    body > :not(#print-sheet) { display: none !important; }
+    #print-sheet { display: block; }
+    #print-sheet svg { display: block; width: 186mm; height: 273mm; }
+    #print-sheet svg:first-child { break-after: page; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <a class="back" href="../">← Creative Lab</a>
+  <header>
+    <h1>Night-sky<br>planisphere<span>.</span></h1>
+    <p class="lede">A little sky you can turn by hand. Set your latitude and clock, print the two sheets, and line up a date with an hour to find the stars above your horizon.</p>
+  </header>
+  <div class="layout">
+    <div>
+      <div class="frame"><div class="sheet"><svg id="preview" viewBox="-88 -88 176 176" role="img" aria-labelledby="preview-title preview-desc"><title id="preview-title">Assembled star wheel</title><desc id="preview-desc"></desc><g id="art"></g></svg></div></div>
+      <p class="note">The dots are real bright stars; larger dots are brighter. The bridge holds the pivot and hides a narrow strip of sky.</p>
+    </div>
+    <div class="controls">
+      <h2 class="lbl">Your sky</h2>
+      <div class="fields">
+        <label>Latitude (°; north +)<input id="lat" type="number" min="-90" max="90" step="0.0001" value="53.4285"></label>
+        <label>Longitude (°; east +)<input id="lon" type="number" min="-180" max="180" step="0.0001" value="14.5528"></label>
+        <label>Clock offset from UTC (hours)<input id="offset" type="number" min="-12" max="14" step="0.25" value="1"></label>
+        <label>Date<input id="date" type="date"></label>
+        <label>Local clock time<input id="time" type="time" value="21:00"></label>
+      </div>
+      <p class="note">Default: Szczecin, UTC+1. Change the offset to include daylight saving if your clock uses it. Reprint when the location or offset changes.</p>
+      <p id="error" class="errbox" role="alert" hidden></p>
+      <p id="status" class="status" role="status"></p>
+      <p id="visible" class="note"></p>
+      <div class="tools"><button id="print" type="button">Print the star wheel</button></div>
+      <h2 class="lbl">Make &amp; use</h2>
+      <p>Print both pages at 100%, without “fit to page”. Check the 50 mm line. Cut out the disc, mask and both window halves; leave the bridge intact. Pierce the centres and join with a loose paper fastener, mask on top.</p>
+      <p>Turn the date on the disc to your local clock time on the mask. Long ticks mark the first of each month; month names sit halfway between. Hold the wheel overhead and turn it until the direction you face is at the bottom. The window shows the sky above you; the rim of the window is the horizon.</p>
+      <p class="note">Approximate naked-eye sky, not a navigation instrument. The annual date scale is within about a day; the J2000 positions omit precession and proper motion. Refraction, planets and the Sun are not shown.</p>
+      <p class="credit">Stars: Hoffleit &amp; Warren, <a href="https://cdsarc.cds.unistra.fr/viz-bin/cat/V/50">Bright Star Catalogue, fifth revised edition</a> (1991), J2000 positions, magnitude 4.5 or brighter. NASA/HEASARC archive data are <a href="https://heasarc.gsfc.nasa.gov/docs/heasarc/data_policy.html">freely available for use</a>.</p>
+    </div>
+  </div>
+</main>
+<div id="print-sheet"></div>
+<script src="stars.js"></script>
+<script src="sky.js"></script>
+</body>
+</html>

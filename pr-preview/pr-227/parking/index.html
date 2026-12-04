@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Perfect Parking</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  /* Two views, switched in the header and kept in the hash (view=calendar; the single sheet is the default).
+     Single sheet: title and controls on the left, the plot (an SVG sheet of paper) on the right.
+     Narrow screens put the result first: title, then the sheet, then the controls (.stage-first, proposed for lab.css).
+     Calendar: the title across the top, then its options and twelve month sheets in a grid.
+     Printing shows only the sheets at true size: one, or twelve pages for the calendar. */
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 32px max(16px, 3vw) 64px; }
+  .stage-first { --side: 330px; }
+  .stage-first > .stagewrap { min-width: 0; }
+  .stage-first > .cal { grid-area: cal; }
+  .stage-first[data-view=calendar] { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "intro" "cal"; }
+  /* Header: back link, title, the lede for the current view, then the view switch */
+  h1 { font: 400 var(--h1-tool)/.85 var(--display); text-transform: uppercase; margin: 14px 0 12px; text-wrap: balance; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); max-width: 64ch; margin: 0 0 18px; }
+  .views { margin-bottom: 26px; }
+  fieldset { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: var(--sp-xs); min-width: 0; }
+  legend { padding: 0; }
+  label { display: grid; gap: 6px; margin-bottom: 12px; }
+  label output { font-weight: 400; color: var(--dim); }
+  input[type=range] { width: 100%; accent-color: var(--acc); }
+  .stats { color: var(--dim); font-size: var(--fs-sm); margin-top: 12px; }
+  .stats b { color: var(--fg); }
+  /* A sheet stays light in dark mode: its own scheme (scrollbars, controls) and ink */
+  .paper { background: var(--paper); color-scheme: light; color: #111; }
+  .paper svg { display: block; width: 100%; height: auto; transition: opacity 160ms ease; }
+  .paper.dry-running svg { opacity: .14; }
+  .dryrun-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+  .stagewrap .note { margin: 10px 0 0; }
+
+  /* Calendar view: options in a row (year and language stay selects, 6 and 5 choices), then the twelve sheets */
+  .cal .opts { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: end; margin-bottom: 18px; }
+  .cal fieldset { margin: 0; min-width: 0; }
+  .cal label { margin-bottom: 0; }
+  .cal .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .cal .note { margin: 0 0 8px; max-width: 80ch; }
+  .cal .status { margin: 0 0 18px; }
+  .cal .status b { color: var(--fg); }
+  .sheets { display: grid; gap: 24px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+  .sheet { margin: 0; min-width: 0; }
+  .sheet figcaption { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding-top: 8px; font-size: var(--fs-sm); color: var(--dim); }
+  .sheet-actions { display: inline-flex; gap: 6px; flex-shrink: 0; }
+  .sheet figcaption button, .sheet figcaption .btn { padding: 4px 8px; font-size: var(--fs-xs); }
+
+  @media print {
+    body { background: #fff; }
+    .wrap { padding: 0; max-width: none; display: block; }
+    .intro, .controls, .stagewrap .note { display: none !important; }
+    .cal .opts, .cal .note, .cal .status, .sheet figcaption { display: none !important; }
+    .sheets { display: block; }
+    .sheet { break-after: page; }
+    .sheet:last-child { break-after: auto; }
+    .paper { border: 0; background: #fff; }
+    .paper.dry-running svg { opacity: 1 !important; }
+    .dryrun-canvas { display: none !important; }
+    .paper svg { width: var(--pw); height: var(--ph); }
+  }
+</style>
+<style id="pagesize">@page { size: 297mm 420mm; margin: 0; }</style>
+</head>
+<body>
+<main class="wrap stage-first" id="main" data-view="plot">
+  <header class="intro">
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>Perfect<br>parking<span>.</span></h1>
+    <p class="lede" id="lede-plot">Plotter drawings of parallel parking. Each car reverses in on full right lock, then full left lock, the two-arc move from the maths of perfect parking. Grey ghosts show the body, red lines trace its corners.</p>
+    <p class="lede" id="lede-cal" hidden>Twelve months of perfect parking. Each month's drawing is seeded by its date, so a year always comes out the same, and every page is a plotter-ready SVG.</p>
+    <div class="seg views" role="group" aria-label="View">
+      <button type="button" data-view="plot" aria-pressed="true">Single sheet</button>
+      <button type="button" data-view="calendar" aria-pressed="false">Calendar</button>
+    </div>
+  </header>
+
+  <div class="stagewrap" id="view-plot">
+    <div class="paper frame" id="sheet"></div>
+    <p class="note"><span id="hint" role="status" aria-live="polite"></span><span id="dry-progress" aria-hidden="true"></span></p>
+  </div>
+
+  <div class="controls" id="controls">
+    <fieldset><legend class="lbl">Layout</legend><div class="seg" id="layout"></div></fieldset>
+    <fieldset><legend class="lbl">Paper</legend><div class="seg" id="paper"></div></fieldset>
+    <label class="lbl" for="ghosts"><span>Ghosts <output id="ghostsv" for="ghosts"></output></span><input type="range" id="ghosts" min="4" max="40" value="14"></label>
+    <label class="lbl" for="count"><span>Cars <output id="countv" for="count"></output></span><input type="range" id="count" min="1" max="24" value="12"></label>
+    <fieldset><legend class="lbl">Pens</legend><div class="seg" id="pens"></div></fieldset>
+    <div class="seg">
+      <button type="button" id="reroll">Reroll<span class="kbd-hint"> (R)</span></button>
+      <button type="button" id="dryrun" aria-pressed="false">Dry-run</button>
+      <button type="button" class="primary" id="svg">Download SVG</button>
+    </div>
+    <p class="stats" id="stats"></p>
+    <p class="note">The SVG is sized in millimetres with one layer per pen, labels in a single-stroke font, and strokes put in nearest-neighbour order to cut pen-up travel, ready for Inkscape, AxiDraw or vpype. Printing gives the sheet at true size. For twelve dated sheets, switch to the <a id="cal-note-link" href="#view=calendar">Calendar</a>.</p>
+    <p class="credit">Inspired by Simon Blackburn's "The geometry of perfect parking"; the gaps shown here come from this simulation, not his formula.</p>
+  </div>
+
+  <section class="cal" id="view-cal" aria-label="Calendar" hidden>
+    <div class="opts">
+      <label class="lbl">Year <select id="cal-year"></select></label>
+      <label class="lbl">Language <select id="cal-lang"></select></label>
+      <fieldset><legend class="lbl">Paper</legend><div class="seg" id="cal-paper"></div></fieldset>
+      <fieldset><legend class="lbl">Pens</legend><div class="seg" id="cal-pens"></div></fieldset>
+      <div class="row">
+        <button type="button" class="primary" id="cal-print">Print / PDF</button>
+        <button type="button" id="cal-all">Download 12 SVGs</button>
+      </div>
+    </div>
+    <p class="note">Printing saves all twelve pages as one PDF at true size. For a pen plotter, use the SVGs: one layer per pen, sized in millimetres; with two pens, Sundays go on the red one. In the SVGs the month names, weekdays and dates are single-stroke paths, put in nearest-neighbour order to cut pen-up travel, so there's no font to convert.</p>
+    <p class="status" id="cal-status" role="status" aria-live="polite"></p>
+    <div class="sheets" id="cal-sheets"></div>
+  </section>
+</main>
+
+<script src="plot.js"></script>
+<script src="calendar.js"></script>
+<script>
+
+/* ---------- UI ---------- */
+const $ = id => document.getElementById(id);
+// Paper and pens are shared by both views; the calendar keeps its own year and language (calendar.js)
+const state = { layout: 'grid', paper: 'A3', pens: 2, ghosts: 14, count: 12, seed: 1 };
+const PLOT_DEFAULTS = { ...state };
+let view = 'plot'; // or 'calendar'
+const clamp = (v, lo, hi, d) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d;
+
+const seg = (el, key, opts) => {
+  $(el).dataset.key = key;
+  for (const [v, label] of opts) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.dataset.v = v;
+    b.onclick = () => { state[key] = typeof state[key] === 'number' ? +v : v; render(); };
+    $(el).append(b);
+  }
+};
+seg('layout', 'layout', [['grid', 'Study grid'], ['street', 'Street'], ['rosette', 'Rosette']]);
+seg('paper', 'paper', [['A4', 'A4'], ['A3', 'A3'], ['Square', '30 cm']]);
+seg('pens', 'pens', [[1, 'One pen'], [2, 'Two pens']]);
+seg('cal-paper', 'paper', [['A4', 'A4'], ['A3', 'A3'], ['Square', '30 cm']]);
+seg('cal-pens', 'pens', [[1, 'One pen'], [2, 'Two pens']]);
+
+/* ---------- URL hash parsing & handoff ---------- */
+function parseHashSafe(raw) {
+  try { return new URLSearchParams(String(raw || '').replace(/^#/, '')); }
+  catch { return new URLSearchParams(); }
+}
+
+// Single sheet: #layout=…&paper=…&pens=…&ghosts=…&count=…&seed=… (the calendar's year and lang only when changed).
+// Calendar: #view=calendar&year=…&paper=…&lang=…&pens=… (the sheet's layout, seed, ghosts and count only when changed).
+function readHash() {
+  const params = parseHashSafe(location.hash);
+  const defaults = PLOT_DEFAULTS;
+  view = params.get('view') === 'calendar' ? 'calendar' : 'plot';
+  const layout = params.get('layout');
+  state.layout = ['grid', 'street', 'rosette'].includes(layout) ? layout : defaults.layout;
+  const paper = params.get('paper');
+  state.paper = Object.prototype.hasOwnProperty.call(PAPERS, paper) ? paper : defaults.paper;
+  const pens = Number(params.get('pens'));
+  state.pens = [1, 2].includes(pens) ? pens : defaults.pens;
+  state.ghosts = params.has('ghosts') ? clamp(Number(params.get('ghosts')), 4, 40, defaults.ghosts) : defaults.ghosts;
+  state.count = params.has('count') ? clamp(Number(params.get('count')), 1, 24, defaults.count) : defaults.count;
+  state.seed = params.has('seed') ? clamp(Number(params.get('seed')), 0, 1e6, defaults.seed) : defaults.seed;
+  ParkingCalendar.read(params);
+}
+
+// The hash for a view; s overrides the single-sheet settings (a month's "Sheet" link passes that month's drawing)
+function hashFor(v, s = state) {
+  if (v === 'calendar') {
+    const cal = ParkingCalendar.params();
+    const q = { view: 'calendar', year: cal.year, paper: s.paper, lang: cal.lang, pens: s.pens };
+    for (const k of ['layout', 'seed', 'ghosts', 'count']) if (s[k] !== PLOT_DEFAULTS[k]) q[k] = s[k];
+    return '#' + new URLSearchParams(q).toString();
+  }
+  const q = { layout: s.layout, paper: s.paper, pens: s.pens, ghosts: s.ghosts, count: s.count, seed: s.seed };
+  if (!ParkingCalendar.isDefault()) Object.assign(q, ParkingCalendar.params());
+  return '#' + new URLSearchParams(q).toString();
+}
+
+ParkingCalendar.init({
+  $,
+  shared: state,
+  plotHref: o => hashFor('plot', { ...state, layout: o.layout, seed: o.seed, ghosts: o.ghosts, count: o.count }),
+  onChange: () => render(),
+});
+
+/* ---------- Plot state & lazy path ordering (nearest-neighbour) ---------- */
+let currentResult = null;
+let currentOpt = null;
+let optTimer = 0;
+
+function baseHint() {
+  return `Seed ${state.seed} · ${state.paper}<span class="kbd-hint"> · press R to reroll</span>`;
+}
+
+function updateStats(opt) {
+  const r = currentResult;
+  if (!r) return;
+  const lPaths = opt ? opt.labels : labelPaths(r);
+  const all = [...r.pen1, ...r.pen2, ...lPaths];
+  const mm = all.reduce((s, l) => s + len(l), 0);
+  const gaps = r.events.map(e => e.m.gap);
+  const travel = opt
+    ? ` · pen-up <b>−${opt.savedPct.toFixed(0)}%</b> (${(opt.before / 1000).toFixed(1)}→${(opt.after / 1000).toFixed(1)} m)`
+    : '';
+  $('stats').innerHTML = `<b>${all.length}</b> strokes · <b>${(mm / 1000).toFixed(1)} m</b> of ink · gaps <b>${Math.min(...gaps).toFixed(2)}–${Math.max(...gaps).toFixed(2)} m</b>${travel}`;
+}
+
+function ensureOptimized() {
+  if (!currentOpt && currentResult) {
+    currentOpt = optimizePlot(currentResult);
+    updateStats(currentOpt);
+  }
+  return currentOpt;
+}
+
+function buildExportSvg() {
+  return svg(currentResult, state, '', { optimized: ensureOptimized() });
+}
+
+/* ---------- Interactive Pen-Travel Dry-Run ---------- */
+let dryRaf = 0;
+let dryActive = false;
+
+function stopDryRun() {
+  if (dryRaf) { cancelAnimationFrame(dryRaf); dryRaf = 0; }
+  dryActive = false;
+  $('dryrun').setAttribute('aria-pressed', 'false');
+  $('sheet').classList.remove('dry-running');
+  const existing = $('sheet').querySelector('.dryrun-canvas');
+  if (existing) existing.remove();
+  $('dry-progress').textContent = '';
+  $('hint').innerHTML = baseHint();
+}
+
+function buildDryRunSegments(opt) {
+  const ink2 = state.pens === 1 ? '#111' : '#e8341c';
+  const layers = [
+    { name: '1 cars', color: '#111', w: .25, paths: opt.pen1 },
+    { name: '2 traces', color: ink2, w: .3, paths: opt.pen2 },
+    { name: '3 labels', color: '#111', w: .22, paths: opt.labels },
+  ].filter(l => l.paths.length > 0);
+  const segs = [];
+  let totalCost = 0;
+  let cur = [0, 0]; // the pen carries on from where the previous layer finished
+  for (const ly of layers) {
+    for (const stroke of ly.paths) {
+      if (!stroke || stroke.length < 2) continue;
+      const start = stroke[0];
+      const upDist = Math.hypot(start[0] - cur[0], start[1] - cur[1]);
+      if (upDist > .05) {
+        const cost = upDist * .55; // pen-up rapids move faster than pen-down
+        segs.push({ type: 'up', pts: [cur, start], dist: upDist, cost, startCost: totalCost, layer: ly.name });
+        totalCost += cost;
+      }
+      const downDist = len(stroke);
+      if (downDist > 0) {
+        segs.push({ type: 'down', pts: stroke, dist: downDist, cost: downDist, startCost: totalCost, color: ly.color, w: ly.w, layer: ly.name });
+        totalCost += downDist;
+      }
+      cur = stroke[stroke.length - 1];
+    }
+  }
+  return { segs, totalCost };
+}
+
+function drawPolylinePartial(ctx, pts, frac, sx, sy) {
+  if (pts.length < 2 || frac <= 0) return pts[0];
+  if (frac >= 1) {
+    ctx.moveTo(pts[0][0] * sx, pts[0][1] * sy);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] * sx, pts[i][1] * sy);
+    return pts[pts.length - 1];
+  }
+  const total = len(pts);
+  let target = total * frac;
+  ctx.moveTo(pts[0][0] * sx, pts[0][1] * sy);
+  for (let i = 1; i < pts.length; i++) {
+    const segLen = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    if (target <= segLen && segLen > 0) {
+      const t = target / segLen;
+      const x = pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t;
+      const y = pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t;
+      ctx.lineTo(x * sx, y * sy);
+      return [x, y];
+    }
+    ctx.lineTo(pts[i][0] * sx, pts[i][1] * sy);
+    target -= segLen;
+  }
+  return pts[pts.length - 1];
+}
+
+// The one segment the carriage is on at progressCost: the last one already started
+// (same strict test as the draw loops), so a pen-up hop is never masked by the
+// end point of the pen-down stroke before it.
+function dryRunCarriage(segs, progressCost) {
+  let idx = 0;
+  for (let i = 0; i < segs.length; i++) {
+    if (segs[i].startCost < progressCost) idx = i; else break;
+  }
+  const s = segs[idx];
+  const frac = s.cost > 0 ? Math.min(1, Math.max(0, (progressCost - s.startCost) / s.cost)) : 1;
+  return { pos: pointAlong(s.pts, frac), penDown: s.type === 'down', layer: s.layer };
+}
+
+function pointAlong(pts, frac) {
+  if (pts.length < 2 || frac <= 0) return pts[0];
+  if (frac >= 1) return pts[pts.length - 1];
+  let target = len(pts) * frac;
+  for (let i = 1; i < pts.length; i++) {
+    const segLen = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    if (target <= segLen && segLen > 0) {
+      const t = target / segLen;
+      return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t];
+    }
+    target -= segLen;
+  }
+  return pts[pts.length - 1];
+}
+
+function startDryRun() {
+  if (dryActive) { stopDryRun(); return; }
+  const r = currentResult;
+  if (!r) return;
+  const opt = ensureOptimized();
+  const { segs, totalCost } = buildDryRunSegments(opt);
+  if (!segs.length) return;
+
+  dryActive = true;
+  $('dryrun').setAttribute('aria-pressed', 'true');
+  $('sheet').classList.add('dry-running');
+
+  const canvas = document.createElement('canvas');
+  canvas.className = 'dryrun-canvas';
+  canvas.setAttribute('aria-hidden', 'true');
+  $('sheet').append(canvas);
+
+  const rect = $('sheet').getBoundingClientRect();
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = Math.max(1, Math.round(rect.width * dpr));
+  const H = Math.max(1, Math.round(rect.height * dpr));
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const sx = W / r.PW, sy = H / r.PH;
+  const pxScale = (sx + sy) / 2;
+
+  const paintProgress = progressCost => {
+    ctx.clearRect(0, 0, W, H);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // 1. Draw pen-up travel moves in subtle dashed blue
+    ctx.save();
+    ctx.strokeStyle = 'rgba(12, 108, 178, 0.42)';
+    ctx.lineWidth = Math.max(1, .28 * pxScale);
+    ctx.setLineDash([Math.max(2, 1.4 * pxScale), Math.max(2, 1.4 * pxScale)]);
+    ctx.beginPath();
+    for (let i = 0; i < segs.length; i++) {
+      const s = segs[i];
+      if (s.startCost >= progressCost) break;
+      if (s.type !== 'up') continue;
+      const frac = s.cost > 0 ? Math.min(1, (progressCost - s.startCost) / s.cost) : 1;
+      drawPolylinePartial(ctx, s.pts, frac, sx, sy);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // 2. Draw pen-down strokes grouped by ink/width
+    let lastColor = '', lastW = 0, openPath = false;
+    for (let i = 0; i < segs.length; i++) {
+      const s = segs[i];
+      if (s.startCost >= progressCost) break;
+      if (s.type !== 'down') continue;
+      const frac = s.cost > 0 ? Math.min(1, (progressCost - s.startCost) / s.cost) : 1;
+      if (s.color !== lastColor || s.w !== lastW) {
+        if (openPath) ctx.stroke();
+        ctx.beginPath();
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = Math.max(1, s.w * pxScale);
+        lastColor = s.color; lastW = s.w; openPath = true;
+      }
+      drawPolylinePartial(ctx, s.pts, frac, sx, sy);
+    }
+    if (openPath) ctx.stroke();
+
+    // 3. Draw plotter carriage marker while running
+    const { pos: penPos, penDown, layer: activeLayer } = dryRunCarriage(segs, progressCost);
+    if (progressCost < totalCost) {
+      const px = penPos[0] * sx, py = penPos[1] * sy, rad = Math.max(3, 1.4 * pxScale);
+      ctx.beginPath();
+      ctx.arc(px, py, rad, 0, Math.PI * 2);
+      if (penDown) {
+        ctx.fillStyle = '#e8341c';
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = '#0c6cb2';
+        ctx.lineWidth = Math.max(1.5, .45 * pxScale);
+        ctx.stroke();
+      }
+    }
+    return activeLayer;
+  };
+
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced) {
+    paintProgress(totalCost);
+    $('hint').textContent = `Dry-run travel map · pen-up −${opt.savedPct.toFixed(0)}% (${(opt.after / 1000).toFixed(1)} m) · dashed lines show pen-up hops`;
+    return;
+  }
+
+  const duration = Math.min(6500, Math.max(2400, totalCost * .28));
+  const t0 = performance.now();
+  $('hint').textContent = 'Dry-run started · dashed lines show pen-up travel';
+  const tick = now => {
+    if (!dryActive) return;
+    const t = Math.min(1, (now - t0) / duration);
+    const layerName = paintProgress(totalCost * t);
+    if (t < 1) {
+      $('dry-progress').textContent = ` · ${layerName} · ${Math.round(t * 100)}%`;
+      dryRaf = requestAnimationFrame(tick);
+    } else {
+      dryRaf = 0;
+      $('dry-progress').textContent = '';
+      $('hint').textContent = `Dry-run complete · pen-up −${opt.savedPct.toFixed(0)}% (${(opt.after / 1000).toFixed(1)} m) · click Dry-run to clear`;
+    }
+  };
+  dryRaf = requestAnimationFrame(tick);
+}
+
+/* ---------- Render ---------- */
+function renderPlot(deferOpt) {
+  $('ghosts').value = state.ghosts; $('count').value = state.count;
+  $('ghostsv').textContent = state.ghosts; $('countv').textContent = state.count;
+  currentResult = build(state);
+  $('sheet').innerHTML = svg(currentResult, state);
+  $('hint').innerHTML = baseHint();
+  updateStats(null);
+
+  if (deferOpt) {
+    optTimer = setTimeout(() => { ensureOptimized(); }, 70);
+  } else {
+    ensureOptimized();
+  }
+}
+
+function render(opts = {}) {
+  const { deferOpt = false, updateUrl = true } = opts;
+  if (dryActive) stopDryRun();
+  clearTimeout(optTimer);
+  currentOpt = null;
+
+  const cal = view === 'calendar';
+  $('main').dataset.view = view;
+  document.querySelectorAll('.views button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+  for (const id of ['view-plot', 'controls', 'lede-plot']) $(id).hidden = cal;
+  for (const id of ['view-cal', 'lede-cal']) $(id).hidden = !cal;
+  document.title = cal ? 'Parking Calendar · Perfect Parking' : 'Perfect Parking';
+
+  document.querySelectorAll('.seg[data-key]').forEach(el => el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v == state[el.dataset.key]))));
+  const [PW, PH] = PAPERS[state.paper]; // print at true size
+  $('pagesize').textContent = `@page { size: ${PW}mm ${PH}mm; margin: 0; }`; // mm, so the square sheet prints too
+  document.documentElement.style.setProperty('--pw', PW + 'mm'); document.documentElement.style.setProperty('--ph', PH + 'mm');
+
+  if (cal) ParkingCalendar.render(); else renderPlot(deferOpt);
+  $('cal-note-link').href = hashFor('calendar');
+
+  if (updateUrl) {
+    const nextHash = hashFor(view);
+    if (location.hash !== nextHash) history.replaceState(null, '', nextHash);
+  }
+}
+
+document.querySelectorAll('.views button').forEach(b => { b.onclick = () => { if (view !== b.dataset.view) { view = b.dataset.view; render(); } }; });
+
+$('ghosts').oninput = e => { state.ghosts = +e.target.value; render({ deferOpt: true }); };
+$('count').oninput = e => { state.count = +e.target.value; render({ deferOpt: true }); };
+$('reroll').onclick = () => { state.seed = Math.floor(Math.random() * 1e6); render(); };
+$('dryrun').onclick = startDryRun;
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'Escape' && dryActive) { stopDryRun(); return; }
+  if ((e.key === 'r' || e.key === 'R') && view === 'plot' && !e.target.closest('input, select')) $('reroll').click();
+});
+$('svg').onclick = () => {
+  const markup = buildExportSvg();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml' }));
+  a.download = `parking-${state.layout}-${state.seed}.svg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+window.addEventListener('hashchange', () => {
+  const was = view;
+  readHash(); render({ updateUrl: false });
+  if (view !== was) window.scrollTo(0, 0); // a month's "Sheet" link opens the single sheet from far down the page
+});
+
+readHash();
+render();
+</script>
+</body>
+</html>
