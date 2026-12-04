@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Paper Automaton — Creative Lab</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px max(16px, 4vw) 72px; }
+  .stage-first { --side: 360px; }
+  h1 { font: 400 clamp(44px, 5.2vw, 72px)/.85 var(--display); text-transform: uppercase; margin: 6px 0 10px; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); margin: 0 0 22px; font-size: 13px; max-width: 44ch; }
+
+  fieldset { border: 0; padding: 0; margin: 0 0 14px; }
+  fieldset legend { margin-bottom: 6px; }
+  button, .btn, .back { min-block-size: 44px; box-sizing: border-box; }
+
+  .stage-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
+  .readout { font-size: 12px; color: var(--dim); }
+  .readout b { color: var(--fg); }
+
+  .paper-stage { background: var(--paper); color: #111; overflow: hidden; }
+  .paper-stage svg { display: block; width: 100%; height: auto; }
+  #stage { cursor: grab; touch-action: none; }
+  #stage:active { cursor: grabbing; }
+
+  .slider-row { margin-bottom: 10px; }
+  .slider-row label { display: grid; gap: 4px; }
+  .slider-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .slider-head output { font-weight: 700; color: var(--fg); font-size: 11px; }
+  input[type="range"] { width: 100%; min-block-size: 44px; accent-color: var(--primary); cursor: pointer; }
+
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 8px; }
+  .controls .note, .controls .status { margin: 8px 0 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; }
+  }
+
+  @media print {
+    html, body { margin: 0; padding: 0; background: #fff !important; color: #000 !important; }
+    .wrap { padding: 0; max-width: none; display: block; }
+    .stage-first > .stagewrap { margin: 0 !important; }
+    .intro, .controls, .stage-bar, #stage, #trace, #hint { display: none !important; }
+    #sheet { display: block !important; border: 0 !important; background: #fff !important; }
+    #sheet svg { width: var(--pw); height: var(--ph); }
+  }
+</style>
+<style id="pagesize">@page { size: 210mm 297mm; margin: 0; }</style>
+</head>
+<body>
+<main class="wrap stage-first">
+  <header class="intro">
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>Paper<br>automaton<span>.</span></h1>
+    <p class="lede">Pick a motion, tune the cam lift and lobes, and print a single-sheet mechanical toy: fold-flat box, laminated cam, crank, paper return spring, and articulated figure.</p>
+  </header>
+
+  <div class="stagewrap">
+    <div class="stage-bar">
+      <div class="seg" id="viewSeg" role="group" aria-label="View mode"></div>
+      <div class="readout" id="readout" aria-live="off"></div>
+    </div>
+    <div class="frame paper-stage" id="stage"></div>
+    <div class="frame paper-stage" id="trace" hidden></div>
+    <div class="frame paper-stage" id="sheet" hidden></div>
+    <p class="note" id="hint">Drag across the kinetic preview (or scrub Crank angle) to turn the axle by hand.</p>
+  </div>
+
+  <div class="controls">
+    <fieldset>
+      <legend class="lbl">Motion</legend>
+      <div class="seg" id="motionSeg"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend class="lbl">Cam law &amp; lobes</legend>
+      <div class="seg">
+        <span class="seg" id="lawSeg"></span>
+        <span class="seg" id="lobeSeg"></span>
+      </div>
+    </fieldset>
+
+    <div class="slider-row">
+      <label class="lbl" for="liftSlider">
+        <span class="slider-head"><span>Cam lift</span><output id="liftOut" for="liftSlider"></output></span>
+        <input id="liftSlider" type="range" min="6" max="12" step="0.5">
+      </label>
+    </div>
+
+    <div class="slider-row">
+      <label class="lbl" for="baseSlider">
+        <span class="slider-head"><span>Base radius</span><output id="baseOut" for="baseSlider"></output></span>
+        <input id="baseSlider" type="range" min="20" max="28" step="0.5">
+      </label>
+    </div>
+
+    <div class="slider-row">
+      <label class="lbl" for="angleSlider">
+        <span class="slider-head"><span>Crank angle</span><output id="angleOut" for="angleSlider"></output></span>
+        <input id="angleSlider" type="range" min="0" max="360" step="1">
+      </label>
+    </div>
+
+    <div class="slider-row">
+      <label class="lbl" for="speedSlider">
+        <span class="slider-head"><span>Crank speed</span><output id="speedOut" for="speedSlider"></output></span>
+        <input id="speedSlider" type="range" min="10" max="60" step="2">
+      </label>
+    </div>
+
+    <fieldset>
+      <legend class="lbl">Playback &amp; sheet</legend>
+      <div class="seg">
+        <button type="button" id="playBtn" aria-pressed="false">Play</button>
+        <button type="button" id="seedBtn">New seed</button>
+        <span class="seg" id="paperSeg"></span>
+      </div>
+    </fieldset>
+
+    <div class="actions">
+      <button type="button" class="primary" id="printBtn">Print / PDF</button>
+      <button type="button" id="svgBtn">Download SVG</button>
+    </div>
+    <p class="note">Prints at exact 1:1 mm scale (choose 100%, no "fit to page") and exports a 4-layer vector SVG (<code>1 cut</code>, <code>2 fold</code>, <code>3 glue-tabs</code>, <code>4 labels</code>). Scissors + glue stick + toothpick or brass brad.</p>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+    <p class="credit">Pure cam-and-linkage geometry (cycloidal and harmonic motion laws). Runs offline; your parameters live in the URL hash.</p>
+  </div>
+</main>
+
+<script src="cam.js"></script>
+<script>
+(() => {
+  const Cam = window.PaperAutomatonCam;
+  const $ = id => document.getElementById(id);
+
+  let spec = Cam.decodeHash(location.hash);
+  let view = 'preview'; // 'preview' | 'trace' | 'sheet'
+  let thetaDeg = 68;
+  let speedRpm = 26;
+  const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let playing = !reducedMotion;
+  let lastTs = 0;
+  let lastSheetSVG = '';
+  let cachedProfile = null;
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function makeSeg(elId, opts, getVal, onPick) {
+    const el = $(elId);
+    el.replaceChildren();
+    for (const [v, label] of opts) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.dataset.v = String(v);
+      b.onclick = () => onPick(v);
+      el.append(b);
+    }
+  }
+
+  function syncSegs() {
+    $('viewSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === view)));
+    $('motionSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === spec.motion)));
+    $('lawSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === spec.law)));
+    $('lobeSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.v) === spec.lobes)));
+    $('paperSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === spec.paper)));
+    $('playBtn').setAttribute('aria-pressed', String(playing));
+    $('playBtn').textContent = playing ? 'Pause' : 'Play';
+  }
+
+  function syncSliders() {
+    $('liftSlider').value = spec.lift;
+    $('baseSlider').value = spec.baseR;
+    $('angleSlider').value = Math.round(thetaDeg);
+    $('speedSlider').value = speedRpm;
+    $('liftOut').textContent = `${spec.lift.toFixed(1)} mm`;
+    $('baseOut').textContent = `${spec.baseR.toFixed(1)} mm`;
+    $('angleOut').textContent = `${Math.round(thetaDeg)}°`;
+    $('speedOut').textContent = `${speedRpm} RPM`;
+  }
+
+  function commitSpec(next) {
+    spec = Cam.sanitizeSpec(next);
+    cachedProfile = Cam.sampleCamProfile(spec, 180);
+    const nextHash = Cam.encodeHash(spec);
+    if (location.hash !== nextHash) {
+      history.replaceState(null, '', nextHash);
+    }
+    const [pw, ph] = Cam.PAPERS[spec.paper];
+    $('pagesize').textContent = `@page { size: ${pw}mm ${ph}mm; margin: 0; }`;
+    document.documentElement.style.setProperty('--pw', `${pw}mm`);
+    document.documentElement.style.setProperty('--ph', `${ph}mm`);
+    syncSegs();
+    syncSliders();
+    if (view === 'sheet') renderSheet();
+    renderFrame();
+  }
+
+  function camPathLocal(points, scale) {
+    const k = scale || 1;
+    return points.map((p, i) => `${i === 0 ? 'M' : 'L'}${(p.x * k).toFixed(2)},${(p.y * k).toFixed(2)}`).join(' ') + ' Z';
+  }
+
+  function buildPreviewSVG() {
+    const profile = cachedProfile || Cam.sampleCamProfile(spec, 180);
+    const thetaRad = (thetaDeg * Math.PI) / 180;
+    const pose = Cam.figurePose(spec, thetaRad);
+    const ev = Cam.evalCam(spec, thetaRad);
+    const g = Cam.frameGeometry(spec);
+
+    const W = 720, H = 500;
+    const S = 3.1; // px per mm
+    const axX = 330, axY = 330;
+    const boxLeft = axX - (g.boxW / 2) * S;
+    const boxW = g.boxW * S;
+    const boxTop = axY - (g.boxH - g.axleY) * S;
+    const boxBottom = axY + g.axleY * S;
+
+    // Cam rotated by -thetaRad so the follower at top (0, -r) contacts cam(theta)
+    const rotDeg = (-thetaDeg - 90).toFixed(2);
+    const contactY = axY - ev.r * S;
+    const guideY = boxTop;
+    const stemTop = guideY - 46 - pose.liftMm * S * 0.4;
+    const crankAngle = thetaRad;
+    const crankX = axX + g.crankArm * S * Math.cos(crankAngle);
+    const crankY = axY + g.crankArm * S * Math.sin(crankAngle);
+
+    // Paper leaf return spring flexing between box wall and follower collar
+    const springStartX = boxLeft + 14;
+    const springStartY = guideY + 26;
+    const springEndX = axX - 8;
+    const springEndY = contactY - 24;
+    const springCtrlX = (springStartX + springEndX) / 2;
+    const springCtrlY = Math.min(springStartY, springEndY) - 18;
+
+    // Articulated figure above the box
+    let figureSvg = '';
+    if (spec.motion === 'wave') {
+      figureSvg = `
+        <g transform="translate(${axX}, ${guideY})">
+          <rect x="-32" y="-128" width="64" height="128" fill="#fbfaf6" stroke="#111" stroke-width="2.5"/>
+          <circle cx="0" cy="-152" r="24" fill="#fbfaf6" stroke="#111" stroke-width="2.5"/>
+          <circle cx="-8" cy="-155" r="3" fill="#111"/><circle cx="8" cy="-155" r="3" fill="#111"/>
+          <path d="M-9,-143 Q0,-136 9,-143" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round"/>
+          <line x1="-18" y1="0" x2="-18" y2="${(stemTop - guideY + 70).toFixed(1)}" stroke="#c2210b" stroke-width="3" stroke-dasharray="4 3"/>
+          <g transform="translate(26, -104) rotate(${(-pose.armAngleDeg).toFixed(1)})">
+            <rect x="-6" y="-8" width="84" height="18" rx="9" fill="#c2210b" stroke="#111" stroke-width="2.2"/>
+            <circle cx="0" cy="1" r="4" fill="#fbfaf6" stroke="#111" stroke-width="1.8"/>
+          </g>
+        </g>`;
+    } else if (spec.motion === 'nod') {
+      figureSvg = `
+        <g transform="translate(${axX}, ${guideY})">
+          <path d="M-38,0 L-26,-106 L28,-106 L38,0 Z" fill="#fbfaf6" stroke="#111" stroke-width="2.5"/>
+          <g transform="translate(0, -112) rotate(${pose.headAngleDeg.toFixed(1)})">
+            <circle cx="0" cy="-18" r="30" fill="#fbfaf6" stroke="#111" stroke-width="2.5"/>
+            <polygon points="26,-24 58,-14 26,-4" fill="#c2210b" stroke="#111" stroke-width="2"/>
+            <circle cx="10" cy="-24" r="4" fill="#111"/>
+            <circle cx="0" cy="0" r="4" fill="#c2210b" stroke="#111" stroke-width="1.8"/>
+          </g>
+        </g>`;
+    } else {
+      const wAng = pose.wingAngleDeg.toFixed(1);
+      figureSvg = `
+        <g transform="translate(${axX}, ${guideY})">
+          <rect x="-18" y="-116" width="36" height="116" rx="12" fill="#fbfaf6" stroke="#111" stroke-width="2.5"/>
+          <circle cx="0" cy="-134" r="18" fill="#fbfaf6" stroke="#111" stroke-width="2.5"/>
+          <g transform="translate(-16, -92) rotate(${(-Number(wAng)).toFixed(1)})">
+            <path d="M0,0 C-44,-36 -96,-26 -112,8 C-74,20 -34,18 0,10 Z" fill="#c2210b" fill-opacity=".88" stroke="#111" stroke-width="2.2"/>
+            <circle cx="0" cy="5" r="3.5" fill="#fbfaf6" stroke="#111" stroke-width="1.6"/>
+          </g>
+          <g transform="translate(16, -92) rotate(${wAng})">
+            <path d="M0,0 C44,-36 96,-26 112,8 C74,20 34,18 0,10 Z" fill="#c2210b" fill-opacity=".88" stroke="#111" stroke-width="2.2"/>
+            <circle cx="0" cy="5" r="3.5" fill="#fbfaf6" stroke="#111" stroke-width="1.6"/>
+          </g>
+        </g>`;
+    }
+
+    const aria = `Kinetic preview of ${spec.motion} paper automaton using ${spec.law} cam law (${spec.lobes} lobe${spec.lobes > 1 ? 's' : ''}), crank angle ${Math.round(thetaDeg)} degrees, lift ${pose.liftMm.toFixed(1)} mm.`;
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(aria)}">
+      <rect x="0" y="0" width="${W}" height="${H}" fill="#fbfaf6"/>
+      <line x1="40" y1="${boxBottom.toFixed(1)}" x2="${W - 40}" y2="${boxBottom.toFixed(1)}" stroke="#111" stroke-width="2"/>
+      <rect x="${boxLeft.toFixed(1)}" y="${boxTop.toFixed(1)}" width="${boxW.toFixed(1)}" height="${(boxBottom - boxTop).toFixed(1)}" fill="#e9e6df" fill-opacity=".45" stroke="#111" stroke-width="2.5"/>
+      <rect x="${(axX - 10).toFixed(1)}" y="${(guideY - 6).toFixed(1)}" width="20" height="12" fill="#fbfaf6" stroke="#111" stroke-width="2"/>
+      <path d="M${springStartX.toFixed(1)},${springStartY.toFixed(1)} Q${springCtrlX.toFixed(1)},${springCtrlY.toFixed(1)} ${springEndX.toFixed(1)},${springEndY.toFixed(1)}" fill="none" stroke="#57544f" stroke-width="3" stroke-dasharray="6 3"/>
+      <g transform="translate(${axX}, ${axY}) rotate(${rotDeg})">
+        <path d="${camPathLocal(profile.points, S)}" fill="#fbfaf6" stroke="#111" stroke-width="2.5"/>
+        <circle cx="0" cy="0" r="${(spec.baseR * S).toFixed(1)}" fill="none" stroke="#57544f" stroke-opacity=".35" stroke-dasharray="3 3"/>
+        <line x1="0" y1="0" x2="${(spec.baseR * S).toFixed(1)}" y2="0" stroke="#c2210b" stroke-width="1.6"/>
+      </g>
+      <rect x="${(axX - 5).toFixed(1)}" y="${(stemTop).toFixed(1)}" width="10" height="${(contactY - stemTop).toFixed(1)}" fill="#fbfaf6" stroke="#111" stroke-width="2"/>
+      <circle cx="${axX}" cy="${contactY.toFixed(1)}" r="6" fill="#c2210b" stroke="#111" stroke-width="2"/>
+      ${figureSvg}
+      <line x1="${axX}" y1="${axY}" x2="${crankX.toFixed(1)}" y2="${crankY.toFixed(1)}" stroke="#111" stroke-width="6" stroke-linecap="round"/>
+      <circle cx="${axX}" cy="${axY}" r="5" fill="#fbfaf6" stroke="#111" stroke-width="2.2"/>
+      <circle cx="${crankX.toFixed(1)}" cy="${crankY.toFixed(1)}" r="8" fill="#c2210b" stroke="#111" stroke-width="2.2"/>
+      <text x="24" y="30" font-family="Space Mono, monospace" font-size="11" font-weight="700" fill="#111">${spec.motion.toUpperCase()} · ${spec.law.toUpperCase()} · ${spec.lobes} LOBE${spec.lobes > 1 ? 'S' : ''}</text>
+      <text x="${W - 24}" y="30" text-anchor="end" font-family="Space Mono, monospace" font-size="11" fill="#57544f">BASE ${spec.baseR}MM · LIFT ${spec.lift}MM · MAX PA ${profile.maxPressureAngleDeg.toFixed(1)}°</text>
+    </svg>`;
+  }
+
+  function buildTraceSVG() {
+    const profile = cachedProfile || Cam.sampleCamProfile(spec, 180);
+    const thetaRad = (thetaDeg * Math.PI) / 180;
+    const ev = Cam.evalCam(spec, thetaRad);
+    const W = 720, H = 460;
+    const cx = 175, cy = 235, S = 3.6;
+
+    // Polar cam profile
+    const rotDeg = (-thetaDeg - 90).toFixed(2);
+    const contactY = cy - ev.r * S;
+
+    // Right: displacement & pressure angle plots
+    const px0 = 365, px1 = 685, pw = px1 - px0;
+    const pyTop = 70, pyMid = 210;
+    const paTop = 265, paBot = 405;
+
+    let dispD = '', paD = '';
+    profile.points.forEach((p, i) => {
+      const x = px0 + (p.theta / Cam.TAU) * pw;
+      const yDisp = pyMid - p.s * (pyMid - pyTop);
+      const yPa = paBot - (Math.min(40, p.pressureAngleDeg) / 40) * (paBot - paTop);
+      dispD += `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${yDisp.toFixed(1)} `;
+      paD += `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${yPa.toFixed(1)} `;
+    });
+    const curX = px0 + (thetaDeg / 360) * pw;
+    const curDispY = pyMid - ev.s * (pyMid - pyTop);
+    const curPaY = paBot - (Math.min(40, ev.pressureAngleDeg) / 40) * (paBot - paTop);
+
+    const aria = `Cam trace for ${spec.motion} (${spec.law} law): minimum radius ${profile.minR.toFixed(1)} mm, maximum radius ${profile.maxR.toFixed(1)} mm, maximum pressure angle ${profile.maxPressureAngleDeg.toFixed(1)} degrees.`;
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(aria)}">
+      <rect x="0" y="0" width="${W}" height="${H}" fill="#fbfaf6"/>
+      <text x="24" y="30" font-family="Space Mono, monospace" font-size="11" font-weight="700" fill="#111">CAM PROFILE &amp; FOLLOWER TRACE</text>
+      <circle cx="${cx}" cy="${cy}" r="${((spec.baseR + spec.lift) * S).toFixed(1)}" fill="none" stroke="#111" stroke-opacity=".12" stroke-dasharray="3 3"/>
+      <circle cx="${cx}" cy="${cy}" r="${(spec.baseR * S).toFixed(1)}" fill="none" stroke="#111" stroke-opacity=".28" stroke-dasharray="4 3"/>
+      <g transform="translate(${cx}, ${cy}) rotate(${rotDeg})">
+        <path d="${camPathLocal(profile.points, S)}" fill="#e9e6df" fill-opacity=".6" stroke="#111" stroke-width="2.5"/>
+        <line x1="0" y1="0" x2="${(spec.baseR * S).toFixed(1)}" y2="0" stroke="#c2210b" stroke-width="1.5"/>
+      </g>
+      <circle cx="${cx}" cy="${cy}" r="4.5" fill="#fbfaf6" stroke="#111" stroke-width="2"/>
+      <circle cx="${cx}" cy="${contactY.toFixed(1)}" r="5.5" fill="#c2210b" stroke="#111" stroke-width="1.8"/>
+      <line x1="${cx}" y1="${cy}" x2="${cx}" y2="${contactY.toFixed(1)}" stroke="#c2210b" stroke-width="1.4" stroke-dasharray="3 3"/>
+      <text x="${cx}" y="${H - 24}" text-anchor="middle" font-family="Space Mono, monospace" font-size="10" fill="#57544f">r(θ) = ${ev.r.toFixed(1)} mm · PA ${ev.pressureAngleDeg.toFixed(1)}°</text>
+
+      <text x="${px0}" y="${pyTop - 12}" font-family="Space Mono, monospace" font-size="10" font-weight="700" fill="#111">FOLLOWER LIFT (0 → ${spec.lift} MM)</text>
+      <rect x="${px0}" y="${pyTop}" width="${pw}" height="${pyMid - pyTop}" fill="none" stroke="#111" stroke-opacity=".2"/>
+      <path d="${dispD}" fill="none" stroke="#111" stroke-width="2.2"/>
+      <line x1="${curX.toFixed(1)}" y1="${pyTop}" x2="${curX.toFixed(1)}" y2="${pyMid}" stroke="#c2210b" stroke-dasharray="3 3"/>
+      <circle cx="${curX.toFixed(1)}" cy="${curDispY.toFixed(1)}" r="4.5" fill="#c2210b"/>
+
+      <text x="${px0}" y="${paTop - 12}" font-family="Space Mono, monospace" font-size="10" font-weight="700" fill="#111">PRESSURE ANGLE (MAX ${profile.maxPressureAngleDeg.toFixed(1)}° &lt; 35°)</text>
+      <rect x="${px0}" y="${paTop}" width="${pw}" height="${paBot - paTop}" fill="none" stroke="#111" stroke-opacity=".2"/>
+      <path d="${paD}" fill="none" stroke="#111" stroke-width="2.2"/>
+      <line x1="${curX.toFixed(1)}" y1="${paTop}" x2="${curX.toFixed(1)}" y2="${paBot}" stroke="#c2210b" stroke-dasharray="3 3"/>
+      <circle cx="${curX.toFixed(1)}" cy="${curPaY.toFixed(1)}" r="4.5" fill="#c2210b"/>
+      <text x="${px0}" y="${paBot + 16}" font-family="Space Mono, monospace" font-size="10" fill="#57544f">0°</text>
+      <text x="${px0 + pw / 2}" y="${paBot + 16}" text-anchor="middle" font-family="Space Mono, monospace" font-size="10" fill="#57544f">180°</text>
+      <text x="${px1}" y="${paBot + 16}" text-anchor="end" font-family="Space Mono, monospace" font-size="10" fill="#57544f">360°</text>
+    </svg>`;
+  }
+
+  function buildSheetSVG() {
+    const profile = cachedProfile || Cam.sampleCamProfile(spec, 180);
+    const [PW, PH] = Cam.PAPERS[spec.paper];
+    const g = Cam.frameGeometry(spec);
+    const M = 10;
+
+    // 4 layers: cut, fold, tabs, labels
+    const cut = [], fold = [], tabs = [], labels = [];
+    const txt = (x, y, s, size, opt = {}) => {
+      const anchor = opt.anchor || 'start';
+      const weight = opt.bold ? ' font-weight="700"' : '';
+      labels.push(`<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" font-family="Space Mono, monospace" font-size="${size}" text-anchor="${anchor}"${weight} fill="#111">${esc(s)}</text>`);
+    };
+
+    // Header
+    txt(M, M + 5, `PAPER AUTOMATON · ${spec.motion.toUpperCase()} (${spec.law.toUpperCase()}, ${spec.lobes} LOBE${spec.lobes > 1 ? 'S' : ''})`, 3.4, { bold: true });
+    txt(PW - M, M + 5, `${spec.paper} 1:1 MM · SEED ${spec.seed}`, 2.6, { anchor: 'end' });
+
+    // 50mm calibration bar
+    const calX = M, calY = M + 9;
+    cut.push(`<path d="M${calX},${calY} h50 M${calX},${calY - 1.5} v3 M${calX + 50},${calY - 1.5} v3" fill="none" stroke="#111" stroke-width="0.35"/>`);
+    txt(calX + 52, calY + 1, '50 MM SCALE CHECK', 2.2);
+
+    // 1. Fold-flat frame strip (Front + Side1 + Back + Side2 + glue tab)
+    // Scale frame width slightly if Letter/A4 margin needs comfort, keep 1:1 mm exact!
+    // Total width: 76 + 46 + 76 = 198 > 190mm (A4 usable), so use boxW=62, boxD=34 -> 62+34+62+34 = 192 -> or two halves!
+    // Better: two 2-panel pairs (Front+Side1 = 64+40 = 104mm, Back+Side2 = 64+40 = 104mm) so it fits A4 & Letter with wide margins!
+    const fw = 64, fd = 38, fh = 84;
+    const axRelY = fh - g.axleY;
+    const yFrame = 25;
+
+    const drawHalfFrame = (ox, oy, labelA, labelB) => {
+      // Outer cut
+      cut.push(`<rect x="${ox}" y="${oy}" width="${fw + fd}" height="${fh}" fill="none" stroke="#111" stroke-width="0.4"/>`);
+      // Vertical fold between wall and side
+      fold.push(`<line x1="${ox + fw}" y1="${oy}" x2="${ox + fw}" y2="${oy + fh}" stroke="#111" stroke-width="0.3" stroke-dasharray="2 1.5"/>`);
+      // Glue tab on right
+      tabs.push(`<polygon points="${ox + fw + fd},${oy + 4} ${ox + fw + fd + 8},${oy + 8} ${ox + fw + fd + 8},${oy + fh - 8} ${ox + fw + fd},${oy + fh - 4}" fill="none" stroke="#57544f" stroke-width="0.3" stroke-dasharray="1.5 1"/>`);
+      fold.push(`<line x1="${ox + fw + fd}" y1="${oy + 4}" x2="${ox + fw + fd}" y2="${oy + fh - 4}" stroke="#111" stroke-width="0.3" stroke-dasharray="2 1.5"/>`);
+      // Stand feet tabs at bottom
+      tabs.push(`<rect x="${ox + 6}" y="${oy + fh}" width="${fw - 12}" height="8" fill="none" stroke="#57544f" stroke-width="0.3" stroke-dasharray="1.5 1"/>`);
+      fold.push(`<line x1="${ox + 6}" y1="${oy + fh}" x2="${ox + fw - 6}" y2="${oy + fh}" stroke="#111" stroke-width="0.3" stroke-dasharray="2 1.5"/>`);
+      // Aligned axle hole in front/back wall
+      const hx = ox + fw / 2, hy = oy + axRelY;
+      cut.push(`<circle cx="${hx}" cy="${hy}" r="${g.axleHoleR}" fill="none" stroke="#111" stroke-width="0.35"/>`);
+      labels.push(`<path d="M${hx - 4},${hy} h8 M${hx},${hy - 4} v8" stroke="#57544f" stroke-width="0.2"/>`);
+      txt(ox + 3, oy + 6, labelA, 2.5, { bold: true });
+      txt(ox + fw + 3, oy + 6, labelB, 2.5);
+    };
+
+    // Place Front+Side1 on left, Cam discs on right
+    drawHalfFrame(M, yFrame, '1A FRONT WALL', '1B SIDE');
+    // Second half (Back+Side2) beside it? 104+8 = 112mm; put Back+Side2 below at y=120
+    drawHalfFrame(M, yFrame + fh + 14, '1C BACK WALL', '1D SIDE');
+
+    // Top guide plate with follower slot (placed at x=132, y=25)
+    const gx = 132, gy = yFrame;
+    cut.push(`<rect x="${gx}" y="${gy}" width="${fw}" height="${fd}" fill="none" stroke="#111" stroke-width="0.4"/>`);
+    cut.push(`<rect x="${gx + fw / 2 - 4}" y="${gy + fd / 2 - 2}" width="8" height="4" fill="none" stroke="#111" stroke-width="0.35"/>`);
+    tabs.push(`<rect x="${gx}" y="${gy - 7}" width="${fw}" height="7" fill="none" stroke="#57544f" stroke-width="0.3" stroke-dasharray="1.5 1"/>`);
+    tabs.push(`<rect x="${gx}" y="${gy + fd}" width="${fw}" height="7" fill="none" stroke="#57544f" stroke-width="0.3" stroke-dasharray="1.5 1"/>`);
+    fold.push(`<line x1="${gx}" y1="${gy}" x2="${gx + fw}" y2="${gy}" stroke="#111" stroke-width="0.3" stroke-dasharray="2 1.5"/>`);
+    fold.push(`<line x1="${gx}" y1="${gy + fd}" x2="${gx + fw}" y2="${gy + fd}" stroke="#111" stroke-width="0.3" stroke-dasharray="2 1.5"/>`);
+    txt(gx + 3, gy + 6, '2 TOP GUIDE + SLOT', 2.4, { bold: true });
+
+    // 2x Cam Discs (laminated for stiffness)
+    const cam1X = 162, cam1Y = 104;
+    const cam2X = 162, cam2Y = 176;
+    for (const [cx, cy, lbl] of [[cam1X, cam1Y, '3A CAM (GLUE 3A+3B)'], [cam2X, cam2Y, '3B CAM LAYER 2']]) {
+      const pathD = profile.points.map((p, i) => `${i === 0 ? 'M' : 'L'}${(cx + p.x).toFixed(2)},${(cy + p.y).toFixed(2)}`).join(' ') + ' Z';
+      cut.push(`<path d="${pathD}" fill="none" stroke="#111" stroke-width="0.4"/>`);
+      cut.push(`<circle cx="${cx}" cy="${cy}" r="${g.axleHoleR}" fill="none" stroke="#111" stroke-width="0.35"/>`);
+      txt(cx, cy + spec.baseR + spec.lift + 5, lbl, 2.2, { anchor: 'middle', bold: true });
+    }
+
+    // Crank arm + washer (x=125, y=218)
+    const crX = 130, crY = 222;
+    cut.push(`<rect x="${crX}" y="${crY}" width="${g.crankArm + 10}" height="10" rx="5" fill="none" stroke="#111" stroke-width="0.4"/>`);
+    cut.push(`<circle cx="${crX + 5}" cy="${crY + 5}" r="${g.axleHoleR}" fill="none" stroke="#111" stroke-width="0.35"/>`);
+    cut.push(`<circle cx="${crX + g.crankArm + 5}" cy="${crY + 5}" r="${g.axleHoleR}" fill="none" stroke="#111" stroke-width="0.35"/>`);
+    txt(crX, crY - 2, '4 CRANK ARM + HANDLE HOLE', 2.2, { bold: true });
+
+    // Follower pushrod + paper leaf spring
+    const flX = 10, flY = 224;
+    cut.push(`<rect x="${flX}" y="${flY}" width="8" height="44" fill="none" stroke="#111" stroke-width="0.4"/>`);
+    cut.push(`<rect x="${flX + 14}" y="${flY}" width="10" height="44" fill="none" stroke="#111" stroke-width="0.4"/>`);
+    fold.push(`<line x1="${flX + 14}" y1="${flY + 10}" x2="${flX + 24}" y2="${flY + 10}" stroke="#111" stroke-width="0.3" stroke-dasharray="2 1.5"/>`);
+    txt(flX, flY - 2, '5 FOLLOWER', 2.1, { bold: true });
+    txt(flX + 14, flY - 2, '6 SPRING', 2.1, { bold: true });
+
+    // Articulated figure part(s)
+    const figX = 48, figY = 222;
+    if (spec.motion === 'wave') {
+      cut.push(`<rect x="${figX}" y="${figY}" width="26" height="36" fill="none" stroke="#111" stroke-width="0.4"/>`);
+      cut.push(`<rect x="${figX + 32}" y="${figY + 10}" width="32" height="9" rx="4.5" fill="none" stroke="#111" stroke-width="0.4"/>`);
+      cut.push(`<circle cx="${figX + 36.5}" cy="${figY + 14.5}" r="1.5" fill="none" stroke="#111" stroke-width="0.3"/>`);
+      txt(figX, figY - 2, '7 FIGURE + WAVING ARM', 2.2, { bold: true });
+    } else if (spec.motion === 'nod') {
+      cut.push(`<polygon points="${figX},${figY + 34} ${figX + 8},${figY + 6} ${figX + 24},${figY + 6} ${figX + 32},${figY + 34}" fill="none" stroke="#111" stroke-width="0.4"/>`);
+      cut.push(`<path d="M${figX + 40},${figY + 20} a12,12 0 1,1 24,0 l10,4 -10,4 a12,12 0 0,1 -24,-8 z" fill="none" stroke="#111" stroke-width="0.4"/>`);
+      txt(figX, figY - 2, '7 BODY + NODDING HEAD', 2.2, { bold: true });
+    } else {
+      cut.push(`<rect x="${figX}" y="${figY + 4}" width="16" height="30" rx="4" fill="none" stroke="#111" stroke-width="0.4"/>`);
+      cut.push(`<ellipse cx="${figX + 34}" cy="${figY + 12}" rx="14" ry="7" fill="none" stroke="#111" stroke-width="0.4"/>`);
+      cut.push(`<ellipse cx="${figX + 34}" cy="${figY + 28}" rx="14" ry="7" fill="none" stroke="#111" stroke-width="0.4"/>`);
+      txt(figX, figY - 2, '7 BODY + 2 FLAPPING WINGS', 2.2, { bold: true });
+    }
+
+    // Assembly steps at bottom
+    const instY = PH - 16;
+    txt(M, instY - 4, 'ASSEMBLY (SCISSORS + GLUE STICK + TOOTHPICK/BRAD):', 2.3, { bold: true });
+    txt(M, instY, '1. Glue 3A+3B cams together. 2. Fold 1A-1D into box; glue tabs; glue Top Guide 2.', 2.1);
+    txt(M, instY + 3.8, '3. Push toothpick axle through 1A, Cam, 1C + Crank 4. 4. Drop Follower 5 + Spring 6 in slot; attach Figure 7.', 2.1);
+
+    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${PW}mm" height="${PH}mm" viewBox="0 0 ${PW} ${PH}" role="img" aria-label="Printable ${spec.paper} sheet for ${spec.motion} paper automaton">
+      <rect x="0" y="0" width="${PW}" height="${PH}" fill="#fbfaf6"/>
+      <g id="layer-cut" inkscape:groupmode="layer" inkscape:label="1 cut">${cut.join('')}</g>
+      <g id="layer-fold" inkscape:groupmode="layer" inkscape:label="2 fold">${fold.join('')}</g>
+      <g id="layer-tabs" inkscape:groupmode="layer" inkscape:label="3 glue-tabs">${tabs.join('')}</g>
+      <g id="layer-labels" inkscape:groupmode="layer" inkscape:label="4 labels">${labels.join('')}</g>
+    </svg>`;
+  }
+
+  function renderSheet() {
+    lastSheetSVG = buildSheetSVG();
+    $('sheet').innerHTML = lastSheetSVG;
+  }
+
+  function renderFrame() {
+    const thetaRad = (thetaDeg * Math.PI) / 180;
+    const ev = Cam.evalCam(spec, thetaRad);
+    const profile = cachedProfile || Cam.sampleCamProfile(spec, 180);
+    $('readout').innerHTML = `θ <b>${Math.round(thetaDeg)}°</b> · Lift <b>${(spec.lift * ev.s).toFixed(1)} mm</b> · Max PA <b>${profile.maxPressureAngleDeg.toFixed(1)}°</b>`;
+
+    $('stage').hidden = view !== 'preview';
+    $('trace').hidden = view !== 'trace';
+    $('sheet').hidden = view !== 'sheet';
+
+    if (view === 'preview') $('stage').innerHTML = buildPreviewSVG();
+    else if (view === 'trace') $('trace').innerHTML = buildTraceSVG();
+  }
+
+  function tick(ts) {
+    if (playing) {
+      if (!lastTs) lastTs = ts;
+      const dt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+      thetaDeg = (thetaDeg + dt * speedRpm * 6) % 360;
+      $('angleSlider').value = Math.round(thetaDeg);
+      $('angleOut').textContent = `${Math.round(thetaDeg)}°`;
+      if (view !== 'sheet') renderFrame();
+    } else {
+      lastTs = 0;
+    }
+    requestAnimationFrame(tick);
+  }
+
+  makeSeg('viewSeg', [['preview', 'Kinetic preview'], ['trace', 'Trace the cam'], ['sheet', 'Print sheet']], () => view, v => {
+    view = v;
+    if (view === 'sheet') renderSheet();
+    syncSegs();
+    renderFrame();
+  });
+  makeSeg('motionSeg', [['wave', 'Wave'], ['nod', 'Nod'], ['flap', 'Flap']], () => spec.motion, v => commitSpec({ ...spec, motion: v }));
+  makeSeg('lawSeg', [['cycloidal', 'Cycloidal'], ['harmonic', 'Harmonic']], () => spec.law, v => commitSpec({ ...spec, law: v }));
+  makeSeg('lobeSeg', [['1', '1 lobe'], ['2', '2 lobes']], () => String(spec.lobes), v => commitSpec({ ...spec, lobes: Number(v) }));
+  makeSeg('paperSeg', [['A4', 'A4'], ['Letter', 'Letter']], () => spec.paper, v => commitSpec({ ...spec, paper: v }));
+
+  $('liftSlider').oninput = e => commitSpec({ ...spec, lift: Number(e.target.value) });
+  $('baseSlider').oninput = e => commitSpec({ ...spec, baseR: Number(e.target.value) });
+  $('angleSlider').oninput = e => {
+    playing = false;
+    thetaDeg = Number(e.target.value) % 360;
+    syncSegs();
+    syncSliders();
+    renderFrame();
+  };
+  $('speedSlider').oninput = e => {
+    speedRpm = Number(e.target.value);
+    syncSliders();
+  };
+
+  $('playBtn').onclick = () => {
+    playing = !playing;
+    lastTs = 0;
+    syncSegs();
+  };
+  $('seedBtn').onclick = () => {
+    const nextSeed = Math.floor(100 + Math.random() * 899999);
+    commitSpec({ ...spec, seed: nextSeed });
+    $('status').textContent = `Seed ${nextSeed} applied.`;
+  };
+
+  // Pointer drag on kinetic preview turns the crank manually
+  let dragX = null, dragStartDeg = 0;
+  $('stage').addEventListener('pointerdown', e => {
+    dragX = e.clientX;
+    dragStartDeg = thetaDeg;
+    playing = false;
+    syncSegs();
+    $('stage').setPointerCapture(e.pointerId);
+  });
+  $('stage').addEventListener('pointermove', e => {
+    if (dragX === null) return;
+    thetaDeg = ((dragStartDeg + (e.clientX - dragX) * 1.2) % 360 + 360) % 360;
+    syncSliders();
+    renderFrame();
+  });
+  $('stage').addEventListener('pointerup', () => { dragX = null; });
+  $('stage').addEventListener('pointercancel', () => { dragX = null; });
+
+  $('printBtn').onclick = () => {
+    if (!lastSheetSVG) renderSheet();
+    window.print();
+  };
+  $('svgBtn').onclick = () => {
+    if (!lastSheetSVG) renderSheet();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n${lastSheetSVG}`], { type: 'image/svg+xml;charset=utf-8' }));
+    a.download = `paper-automaton-${spec.motion}-${spec.seed}.svg`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+
+  window.addEventListener('hashchange', () => commitSpec(Cam.decodeHash(location.hash)));
+
+  commitSpec(spec);
+  renderSheet();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
