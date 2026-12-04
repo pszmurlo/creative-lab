@@ -33,7 +33,7 @@ const RECIPES = {
   'overhead-receipt': { setup: p => p.click('#example'), el: '.receipt', focus: 'top' },
   'pocket-wilderness': { setup: wilderness, el: '.stage', focus: 'top' },
   'double-shadow': { el: '.bench' },
-  'life-almanac': { el: '.spread-frame' },
+  'life-almanac': { hash: 'v=fold', el: '#foldpanel .sheet' },
   // From the top: the plan, without the hatch legend under it
   'shadow-plotter': { hash: `${SZ.lat},${SZ.lon},200`, el: '#sheet', focus: 'top', wait: 15000 },
   'brick-block': { hash: `${SZ.lat},${SZ.lon},24,architectural`, el: '#c', wait: 15000 },
