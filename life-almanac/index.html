@@ -1863,11 +1863,13 @@
     const pr0 = dayEnd + 2.4, prEnd = pr0 + n * pw;
     return { dayEnd, n, pw, pr0, prEnd, scale: prEnd + 1.6 };
   }
+  // sharedHours() falls back to the most people at once when nobody's hours overlap for everyone
+  const whoAwake = sh => sh?.partial ? `${sh.bestCount} of ${sh.total}` : 'everyone';
   function foldoutAlt(wk, data) {
     const wins = joinedWindows(data.shared.result);
     const top = data.habits.list.slice(0, 3).map(h => `${h.name} ${h.weekTotal}`).join(', ');
     return `Back of the sheet for ${wk.code}: a 24-hour dial with a ring for each day, ${data.habits.totalTaps} taps placed at their times` +
-      (top ? ` (${top})` : '') + (wins.length ? `, and everyone awake ${wins.map(([a, b]) => `${hhmm(a)} to ${hhmm(b)}`).join(' and ')}.` : '.');
+      (top ? ` (${top})` : '') + (wins.length ? `, and ${whoAwake(data.shared.result)} awake ${wins.map(([a, b]) => `${hhmm(a)} to ${hhmm(b)}`).join(' and ')}.` : '.');
   }
   function drawFoldout(ctx, SW, SH, PWmm, PHmm, wk, data, th) {
     const pxmm = SW / PWmm, k = Math.min(PWmm / 297, PHmm / 210);
@@ -1889,7 +1891,8 @@
     const me = people[0];
     if (me) {
       ctx.fillStyle = th.muted;
-      for (let m = 0; m < 1440; m += 15) if (!awakeAt(me, m)) { wedge(m, m + 15.4, day0, G.dayEnd); ctx.fill(); }
+      // Their hours are in their own zone; rel shifts them onto the browser's clock, like the rings
+      for (let m = 0; m < 1440; m += 15) if (!awakeAt(me, m + me.rel)) { wedge(m, m + 15.4, day0, G.dayEnd); ctx.fill(); }
     }
     // Everyone up: the shared window cuts through every ring
     const wins = joinedWindows(data.shared.result);
@@ -1981,7 +1984,7 @@
     y += 3;
     const keyRow = (draw, label) => { draw(); txt(label, L + 4.4, y, 2.3, F.mono, th.ink); y += 4.4; };
     keyRow(() => { ctx.fillStyle = th.muted; ctx.fillRect(L, y - 2.2, 2.8, 2.8); }, 'you asleep');
-    keyRow(() => { ctx.globalAlpha = .2; ctx.fillStyle = th.acc; ctx.fillRect(L, y - 2.2, 2.8, 2.8); ctx.globalAlpha = 1; ctx.fillRect(L, y - 2.2, 2.8, .7); }, 'everyone awake');
+    keyRow(() => { ctx.globalAlpha = .2; ctx.fillStyle = th.acc; ctx.fillRect(L, y - 2.2, 2.8, 2.8); ctx.globalAlpha = 1; ctx.fillRect(L, y - 2.2, 2.8, .7); }, data.shared.result?.partial ? 'most awake at once' : 'everyone awake');
     keyRow(() => { ctx.fillStyle = th.ink; ctx.fillRect(L, y - 1.3, 2.8, 1.1); }, 'a friend awake');
     y += 2;
     ['Inner ring Monday, outer', 'Sunday. Midnight at the top.'].forEach(l => { txt(l, L, y, 2.1, F.mono, th.dim); y += 3.4; });
@@ -1989,7 +1992,7 @@
     // Right column: the shared hours, then the week in numbers
     const RX = 285, RW = 40;
     let ry = 18;
-    txt('EVERYONE AWAKE', RX, ry, 2.2, F.mono, th.dim, 'right'); ry += 11;
+    txt(`${whoAwake(data.shared.result).toUpperCase()} AWAKE`, RX, ry, 2.2, F.mono, th.dim, 'right'); ry += 11;
     const winStr = wins.length ? wins.map(([a, b]) => `${hhmm(a)}–${hhmm(b)}`).join(' / ') : 'NO OVERLAP';
     txt(winStr, RX, ry, fitSize(winStr, 9, F.display, RW), F.display, wins.length ? th.accText : th.dim, 'right'); ry += 5;
     txt(`${HERE.split('/').pop().replace(/_/g, ' ')} time`, RX, ry, 2.2, F.mono, th.dim, 'right'); ry += 7;
@@ -2003,7 +2006,7 @@
     });
     const moreP = data.shared.people.length - people.length;
     if (moreP > 0) { txt(`+ ${moreP} more, counted in the window`, RX, ry, 2, F.mono, th.dim, 'right'); ry += 4; }
-    if (data.shared.result?.partial) { txt('Not all at once: the most at a time.', RX, ry, 2, F.mono, th.dim, 'right'); ry += 4; }
+    if (data.shared.result?.partial) { txt('Never all at once: the most at a time.', RX, ry, 2, F.mono, th.dim, 'right'); ry += 4; }
     ry = Math.max(ry + 8, 128);
     const stat = (big, label) => {
       txt(big, RX, ry, 9, F.display, th.ink, 'right'); ry += 4;
