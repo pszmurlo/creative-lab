@@ -341,7 +341,8 @@ function drawSun(x, place, now, W, M, k, getY, setY, text, font) {
     const d = Math.round((today.length - yday.length) * 60), sign = d > 0 ? '+' : d < 0 ? '−' : '±';
     text(`${dur(today.length)} OF DAYLIGHT, ${sign}${Math.floor(Math.abs(d) / 60)}M ${pad2(Math.abs(d) % 60)}S ON YESTERDAY`, 12.5);
   }
-  text(`HIGHEST ${Math.max(0, Math.round(today.noonAlt))}° AT ${hhmm(Math.round(today.noon))}`, 12.5);
+  const peak = Math.round(today.noonAlt);   // signed: in polar night the noon sun stays below the horizon
+  text(`HIGHEST ${peak < 0 ? '−' + -peak : peak}° AT ${hhmm(Math.round(today.noon))}`, 12.5);
 
   // The curve: 00–24 across the slip
   const top = getY() + 12 * k, gh = 92 * k, gx = M, gw = W - 2 * M;
