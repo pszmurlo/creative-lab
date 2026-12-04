@@ -367,14 +367,15 @@ const DOT_MM = 25.4 / 203, MOV_N = 4;
 const zoomCanvas = document.createElement('canvas');
 async function takeMoving() {
   if (state.busy) return; setBusy(true);
-  const frames = [];
+  // Fix the size now: Paper and Shape stay live during the burst, and every frame must match for interleaving
+  const frames = [], [W, H] = size();
   if (!state.photo) { say('get ready to move: four frames in about a second'); await countdown(3); }
   for (let k = 0; k < MOV_N; k++) {
     if (k && !state.photo) await sleep(300);
-    drawSource(performance.now(), ...size(), state.live && video.videoWidth > 0);
+    drawSource(performance.now(), W, H, state.live && video.videoWidth > 0);
     // A still photo can't move, so its frames push in slowly instead: 0, 4, 8 and 12% closer
     if (state.photo && k) {
-      const { width: W, height: H } = src, z = 1 + k * .04;
+      const z = 1 + k * .04;
       zoomCanvas.width = W; zoomCanvas.height = H; zoomCanvas.getContext('2d').drawImage(src, 0, 0);
       sctx.drawImage(zoomCanvas, W * (1 - 1 / z) / 2, H * (1 - 1 / z) / 2, W / z, H / z, 0, 0, W, H);
     }
