@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07090a">
+<title>ASCII Mirror</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  /* Layout: the full-bleed phosphor screen is the artwork; the lab's paper-and-ink chrome floats over it:
+     a .hud chip top left (renamed from .status, which lab.css now uses for an inline status line), one control strip at the bottom (compact on phones), a backed toast top right */
+  :root { --glyph: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; --screen: #07090a; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body { background: var(--screen); font-size: 13px; }
+  canvas#screen { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+  /* Chrome panels are solid paper (or dark paper), so labels keep their contrast over any palette, Paper included */
+  .panel { background: var(--bg); color: var(--fg); border: 2px solid var(--line); }
+  .bar {
+    position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center;
+    width: max-content; max-width: calc(100% - 32px); padding: 10px 12px;
+    transition: opacity 150ms cubic-bezier(0.23, 1, 0.32, 1); /* shows fast */
+  }
+  .bar.idle { opacity: 0; transition: opacity 600ms ease; pointer-events: none; } /* hides slowly; can't be tapped while invisible */
+  .bar.idle:focus-within { opacity: 1; transition-duration: 150ms; pointer-events: auto; }
+  .more { display: contents; }
+  #moreBtn { display: none; }
+  label { display: flex; gap: 6px; align-items: center; color: var(--dim); }
+  select { padding: 5px 6px; }
+  input[type=range] { accent-color: var(--acc); width: 72px; }
+  .bar button { padding: 7px 8px; }
+
+  .hud { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: calc(16px + env(safe-area-inset-left)); max-width: calc(100% - 32px);
+            padding: 4px 10px; font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+  .hud b { color: var(--fg); font-weight: 700; }
+  .hud a.home { display: inline-block; padding-block: 5px; color: var(--fg); text-decoration: none; } /* 24px tall: a real target, not 16px of text */
+  @media (hover: hover) and (pointer: fine) { .hud a.home:hover { color: var(--acc-text); } }
+  .hud.rec, .hud.rec b { color: var(--acc-text); }
+  .toast { position: fixed; top: calc(14px + env(safe-area-inset-top)); right: calc(16px + env(safe-area-inset-right)); padding: 6px 10px;
+           font: 700 12px var(--mono); opacity: 0; transform: translateY(-6px); transition: opacity 400ms ease, transform 400ms ease; pointer-events: none; }
+  .toast.show { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { .toast { transform: none; transition: opacity 400ms ease; } }
+
+  /* Phone: a compact strip (Freeze, Save, Record, Settings); the rest opens above it */
+  @media (max-width: 720px) {
+    .bar { width: calc(100% - 32px); justify-content: stretch; gap: 8px; }
+    .bar > button { flex: 1 1 0; min-width: 0; padding-inline: 4px; font-size: 11px; letter-spacing: .04em; white-space: nowrap; }
+    #moreBtn { display: inline-flex; align-items: center; justify-content: center; }
+    .wide { display: none; }
+    .more { display: none; }
+    .bar.open .more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; order: -1; flex-basis: 100%; padding-bottom: 10px; border-bottom: 2px solid var(--line); }
+    .bar.open .more label { flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; }
+    .bar.open .more select, .bar.open .more input[type=range] { width: 100%; min-width: 0; }
+  }
+
+  dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); background: var(--bg); color: var(--fg); border: 3px solid var(--line); border-radius: 0; padding: 18px; overscroll-behavior: contain; }
+  dialog::backdrop { background: rgb(0 0 0 / .65); overflow: hidden; overscroll-behavior: contain; }
+  /* Dialog enter/exit: fade in 200ms, out 150ms; the slight scale is skipped under reduced motion.
+     The exit only runs where the dialog can stay in the top layer while it fades (overlay); elsewhere it closes at once */
+  dialog, dialog::backdrop { transition: opacity 200ms cubic-bezier(.23, 1, .32, 1), scale 200ms cubic-bezier(.23, 1, .32, 1); }
+  @starting-style { dialog[open], dialog[open]::backdrop { opacity: 0; } }
+  @supports (overlay: auto) {
+    dialog, dialog::backdrop { transition-property: opacity, scale, overlay, display; transition-behavior: allow-discrete; }
+    dialog:not([open]), dialog:not([open])::backdrop { opacity: 0; transition-duration: 150ms; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    @starting-style { dialog[open] { scale: .96; } }
+    @supports (overlay: auto) { dialog:not([open]) { scale: .96; } }
+  }
+  dialog h2 { margin: 0 0 12px; font: 400 32px/1 var(--display); text-transform: uppercase; text-wrap: balance; }
+  dialog img { display: block; width: 100%; height: auto; background: #000; image-rendering: auto; }
+  dialog .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+  dialog p { margin: 10px 0 0; }
+  dialog code { color: var(--fg); background: var(--field); padding: 1px 4px; }
+
+  /* Photo booth: a 3-2-1 count over the mirror, four shots, then a receipt strip made only of text */
+  .count { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none;
+           font: 400 min(42vmin, 320px)/1 var(--display); color: #fff; text-shadow: 0 0 40px rgb(0 0 0 / .6); }
+  .count:empty { display: none; }
+  .count small { display: block; font: 700 14px var(--mono); letter-spacing: .14em; text-align: center; }
+  .flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  .flash.go { animation: flash 420ms ease-out; }
+  @keyframes flash { from { opacity: .9; } to { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .flash.go { animation-duration: 1ms; } }
+  #booth { width: min(460px, calc(100vw - 32px)); }
+  .paper-strip { background: #fff; color: #000; margin: 12px auto 0; padding: 14px 0; box-shadow: 0 10px 24px -16px rgb(0 0 0 / .6);
+                 max-block-size: 58dvh; overflow: auto; overscroll-behavior: contain; }
+  .paper-strip pre { margin: 0 auto; inline-size: fit-content; font-family: var(--glyph); white-space: pre; color: #000; }
+  #print { display: none; }
+  @media print {
+    body > :not(#print) { display: none !important; }
+    html, body { height: auto; overflow: visible; background: #fff; }
+    #print { display: block; }
+    #print pre { margin: 0; font-family: var(--glyph); white-space: pre; color: #000; }
+  }
+</style>
+<style id="pagesize"></style>
+</head>
+<body>
+<main>
+<canvas id="screen" role="img" aria-label="Live ASCII rendering of the camera"></canvas>
+<div class="hud panel" id="hud"><a class="home" href="../">← Creative Lab</a> · ASCII Mirror · <b id="src">starting camera…</b> · <span id="fps"></span></div>
+<div class="toast panel" id="toast" role="status"></div>
+<div class="count" id="count" role="status" aria-live="assertive"></div>
+<div class="flash" id="flash"></div>
+
+<div class="bar panel" id="bar">
+  <div class="more" id="more">
+  <label class="lbl" for="charset">Glyphs
+    <select id="charset">
+      <option value=" .:-=+*#%@">Classic</option>
+      <option value=" ░▒▓█">Blocks</option>
+      <option value=" .'`^,:;Il!i><~+_-?][}{1)(|\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$">Dense</option>
+      <option value=" 01">Binary</option>
+      <option value=" ·•●">Dots</option>
+      <option value=" ｦｱｳｴｵｶｷｹｺｻｼｽｾｿﾀﾂﾃﾅﾆﾇﾈﾊﾋﾎﾏﾐﾑﾒﾓﾔﾕﾗﾘﾜ">Rain</option>
+    </select>
+  </label>
+  <label class="lbl" for="color">Color
+    <select id="color">
+      <option value="phosphor">Phosphor</option>
+      <option value="amber">Amber</option>
+      <option value="true">True color</option>
+      <option value="heat">Heat</option>
+      <option value="paper">Paper</option>
+    </select>
+  </label>
+  <label class="lbl" for="size">Cell <input id="size" type="range" min="6" max="28" value="12"></label>
+  <label class="lbl" for="contrast">Contrast <input id="contrast" type="range" min="50" max="250" value="130"></label>
+  <label class="lbl" for="glow">Glow <input id="glow" type="range" min="0" max="100" value="45"></label>
+  <button id="invert" aria-pressed="false" title="Invert (I)">Invert</button>
+  <button id="flip" aria-pressed="true" title="Mirror (M)">Mirror</button>
+  <button id="copy" title="Copy as text (C)">Copy text</button>
+  </div>
+  <button id="freeze" aria-pressed="false" title="Freeze (Space)">Freeze</button>
+  <button id="snap" title="Save PNG (S)">Save<span class="wide"> PNG</span></button>
+  <button id="booth-go" title="Photo booth: four shots on a receipt strip (B)">Booth</button>
+  <button id="rec" class="primary" title="Record 5 seconds (R)">Record</button>
+  <button id="moreBtn" aria-expanded="false" aria-controls="more">⋯ More</button>
+</div>
+</main>
+
+<dialog id="clip" closedby="any" aria-labelledby="clipTitle">
+  <h2 id="clipTitle">Your 5-second clip</h2>
+  <img id="clipGif" alt="The recorded clip as a looping GIF">
+  <div class="row">
+    <button id="dlGif">GIF</button>
+    <button id="dlVideo">Video</button>
+    <button id="dlSh">Terminal</button>
+    <span style="flex:1"></span>
+    <button type="button" id="clipClose" command="close" commandfor="clip">Close</button>
+  </div>
+  <p class="note" id="clipInfo"></p>
+  <p class="note">Terminal: run <code>sh ascii-clip.sh</code> in any terminal 80 columns wide; Ctrl-C stops it.</p>
+</dialog>
+
+<dialog id="booth" closedby="any" aria-labelledby="boothTitle">
+  <h2 id="boothTitle">Your booth strip</h2>
+  <div class="seg" role="group" aria-label="Receipt paper">
+    <button type="button" data-cols="32" aria-pressed="true">58 mm · 32 col</button>
+    <button type="button" data-cols="48" aria-pressed="false">80 mm · 48 col</button>
+  </div>
+  <div class="paper-strip" tabindex="0" role="img" id="stripBox" aria-label="Receipt strip"><pre id="strip"></pre></div>
+  <div class="row">
+    <button type="button" class="primary" id="stripPrint">Print strip</button>
+    <button type="button" id="stripPng">Save PNG</button>
+    <button type="button" id="stripCopy">Copy text</button>
+    <button type="button" id="stripAgain">Retake</button>
+    <span style="flex:1"></span>
+    <button type="button" command="close" commandfor="booth">Close</button>
+  </div>
+  <p class="status" id="stripStatus" role="status"></p>
+  <p class="note">Every mark on the strip is a character on the receipt printer's own grid: 32 columns of 12 × 24 dots on 58 mm paper, 48 on 80 mm. Print to a receipt printer set up as a normal printer, or save the 1-bit PNG at 203 dpi for a phone-app printer. Copy text sends the same strip to anything that prints plain text.</p>
+</dialog>
+<div id="print"></div>
+
+<script src="../shared/gif.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const screen = $('screen'), ctx = screen.getContext('2d');
+const glowCv = document.createElement('canvas'), gctx = glowCv.getContext('2d');
+const sample = document.createElement('canvas'), sctx = sample.getContext('2d', { willReadFrequently: true });
+const video = document.createElement('video');
+video.playsInline = true; video.muted = true;
+
+const state = { cols: 0, rows: 0, cw: 0, ch: 0, frozen: false, invert: false, flip: true, live: false, lastText: '' };
+const PALETTES = {
+  phosphor: { bg: '#07090a', f: v => `hsl(145 100% ${12 + v * 68}%)` },
+  amber:    { bg: '#0b0703', f: v => `hsl(36 100% ${10 + v * 60}%)` },
+  heat:     { bg: '#05030a', f: v => `hsl(${260 - v * 220} 95% ${15 + v * 50}%)` },
+  paper:    { bg: '#efeae0', f: v => `hsl(220 25% ${88 - v * 80}%)`, paper: true },
+};
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  screen.width = innerWidth * dpr; screen.height = innerHeight * dpr;
+  glowCv.width = screen.width / 2; glowCv.height = screen.height / 2;
+  const size = +$('size').value * dpr;
+  state.ch = size; state.cw = size * 0.62;
+  state.cols = Math.floor(screen.width / state.cw);
+  state.rows = Math.floor(screen.height / state.ch);
+  sample.width = state.cols; sample.height = state.rows;
+}
+
+// Fallback source when no camera: drifting interference pattern, so the screen is never empty.
+function drawDemo(t) {
+  const { cols, rows } = state, img = sctx.createImageData(cols, rows), d = img.data;
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const nx = x / cols - .5, ny = (y / rows - .5) * rows / cols * 1.6;
+    const r = Math.hypot(nx, ny);
+    const v = .5 + .5 * Math.sin(r * 28 - t * 2.2) * Math.cos(nx * 9 + t * .7) + .25 * Math.sin(ny * 14 - t);
+    const c = Math.max(0, Math.min(255, v * 200)), i = (y * cols + x) * 4;
+    d[i] = c * (.6 + .4 * Math.sin(t + nx * 4)); d[i + 1] = c; d[i + 2] = c * (.7 + .3 * Math.cos(t * .8)); d[i + 3] = 255;
+  }
+  sctx.putImageData(img, 0, 0);
+}
+
+function grab(t) {
+  if (!state.live) return drawDemo(t / 1000);
+  const { cols, rows } = state;
+  // cover-fit the video into the sample grid, correcting for the cell aspect
+  const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return;
+  const target = (cols * state.cw) / (rows * state.ch), src = vw / vh;
+  let sw = vw, sh = vh, sx = 0, sy = 0;
+  if (src > target) { sw = vh * target; sx = (vw - sw) / 2; } else { sh = vw / target; sy = (vh - sh) / 2; }
+  sctx.save();
+  if (state.flip) { sctx.translate(cols, 0); sctx.scale(-1, 1); }
+  sctx.drawImage(video, sx, sy, sw, sh, 0, 0, cols, rows);
+  sctx.restore();
+}
+
+function render() {
+  const { cols, rows, cw, ch } = state;
+  const glyphs = [...$('charset').value], n = glyphs.length - 1;
+  const mode = $('color').value, pal = PALETTES[mode] || PALETTES.phosphor;
+  const k = +$('contrast').value / 100;
+  const data = sctx.getImageData(0, 0, cols, rows).data;
+  const bg = mode === 'true' ? '#050505' : pal.bg;
+  document.body.style.background = bg;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, screen.width, screen.height);
+  ctx.font = `${ch * 0.92}px ${getComputedStyle(document.body).getPropertyValue('--glyph')}`;
+  ctx.textBaseline = 'top';
+  const lines = [];
+  let lastFill = '';
+  for (let y = 0; y < rows; y++) {
+    let line = '';
+    for (let x = 0; x < cols; x++) {
+      const i = (y * cols + x) * 4, r = data[i], g = data[i + 1], b = data[i + 2];
+      let v = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+      v = Math.max(0, Math.min(1, (v - .5) * k + .5));
+      if (state.invert) v = 1 - v;
+      if (pal.paper) v = v; // paper palette already darkens with v
+      const gi = Math.round(v * n), chr = glyphs[gi];
+      line += chr;
+      if (gi === 0) continue;
+      let fill;
+      if (mode === 'true') {
+        const q = c => (c >> 4) << 4; // quantize to cut fillStyle churn
+        fill = state.invert ? `rgb(${255 - q(r)},${255 - q(g)},${255 - q(b)})` : `rgb(${q(r)},${q(g)},${q(b)})`;
+      } else fill = pal.f(Math.round(v * 12) / 12);
+      if (fill !== lastFill) { ctx.fillStyle = fill; lastFill = fill; }
+      ctx.fillText(chr, x * cw, y * ch);
+    }
+    lines.push(line.replace(/\s+$/, ''));
+  }
+  state.lastText = lines.join('\n');
+
+  const glow = +$('glow').value / 100;
+  if (glow > 0 && !pal.paper) {
+    gctx.clearRect(0, 0, glowCv.width, glowCv.height);
+    gctx.filter = `blur(${4 + glow * 10}px)`;
+    gctx.drawImage(screen, 0, 0, glowCv.width, glowCv.height);
+    gctx.filter = 'none';
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = glow;
+    ctx.drawImage(glowCv, 0, 0, screen.width, screen.height);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+}
+
+let frames = 0, fpsT = performance.now();
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let running = false;
+function start() { if (running) return; running = true; frames = 0; fpsT = performance.now(); requestAnimationFrame(loop); }
+function loop(t) {
+  if (state.frozen) { running = false; return; } // a frozen frame doesn't change; Freeze restarts the loop
+  grab(reduceMotion.matches && !state.live ? 0 : t); render();
+  if (rec) capture(t);
+  frames++;
+  if (t - fpsT > 1000) { $('fps').textContent = `${frames} fps · ${state.cols}×${state.rows}`; frames = 0; fpsT = t; }
+  requestAnimationFrame(loop);
+}
+
+async function startCamera() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }, audio: false });
+    video.srcObject = stream; await video.play();
+    state.live = true; $('src').textContent = 'camera live';
+  } catch (e) {
+    $('src').textContent = 'no camera access, showing demo pattern';
+    console.warn(e);
+  }
+}
+
+function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 1600); }
+function toggle(id, key) { state[key] = !state[key]; $(id).setAttribute('aria-pressed', state[key]); }
+
+$('invert').onclick = () => toggle('invert', 'invert');
+$('flip').onclick = () => toggle('flip', 'flip');
+$('freeze').onclick = () => { toggle('freeze', 'frozen'); start(); };
+$('size').oninput = resize;
+$('snap').onclick = () => {
+  const a = document.createElement('a');
+  a.download = `ascii-mirror-${new Date().toISOString().replace(/[:.]/g, '-')}.png`;
+  a.href = screen.toDataURL('image/png'); a.click(); toast('Saved PNG');
+};
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(state.lastText); toast('Copied frame as text'); }
+  catch { toast('Copy failed: clipboard blocked'); }
+};
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === ' ' && e.target.closest('button, a, summary')) return; // Space presses the focused control, it doesn't freeze
+  if ($('booth').open || booth) return;
+  const map = { ' ': 'freeze', i: 'invert', m: 'flip', s: 'snap', c: 'copy', r: 'rec', b: 'booth-go' };
+  const id = map[e.key.toLowerCase()]; if (id) { e.preventDefault(); $(id).click(); }
+});
+// Any pointer activity shows the bar; a tap often fires no pointermove, so pointerdown counts too.
+// It stays up while the pointer rests on it.
+let idleT;
+const wake = () => { const bar = $('bar'); bar.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(function hide() { if (bar.matches(':hover') || bar.classList.contains('open')) idleT = setTimeout(hide, 3000); else bar.classList.add('idle'); }, 3000); };
+addEventListener('pointermove', wake); addEventListener('pointerdown', wake);
+// Phone: settings live behind one button; the bar stays up while they're open
+$('moreBtn').onclick = () => {
+  const open = $('bar').classList.toggle('open'); $('moreBtn').setAttribute('aria-expanded', open);
+  $('moreBtn').textContent = open ? '× Close' : '⋯ More';
+};
+addEventListener('resize', resize);
+
+/* ---------- Recording: one 5-second take, saved as GIF, video and a terminal script ---------- */
+const REC_MS = 5000, GIF_FPS = 12.5, TERM_COLS = 80;
+let rec = null, lastClip = null;
+function startRecording() {
+  if (rec) return;
+  if (state.frozen) { toggle('freeze', 'frozen'); start(); }
+  rec = { t0: null, next: 0, gif: [], term: [], gw: 0, gh: 0, chunks: [], recorder: null, mime: '' };
+  // Video straight from the canvas, if the browser can record it
+  const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
+  rec.mime = (window.MediaRecorder && types.find(t => MediaRecorder.isTypeSupported(t))) || '';
+  if (rec.mime && screen.captureStream) {
+    try {
+      rec.recorder = new MediaRecorder(screen.captureStream(30), { mimeType: rec.mime, videoBitsPerSecond: 6e6 });
+      const chunks = rec.chunks; // the last chunk arrives after rec is cleared, so keep our own reference
+      rec.recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      rec.recorder.start();
+    } catch { rec.recorder = null; }
+  }
+  $('hud').classList.add('rec'); $('rec').disabled = true;
+}
+function capture(t) {
+  if (rec.t0 === null) rec.t0 = t;
+  const el = t - rec.t0;
+  $('src').textContent = `● rec ${(Math.max(0, REC_MS - el) / 1000).toFixed(1)}s`;
+  if (el >= rec.next) {
+    rec.next += 1000 / GIF_FPS;
+    // GIF frame: the screen scaled to 480 px wide
+    const gw = Math.min(480, screen.width), gh = Math.round(gw * screen.height / screen.width);
+    const c = capture.c ||= document.createElement('canvas'), cx = capture.x ||= c.getContext('2d', { willReadFrequently: true });
+    if (c.width !== gw || c.height !== gh) { c.width = gw; c.height = gh; }
+    cx.drawImage(screen, 0, 0, gw, gh); rec.gw = gw; rec.gh = gh;
+    rec.gif.push(cx.getImageData(0, 0, gw, gh).data);
+    rec.term.push(terminalFrame());
+  }
+  if (el >= REC_MS) finishRecording();
+}
+// The same picture as text, at a terminal's 80 columns (terminal cells are about twice as tall as wide)
+function terminalFrame() {
+  const { cols, rows, cw, ch } = state, aspect = (cols * cw) / (rows * ch);
+  const tc = TERM_COLS, tr = Math.max(8, Math.round(tc * .5 / aspect));
+  const c = terminalFrame.c ||= document.createElement('canvas'), x = terminalFrame.x ||= c.getContext('2d', { willReadFrequently: true });
+  c.width = tc; c.height = tr; x.drawImage(sample, 0, 0, tc, tr);
+  const d = x.getImageData(0, 0, tc, tr).data, glyphs = [...$('charset').value], n = glyphs.length - 1, k = +$('contrast').value / 100;
+  const lines = [];
+  for (let y = 0; y < tr; y++) {
+    let line = '';
+    for (let i = 0; i < tc; i++) {
+      const o = (y * tc + i) * 4; let v = (0.2126 * d[o] + 0.7152 * d[o + 1] + 0.0722 * d[o + 2]) / 255;
+      v = Math.max(0, Math.min(1, (v - .5) * k + .5)); if (state.invert) v = 1 - v;
+      line += glyphs[Math.round(v * n)];
+    }
+    lines.push(line);
+  }
+  return lines.join('\n');
+}
+async function finishRecording() {
+  const r = rec; rec = null;
+  $('hud').classList.remove('rec'); $('src').textContent = state.live ? 'camera live' : 'no camera access, showing demo pattern';
+  $('rec').disabled = false;
+  let video = null;
+  if (r.recorder) {
+    await new Promise(res => { r.recorder.onstop = res; r.recorder.stop(); });
+    video = new Blob(r.chunks, { type: r.mime.split(';')[0] });
+  }
+  const frames = r.gif.length;
+  let gif;
+  toast('Encoding…'); // the encoder runs in a worker, so the mirror keeps moving meanwhile
+  try {
+    gif = await LabGif.encode(r.gif, r.gw, r.gh, { delay: Math.round(100 / GIF_FPS) });
+  } catch { toast('Couldn’t make the GIF; try recording again'); return; }
+  const sh = terminalScript(r.term, 1 / GIF_FPS);
+  if (lastClip) URL.revokeObjectURL(lastClip.gifUrl);
+  lastClip = { gif, video, sh, gifUrl: URL.createObjectURL(gif), frames };
+  $('clipGif').src = lastClip.gifUrl;
+  $('dlVideo').hidden = !video;
+  const kb = b => `${Math.round(b.size / 1024)} KB`;
+  $('clipInfo').textContent = `${frames} frames · GIF ${kb(gif)}${video ? ` · video ${kb(video)}` : ' · video not supported in this browser'} · terminal ${kb(sh)}`;
+  $('clip').showModal();
+}
+function terminalScript(frames, delay) {
+  const out = ['#!/bin/sh', '# ASCII Mirror clip. Run: sh ascii-clip.sh   (Ctrl-C to stop)', "printf '\\033[?25l\\033[2J'", "trap \"printf '\\033[?25h\\n'; exit\" INT TERM", 'while :; do'];
+  for (const f of frames) out.push("printf '\\033[H'", "cat <<'ASCII_FRAME_END'", f, 'ASCII_FRAME_END', `sleep ${delay.toFixed(2)}`);
+  out.push('done', '');
+  return new Blob([out.join('\n')], { type: 'text/x-shellscript' });
+}
+
+const saveBlob = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+$('rec').onclick = startRecording;
+$('dlGif').onclick = () => saveBlob(lastClip.gif, 'ascii-clip.gif');
+$('dlVideo').onclick = () => saveBlob(lastClip.video, `ascii-clip.${lastClip.video.type.includes('mp4') ? 'mp4' : 'webm'}`);
+$('dlSh').onclick = () => saveBlob(lastClip.sh, 'ascii-clip.sh');
+
+/* ---------- Photo booth: four shots, printed as text on a receipt ----------
+   A receipt printer's built-in font is a 12 × 24 dot cell, so 58 mm paper (384 dots) holds 32 columns and
+   80 mm (576 dots) holds 48. Each frame is resampled straight onto that grid, dark where the face is dark,
+   so the strip is the printer's own characters, not a picture of them. Frames keep the source pixels, so
+   switching paper re-cuts the same four shots. */
+const SHOTS = 4, FRAME_ASPECT = 32 / 26;      // frame width : height in printed cells (cells are 1:2)
+let booth = null, strip = null, stripCols = 32;
+function boothShot() {
+  // A copy of what the mirror sees, cropped to the frame's shape, at enough resolution for 48 columns
+  const src = state.live ? video : sample, sw = state.live ? video.videoWidth : sample.width, sh = state.live ? video.videoHeight : sample.height;
+  const srcAspect = state.live ? sw / sh : (state.cols * state.cw) / (state.rows * state.ch);
+  const c = document.createElement('canvas'); c.width = 192; c.height = Math.round(192 / FRAME_ASPECT);
+  const x = c.getContext('2d', { willReadFrequently: true });
+  let cw = sw, chh = sh;
+  if (srcAspect > FRAME_ASPECT) cw = sw * FRAME_ASPECT / srcAspect; else chh = sh * srcAspect / FRAME_ASPECT;
+  x.save();
+  if (state.live && state.flip) { x.translate(c.width, 0); x.scale(-1, 1); }
+  x.drawImage(src, (sw - cw) / 2, (sh - chh) / 2, cw, chh, 0, 0, c.width, c.height);
+  x.restore();
+  return c;
+}
+function frameText(c, cols) {
+  const r = Math.round(cols / FRAME_ASPECT / 2);   // cells are twice as tall as wide
+  const t = frameText.c ||= document.createElement('canvas'), x = frameText.x ||= t.getContext('2d', { willReadFrequently: true });
+  t.width = cols; t.height = r; x.drawImage(c, 0, 0, cols, r);
+  const d = x.getImageData(0, 0, cols, r).data, glyphs = [...$('charset').value], n = glyphs.length - 1, k = +$('contrast').value / 100;
+  const out = [];
+  for (let y = 0; y < r; y++) {
+    let line = '';
+    for (let i = 0; i < cols; i++) {
+      const o = (y * cols + i) * 4; let v = (0.2126 * d[o] + 0.7152 * d[o + 1] + 0.0722 * d[o + 2]) / 255;
+      v = Math.max(0, Math.min(1, (v - .5) * k + .5));
+      if (!state.invert) v = 1 - v;              // paper: ink where the picture is dark
+      line += glyphs[Math.round(v * n)];
+    }
+    out.push(line);
+  }
+  return out;
+}
+function stripLines(cols) {
+  const centre = t => { t = t.slice(0, cols); const l = Math.floor((cols - t.length) / 2); return ' '.repeat(l) + t; };
+  const when = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(strip.at);
+  const lines = [centre('ASCII MIRROR'), centre('* PHOTO BOOTH *'), centre(when.toUpperCase()), '='.repeat(cols), ''];
+  strip.shots.forEach((c, i) => {
+    lines.push(...frameText(c, cols), centre(`- ${i + 1}/${SHOTS} -`), '');
+  });
+  lines.push('='.repeat(cols), centre('creative lab'), centre(`${cols} col · ${$('charset').selectedOptions[0].text.toLowerCase()} glyphs`), '', '', '');
+  return lines;
+}
+function renderStrip() {
+  const lines = stripLines(stripCols);
+  strip.text = lines.join('\n');
+  $('strip').textContent = strip.text;
+  // Size the glyphs so the columns fill the paper's printable width (48 mm or 72 mm); cells are 1:2
+  const box = $('stripBox'), w = Math.min(box.clientWidth - 24, stripCols * 9);
+  const adv = glyphAdvance();
+  $('strip').style.fontSize = `${w / stripCols / adv}px`;
+  $('strip').style.lineHeight = `${w / stripCols * 2}px`;
+  $('stripBox').setAttribute('aria-label', `Receipt strip, ${stripCols} columns: four ASCII portraits taken ${new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(strip.at)}`);
+  for (const b of document.querySelectorAll('#booth [data-cols]')) b.setAttribute('aria-pressed', String(+b.dataset.cols === stripCols));
+}
+// Width of one monospace glyph as a fraction of the font size
+function glyphAdvance() {
+  if (glyphAdvance.v) return glyphAdvance.v;
+  const x = document.createElement('canvas').getContext('2d');
+  x.font = `100px ${getComputedStyle(document.body).getPropertyValue('--glyph')}`;
+  return (glyphAdvance.v = x.measureText('M'.repeat(10)).width / 1000);
+}
+async function runBooth() {
+  if (booth || rec) return;
+  if (state.frozen) { toggle('freeze', 'frozen'); start(); }
+  booth = { shots: [] };
+  $('booth-go').disabled = true;
+  const count = $('count'), wait = ms => new Promise(r => setTimeout(r, ms));
+  for (const n of ['3', '2', '1']) { count.textContent = n; await wait(700); }
+  for (let i = 0; i < SHOTS; i++) {
+    count.innerHTML = '';
+    booth.shots.push(boothShot());
+    const f = $('flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+    if (i < SHOTS - 1) { await wait(450); count.innerHTML = `<small>${i + 1} of ${SHOTS} · next</small>`; await wait(650); }
+  }
+  count.textContent = '';
+  strip = { shots: booth.shots, at: new Date() };
+  booth = null; $('booth-go').disabled = false;
+  $('stripStatus').textContent = '';
+  $('booth').showModal();
+  renderStrip();
+}
+function stripPng() {
+  // 1-bit at 203 dpi: the strip drawn at the printer's dot width, 12 × 24 dots per character
+  const dots = stripCols * 12, lines = strip.text.split('\n'), c = document.createElement('canvas');
+  c.width = dots; c.height = lines.length * 24;
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  x.fillStyle = '#000'; x.textBaseline = 'middle';
+  x.font = `${12 / glyphAdvance()}px ${getComputedStyle(document.body).getPropertyValue('--glyph')}`;
+  lines.forEach((l, i) => [...l].forEach((ch, j) => { if (ch !== ' ') x.fillText(ch, j * 12, i * 24 + 12); }));
+  const img = x.getImageData(0, 0, c.width, c.height), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const v = d[i] < 128 ? 0 : 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+  x.putImageData(img, 0, 0);
+  c.toBlob(b => { saveBlob(b, `ascii-booth-${stripCols}col.png`); $('stripStatus').textContent = `Saved ascii-booth-${stripCols}col.png, ${stripCols * 12} dots wide.`; });
+}
+function buildPrint() {
+  if (!strip) return;
+  const mm = stripCols === 48 ? 72 : 48, paper = stripCols === 48 ? 80 : 58, lines = strip.text.split('\n');
+  const pre = document.createElement('pre'); pre.textContent = strip.text;
+  pre.style.fontSize = `${mm / stripCols / glyphAdvance()}mm`; pre.style.lineHeight = `${mm / stripCols * 2}mm`;
+  $('print').replaceChildren(pre);
+  $('pagesize').textContent = `@page { size: ${paper}mm ${Math.ceil(lines.length * mm / stripCols * 2) + 8}mm; margin: 4mm ${(paper - mm) / 2}mm; }`;
+}
+$('booth-go').onclick = runBooth;
+$('stripAgain').onclick = () => { $('booth').close(); runBooth(); };
+$('stripPrint').onclick = () => { buildPrint(); print(); };
+addEventListener('beforeprint', buildPrint);
+$('stripPng').onclick = stripPng;
+$('stripCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText(strip.text); $('stripStatus').textContent = 'Copied the strip as text.'; }
+  catch { $('stripStatus').textContent = 'Copy failed: the clipboard is blocked.'; }
+};
+for (const b of document.querySelectorAll('#booth [data-cols]')) b.onclick = () => { stripCols = +b.dataset.cols; renderStrip(); };
+
+resize(); startCamera(); start(); wake(); // the bar fades after 3s even if the pointer never moves
+</script>
+</body>
+</html>
