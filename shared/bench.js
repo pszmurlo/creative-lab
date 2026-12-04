@@ -342,9 +342,10 @@
     let channel = null;
     if (typeof o.createChannel === 'function') {
       channel = o.createChannel(CHANNEL_NAME);
-    } else if (typeof BroadcastChannel !== 'undefined') {
+    } else if (typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined') {
       try {
         channel = new BroadcastChannel(CHANNEL_NAME);
+        if (channel && typeof channel.unref === 'function') channel.unref();
       } catch {
         channel = null;
       }
@@ -422,6 +423,13 @@
       return () => listeners.delete(fn);
     }
 
+    function close() {
+      if (channel && typeof channel.close === 'function') {
+        try { channel.close(); } catch {}
+      }
+      channel = null;
+    }
+
     return {
       get,
       set,
@@ -431,6 +439,7 @@
       hasURLParams: () => hasURLParams(o.search),
       hasStored: () => hasStored(storage),
       handleIncoming,
+      close,
     };
   }
 
