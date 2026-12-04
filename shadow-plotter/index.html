@@ -65,6 +65,8 @@
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
   .actions button { flex: 1 1 auto; }
   .controls .note { margin: 12px 0 0; }
+  #acetate-help { margin: 0; }
+  #acetate-print { display: none; }
 
   @media print {
     :root { color-scheme: light; }
@@ -74,6 +76,11 @@
     .stage-first > .stagewrap, .stagewrap { position: static; margin: 0 !important; }
     .paper { border: 0; box-shadow: none; background: #fff !important; opacity: 1 !important; width: auto; margin: 0; }
     .paper svg { width: var(--pw); height: var(--ph); max-width: 100%; max-height: 100vh; }
+    #acetate-preview { display: none; } /* the paper plot prints single-day */
+    /* Print acetate: only the film sheet */
+    body.acetate-print #sheet { display: none !important; }
+    body.acetate-print #acetate-print { display: block !important; }
+    #acetate-print svg { display: block; width: var(--pw); height: var(--ph); }
   }
 </style>
 <style id="pagesize">@page { size: 210mm 297mm; margin: 0; }</style>
@@ -86,12 +93,13 @@
       <a class="back" id="diorama-link" href="../diorama/">See in Street Diorama →</a>
     </nav>
     <h1>Shadow<br>Plotter<span>.</span></h1>
-    <p class="lede">A full day of real solar shadows across any city block, cross-hatched as a layered pen-plotter drawing.</p>
+    <p class="lede">A full day of real solar shadows across any city block, cross-hatched as a layered pen-plotter drawing. Lay a second date over it on transparency film and watch winter shadows swallow the street that summer leaves in sun.</p>
   </header>
 
   <div class="stagewrap">
     <div class="stage">
       <div class="paper frame" id="sheet"></div>
+      <div id="acetate-print"></div>
       <div class="msg status" id="msg">
         <p id="status" role="status"></p>
         <div class="row" id="msg-actions" hidden>
@@ -161,10 +169,17 @@
       <div class="seg" id="ink-mode"></div>
     </fieldset>
 
+    <fieldset>
+      <legend class="lbl">Acetate overlay</legend>
+      <div class="seg" id="acetate-mode"></div>
+      <p class="note" id="acetate-help">Pick a second date to see its shadows over this one. Print it on transparency film and lay it on the paper plot, corner ticks on corner ticks.</p>
+    </fieldset>
+
     <div class="actions">
       <button type="button" class="primary" id="dl-svg">Download SVG</button>
       <button type="button" id="dl-png">Save PNG</button>
       <button type="button" id="do-print">Print</button>
+      <button type="button" id="do-acetate" disabled>Print acetate</button>
     </div>
 
     <p class="stats" id="stats"></p>
@@ -1201,6 +1216,7 @@ function buildPlot(st, { optimize = false } = {}) {
   for (const entry of activeHours) {
     buildHourHatches(d.buildings, entry.sun, entry.angle, stepWorld, rx, ry, maxShadowLen, rawShadowFlat, mapCx, mapCy, mmPerM, 0.35, shadowInkAcc);
   }
+  const mapShadowLen = rawShadowFlat.length; // the legend swatches are appended after this
 
   // 4. Frame (pure black/navy) & 5. Accent (pure red)
   const framePaths = [];
@@ -1381,7 +1397,9 @@ function buildPlot(st, { optimize = false } = {}) {
   const parts = {
     PW, PH, ink, isA3, isSq, ariaLabel,
     framePaths, accentPaths, titleStrokes, metaStrokes, fineStrokes,
-    staticGeom, rawShadowFlat,
+    staticGeom, rawShadowFlat, mapShadowLen,
+    regPaths: framePaths.slice(0, 9), // map border + the 8 corner ticks
+    mapBox, footerY, M, metaCapH, tinyCapH, plotName, modeStr, hours: activeHours.length,
   };
   const svgStr = assembleSvg(parts, roadStrokes, shadowStrokes, buildingStrokes, !optimize, shadowIsFlat);
 
@@ -1428,6 +1446,30 @@ function optimizePlotForExport(plot) {
 
 /* ---------- State & UI ---------- */
 const $ = id => document.getElementById(id);
+/* ---------- Acetate overlay: a second date's shadows on transparency film ---------- */
+// Its own colour so the two days read apart: the accent, or blueprint blue when the shadows already use the accent
+const acetateInk = ink => ink.shadows === ink.accent ? '#1d4d8f' : ink.accent;
+function buildAcetate(st) {
+  if (!st.acetate || !st.data) return null;
+  const ov = buildPlot({ ...st, doy: st.acetate }, { optimize: false }), p = ov.parts;
+  const flat = p.rawShadowFlat.slice(0, p.mapShadowLen), col = acetateInk(p.ink), sw = p.isA3 ? 0.28 : 0.22;
+  const preview = `<g id="acetate-preview" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" opacity=".9">${flatSegmentsXml(flat, true)}</g>`;
+  // The film: registration frame, shadows and a caption; everything else stays on the paper plot
+  const { PW, PH, mapBox, footerY, metaCapH, tinyCapH } = p, x0 = mapBox.x;
+  const capY = p.isSq ? footerY + 6 : footerY + (p.isA3 ? 10 : 7);
+  const date = doyToLabel(st.acetate).toUpperCase();
+  const name = normPlotText(drawableShare(p.plotName) >= 0.5 ? p.plotName : 'CITY BLOCK').toUpperCase();
+  const cap = [
+    ...vectorTextStrokes(`ACETATE  ·  ${date}  ·  ${name}`, x0, capY, metaCapH, 'left'),
+    ...vectorTextStrokes(`${p.modeStr}  ·  LAY ON THE ${doyToLabel(st.doy).toUpperCase()} PLOT, CORNER TICKS ON CORNER TICKS`, x0, capY + (p.isA3 ? 5.6 : 4.4), tinyCapH, 'left'),
+  ];
+  const film = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${PW}mm" height="${PH}mm" viewBox="0 0 ${PW} ${PH}" role="img" aria-label="${escXml(`Acetate overlay: shadows of ${p.plotName} on ${doyToLabel(st.acetate)}`)}">`
+    + `<g id="layer-frame" inkscape:groupmode="layer" inkscape:label="1 registration" fill="none" stroke="#111" stroke-width="${p.isA3 ? 0.36 : 0.28}" stroke-linecap="round" stroke-linejoin="round">${strokesXml(p.regPaths, true)}</g>`
+    + `<g id="layer-shadows" inkscape:groupmode="layer" inkscape:label="2 shadows" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round">${flatSegmentsXml(flat, true)}</g>`
+    + `<g id="layer-labels" inkscape:groupmode="layer" inkscape:label="3 labels" fill="none" stroke="#111" stroke-width="${p.isA3 ? 0.26 : 0.2}" stroke-linecap="round" stroke-linejoin="round">${strokesXml(cap, true)}</g></svg>`;
+  return { preview, film, hours: p.hours, date: doyToLabel(st.acetate) };
+}
+
 const state = {
   lat: 53.4329,
   lon: 14.5480,
@@ -1439,10 +1481,12 @@ const state = {
   spacing: 1.8,
   paper: 'A4',
   ink: 'mono',
+  acetate: 0,      // day of year drawn on the acetate overlay, 0 = off
   data: null,
 };
 
 let lastPlot = null;
+let lastAcetate = null;
 let loadId = 0;
 let pendingTarget = null; // place being loaded, or the last one that failed
 let demoRetryTarget = null;
@@ -1472,7 +1516,7 @@ function setBusy(on) {
 function updateHash() {
   if (state.data?.fallback) return;
   const stepToken = state.stepMode === 'single' ? `s${state.hour.toFixed(2).replace(/\.?0+$/, '')}` : state.stepMode;
-  const hash = `#${state.lat.toFixed(5)},${state.lon.toFixed(5)},${state.R},${state.doy},${stepToken},${state.paper},${encodeURIComponent(state.name)},${state.spacing.toFixed(1)},${state.ink}`;
+  const hash = `#${state.lat.toFixed(5)},${state.lon.toFixed(5)},${state.R},${state.doy},${stepToken},${state.paper},${encodeURIComponent(state.name)},${state.spacing.toFixed(1)},${state.ink}${state.acetate ? `,a${state.acetate}` : ''}`;
   history.replaceState(null, '', hash);
   $('diorama-link').href = `../diorama/index.html#${state.lat.toFixed(5)},${state.lon.toFixed(5)},${state.R},${encodeURIComponent(state.name)}`;
 }
@@ -1483,7 +1527,8 @@ function renderStats(s) {
     : `<b>${s.hours}</b> solar hrs (max ${s.maxAlt.toFixed(1)}°)`;
   $('stats').innerHTML =
     `${hourText} · <b>${s.strokes.toLocaleString()}</b> strokes · <b>${s.inkM.toFixed(1)} m</b> ink` +
-    (s.savedPct > 0 ? ` · <b>${s.savedPct}%</b> pen-up saved` : '');
+    (s.savedPct > 0 ? ` · <b>${s.savedPct}%</b> pen-up saved` : '') +
+    (lastAcetate ? ` · acetate <b>${lastAcetate.date}</b>${lastAcetate.hours ? '' : ' (sun below 5°)'}` : '');
 }
 
 function syncControls() {
@@ -1514,6 +1559,9 @@ function syncControls() {
   $('ink-mode').querySelectorAll('button').forEach(b => {
     b.setAttribute('aria-pressed', String(b.dataset.v === state.ink));
   });
+  $('acetate-mode').querySelectorAll('button').forEach(b => {
+    b.setAttribute('aria-pressed', String(+b.dataset.doy === state.acetate));
+  });
   $('presets').querySelectorAll('button').forEach(b => {
     b.setAttribute('aria-pressed', String(Boolean(state.data) && !state.data.fallback && b.textContent === state.name));
   });
@@ -1530,7 +1578,10 @@ function renderNow() {
 
   // Skip stroke travel optimization during interactive preview; optimize lazily on SVG download
   lastPlot = buildPlot(state, { optimize: false });
-  $('sheet').innerHTML = lastPlot.svg;
+  lastAcetate = buildAcetate(state);
+  // The overlay is drawn over the preview only; the plot's own SVG, PNG and print stay single-day
+  $('sheet').innerHTML = lastAcetate ? lastPlot.svg.replace(/<\/svg>$/, `${lastAcetate.preview}</svg>`) : lastPlot.svg;
+  $('do-acetate').disabled = !lastAcetate;
   renderStats(lastPlot.stats);
   updateHash();
 }
@@ -1691,6 +1742,15 @@ for (const [k, v] of Object.entries(INKS)) {
   $('ink-mode').append(b);
 }
 
+for (const [doy, label] of [[0, 'Off'], ...DATE_PRESETS.filter(dp => dp.id !== 'today').map(dp => [dp.doy, dp.label])]) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = label;
+  b.dataset.doy = String(doy);
+  b.onclick = () => { state.acetate = doy; scheduleRender(0); };
+  $('acetate-mode').append(b);
+}
+
 $('search').addEventListener('submit', e => {
   e.preventDefault();
   const q = $('q').value.trim();
@@ -1762,6 +1822,16 @@ $('dl-png').onclick = () => {
 };
 
 $('do-print').onclick = () => window.print();
+$('do-acetate').onclick = () => {
+  if (!lastAcetate) return;
+  $('acetate-print').innerHTML = lastAcetate.film;
+  document.body.classList.add('acetate-print');
+  window.print();
+};
+window.addEventListener('afterprint', () => {
+  document.body.classList.remove('acetate-print');
+  $('acetate-print').replaceChildren();
+});
 
 /* ---------- Parse URL Hash (#lat,lon,R,doy,step,paper,name[,spacing,ink]) & Boot ---------- */
 function parseNum(s) {
@@ -1796,9 +1866,16 @@ function parseHash() {
     }
   }
   if (parts[5] && PAPERS[parts[5]]) out.paper = parts[5];
-  // Trailing spacing,ink (newer links) follow the encoded name; older 7-part links lack them
+  // Trailing spacing,ink (newer links) follow the encoded name; older 7-part links lack them.
+  // An acetate day (a<doy>) may follow the ink
   let nameEnd = parts.length;
-  if (parts.length >= 9 && Object.hasOwn(INKS, parts[nameEnd - 1])) {
+  out.acetate = 0;
+  const ac = /^a(\d{1,3})$/.exec(parts[nameEnd - 1] || '');
+  if (ac && parts.length >= 10 && Object.hasOwn(INKS, parts[nameEnd - 2])) {
+    out.acetate = Math.max(1, Math.min(365, +ac[1]));
+    nameEnd -= 1;
+  }
+  if (nameEnd >= 9 && Object.hasOwn(INKS, parts[nameEnd - 1])) {
     const sp = parseNum(parts[nameEnd - 2]);
     if (sp !== null && sp >= 0.8 && sp <= 3.2) {
       out.ink = parts[nameEnd - 1];
@@ -1824,6 +1901,7 @@ function boot() {
     if (h.paper !== undefined) state.paper = h.paper;
     if (h.spacing !== undefined) state.spacing = h.spacing;
     if (h.ink !== undefined) state.ink = h.ink;
+    state.acetate = h.acetate;
   }
   syncControls();
   loadPlace(
@@ -1843,6 +1921,7 @@ window.addEventListener('hashchange', () => {
   if (h.paper !== undefined) state.paper = h.paper;
   if (h.spacing !== undefined) state.spacing = h.spacing;
   if (h.ink !== undefined) state.ink = h.ink;
+  state.acetate = h.acetate;
   const cur = pendingTarget ?? state;
   const nextR = h.R ?? cur.R;
   const nextName = h.name ?? cur.name;
