@@ -75,6 +75,14 @@
   .pagebar-pages button { padding: 5px 9px; font-size: 11px; }
   .pagebar-acts { display: flex; flex-wrap: wrap; gap: 6px; }
   .pagebar-acts button { padding: 6px 10px; font-size: 11px; }
+  /* Scanimated cover: the front cover behind its sliding mask, on paper like the sheet */
+  .scan { margin-top: 18px; display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .scan .sheetbox { background: #fff; }
+  .scan canvas { display: block; width: 100%; height: auto; }
+  .scan label { margin-bottom: 8px; }
+  .scan input[type=range] { width: 100%; accent-color: var(--acc); }
+  @media (max-width: 520px) { .scan { grid-template-columns: minmax(0, 1fr); } .scan .sheetbox { max-width: 260px; } }
+  #maskout { display: none; }
   ol.how { color: var(--dim); font-size: var(--fs-sm); padding-left: 18px; }
   ol.how li { margin-bottom: 4px; text-wrap: pretty; }
   @media print {
@@ -83,6 +91,11 @@
     .wrap > div:first-child, .preview-extra { display: none !important; }
     .sheet { border: 0; box-shadow: none; margin: 0; padding: 0; break-inside: avoid; page-break-inside: avoid; }
     .sheet img { display: block; width: var(--sheet-w); height: var(--sheet-h); max-inline-size: none; }
+    /* Print mask: only the mask sheet, on its own portrait page */
+    html:has(body.mask-print), body.mask-print { width: auto; height: auto; overflow: visible; }
+    body.mask-print .wrap { display: none !important; }
+    body.mask-print #maskout { display: flex; flex-wrap: wrap; gap: 10mm; padding: 12mm; }
+    #maskout svg { display: block; }
   }
 </style>
 <style id="pagesize">@page { size: A4 landscape; margin: 0; }</style>
@@ -103,6 +116,12 @@
       <label class="lbl">Paper <select id="paper"><option>A4</option><option>Letter</option><option>A3</option></select></label>
       <label class="inline"><input type="checkbox" id="guides" checked> fold and cut guides</label>
     </div>
+    <fieldset class="row" style="border:0;padding:0;margin:0 0 12px"><legend class="lbl" style="padding:0;margin-bottom:6px">Cover</legend>
+      <div class="seg" id="coverMode">
+        <button type="button" data-v="classic" aria-pressed="true">Classic</button>
+        <button type="button" data-v="scan" aria-pressed="false">Scanimated</button>
+      </div>
+    </fieldset>
     <div class="row">
       <button type="button" id="shuffle">Shuffle posts</button>
       <button type="button" id="restyle">New styles</button>
@@ -137,6 +156,19 @@
     <div class="sheet frame"><img id="sheet" alt=""></div>
     <h2 class="lbl preview-extra">Folded, as it reads <span>click pages 2–7 to art-direct</span></h2>
     <div class="spreads preview-extra" id="spreads"></div>
+    <section class="scan preview-extra" id="scanBox" hidden aria-labelledby="scan-h">
+      <div class="sheetbox frame"><canvas id="scanview" role="img" aria-label="Front cover behind its mask"></canvas></div>
+      <div>
+        <h2 class="lbl" id="scan-h" style="margin-top:0">Scanimated cover</h2>
+        <p class="note">The cover holds all six pages at once, cut into strips 0.7 mm wide. Print the mask on clear transparency film at 100%, lay it on the cover with the corner marks lined up, and slide it sideways: the cover counts through the issue, 02 to 07.</p>
+        <label class="lbl">Slide the mask <input type="range" id="slide" min="0" max="41" value="0" step="1"></label>
+        <div class="row">
+          <button type="button" id="play" aria-pressed="true">Auto-slide</button>
+          <button type="button" id="maskprint">Print mask</button>
+          <button type="button" id="masksave">Save mask SVG</button>
+        </div>
+      </div>
+    </section>
     <section class="pagebar preview-extra" id="pageBar" aria-label="Per-page art direction">
       <div class="pagebar-head">
         <span class="pagebar-title lbl">Page art direction</span>
@@ -162,6 +194,7 @@
   </div>
 </main>
 
+<div id="maskout" aria-hidden="true"></div>
 <script src="../poster-machine/bookmarks.js"></script>
 <script src="../poster-machine/posters.js"></script>
 <script>
@@ -181,7 +214,12 @@ function syncPool() {
   byKey = new Map(all.map(it => [it.key, it]));
 }
 syncPool();
-const state = { chosen: [], seed: 1, paper: 'A4', selected: 2, srcFilter: 'all' };
+const state = { chosen: [], seed: 1, paper: 'A4', selected: 2, srcFilter: 'all', cover: 'classic' };
+/* Scanimated cover: pages 2–7 become six frames, interleaved in strips one slit wide; a mask of bars five slits wide
+   with one clear slit, printed on transparency, shows one frame at a time and steps a frame per slit it slides.
+   mmU is millimetres per poster unit on the printed panel, set by build() before the cover is drawn. */
+const SCAN = { n: 6, slitMm: .7 };
+let mmU = .0743, coverWin = null;
 
 /* ---------- Imposition: where each page sits on the sheet ---------- */
 // One sheet, 4 × 2 panels. The top row prints upside down so it reads upright once folded behind:
@@ -204,7 +242,8 @@ function cover(ctx) {
   if (!words.length) words.push('BOOKMARKED');
   let y = TOP + 10;
   // Contents need 54px of heading plus 42px per post above the footer rule; the title shrinks to leave that room
-  const contentsH = 54 + 42 * state.chosen.length, footTop = H - M - 30;
+  const scan = state.cover === 'scan';
+  const contentsH = scan ? H * .4 : 54 + 42 * state.chosen.length, footTop = H - M - 30;
   const sizes = words.map(w => { font(ctx, 100, F.display); return Math.min(420, 100 * INNER / Math.max(1, ctx.measureText(w).width)); });
   const titleH = () => words.reduce((sum, w, i) => { font(ctx, sizes[i], F.display); return sum + ascent(ctx, w) + 18; }, 0);
   const room = footTop - contentsH - 40 - y;
@@ -215,6 +254,8 @@ function cover(ctx) {
     if (i === words.length - 1) { ctx.fillStyle = ink.acc; ctx.fillRect(M - 8, y - 8, Math.min(ctx.measureText(w).width + 16, INNER + 16), a + 16); ctx.fillStyle = ink.on; }
     ctx.fillText(w, M, y + a); ctx.fillStyle = ink.ink; y += a + 18;
   });
+  if (scan) { scanWindow(ctx, ink, y + 34, footTop - 20); coverFoot(ctx, 'SLIDE THE STRIPED SHEET ACROSS'); return; }
+  coverWin = null;
   // Big outlined issue number in the space left above the contents
   const num = ($('issue').value || '01').toUpperCase(), roomTop = y + 20, roomBot = H * .6;
   if (roomBot - roomTop > 120) {
@@ -230,8 +271,34 @@ function cover(ctx) {
     const line = `${String(i + 2).padStart(2, '0')}  @${it.handle || 'you'}`.toUpperCase();
     font(ctx, 26, F.mono); ctx.fillText(line, M, y); y += 42;
   });
-  ctx.fillRect(M, H - M - 2, INNER, 3);
-  font(ctx, 18, F.mono); ctx.fillText(state.chosen.some(it => it.custom) ? 'A PERSONAL ZINE EDITION' : 'A ZINE OF SAVED POSTS', M, H - M + 30);
+  coverFoot(ctx, state.chosen.some(it => it.custom) ? 'A PERSONAL ZINE EDITION' : 'A ZINE OF SAVED POSTS');
+}
+function coverFoot(ctx, text) { ctx.fillRect(M, H - M - 2, INNER, 3); font(ctx, 18, F.mono); ctx.fillText(text, M, H - M + 30); }
+// The six frames: each page's number, huge, with its author under it, all in the cover's ink
+function scanFrame(ctx, k, x, y, w, h) {
+  const it = state.chosen[k], num = String(k + 2).padStart(2, '0'), handle = `@${it?.handle || 'you'}`.toUpperCase();
+  font(ctx, 100, F.display); let sz = Math.min(100 * w * .92 / ctx.measureText(num).width, (h - 70) / .74);
+  font(ctx, sz, F.display); const a = ascent(ctx, num);
+  ctx.textAlign = 'center'; ctx.fillText(num, x + w / 2, y + (h - 70 - a) / 2 + a);
+  let hs = 34; font(ctx, hs, F.mono); while (ctx.measureText(handle).width > w && hs > 14) { hs -= 2; font(ctx, hs, F.mono); }
+  ctx.fillText(handle, x + w / 2, y + h - 18); ctx.textAlign = 'left';
+}
+function scanWindow(ctx, ink, top, bottom) {
+  const slit = SCAN.slitMm / mmU, pitch = slit * SCAN.n, periods = Math.max(1, Math.floor(INNER / pitch));
+  const w = periods * pitch, x = (W - w) / 2, h = Math.max(160, bottom - top);
+  coverWin = { x, y: top, w, h, slit };
+  ctx.fillStyle = ink.ink;
+  for (let k = 0; k < SCAN.n; k++) {
+    ctx.save(); ctx.beginPath();
+    // A hair of overlap so antialiased strip edges don't leave seams where neighbouring frames share ink
+    for (let p = 0; p < periods; p++) ctx.rect(x + (p * SCAN.n + k) * slit - 1.2, top, slit + 2.4, h);
+    ctx.clip(); scanFrame(ctx, k, x, top, w, h); ctx.restore();
+  }
+  // Corner marks a few mm outside the window: the mask carries the same ones
+  const g = 2.5 / mmU, L = 4 / mmU; ctx.strokeStyle = ink.ink; ctx.lineWidth = .25 / mmU;
+  for (const [cx, cy, dx, dy] of [[x - g, top - g, 1, 1], [x + w + g, top - g, -1, 1], [x - g, top + h + g, 1, -1], [x + w + g, top + h + g, -1, -1]]) {
+    ctx.beginPath(); ctx.moveTo(cx, cy + dy * L); ctx.lineTo(cx, cy); ctx.lineTo(cx + dx * L, cy); ctx.stroke();
+  }
 }
 function backCover(ctx) {
   const ink = INKS.newsprint;
@@ -352,6 +419,7 @@ function writeHash() {
   params.set('issue', $('issue').value);
   params.set('ink', $('ink').value);
   params.set('guides', $('guides').checked ? '1' : '0');
+  if (state.cover === 'scan') params.set('cover', 'scan');
   if (state.chosen.some(it => it.layout || it.ink || it.seed)) {
     params.set('o', state.chosen.map(it => [it.layout || '', it.ink || '', it.seed ? String(it.seed) : ''].join('.')).join(','));
   }
@@ -393,6 +461,7 @@ function applyHash(isInitial) {
   $('ink').value = inkVal && Object.prototype.hasOwnProperty.call(INKS, inkVal) ? inkVal : 'signal';
   const gVal = h.get('guides');
   $('guides').checked = !(gVal === '0' || gVal === 'false');
+  state.cover = h.get('cover') === 'scan' ? 'scan' : 'classic';
   // Per-page overrides: o=layout.ink.seed,...
   const rawO = h.get('o');
   if (rawO) {
@@ -418,6 +487,7 @@ function build() {
   if (state.chosen.length < 6) { renderPageBar(); return; }
   const [PWmm, PHmm] = PAPERS[state.paper], dpi = 200, mm = dpi / 25.4;
   const SW = Math.round(PWmm * mm), SH = Math.round(PHmm * mm), pw = SW / 4, ph = SH / 2;
+  mmU = Math.min(Math.round(pw) / W, Math.round(ph) / H) / mm;   // px per unit ÷ px per mm
   pageCanvases = [null]; for (let n = 1; n <= 8; n++) pageCanvases.push(page(n, Math.round(pw), Math.round(ph)));
   const sc = document.createElement('canvas'); sc.width = SW; sc.height = SH; const x = sc.getContext('2d');
   x.fillStyle = '#fff'; x.fillRect(0, 0, SW, SH);
@@ -445,7 +515,60 @@ function build() {
     if (spreadImgs[n]) spreadImgs[n].src = pageCanvases[n].toDataURL('image/jpeg', .85);
   }
   renderPageBar();
+  syncScan();
   writeHash();
+}
+
+/* ---------- Scanimated cover: preview, mask sheet ---------- */
+let scanRaf = 0, scanOff = 0, scanFr = -1;
+const playing = () => $('play').getAttribute('aria-pressed') === 'true';
+function drawScan(off) {
+  const cv = $('scanview'), p = pageCanvases[1], s = Math.min(p.width / W, p.height / H), ox = (p.width - W * s) / 2, oy = (p.height - H * s) / 2;
+  if (cv.width !== p.width || cv.height !== p.height) { cv.width = p.width; cv.height = p.height; }
+  const x = cv.getContext('2d'), { x: wx, y: wy, w, h, slit } = coverWin, sl = slit * s, pitch = sl * SCAN.n, o = ((off % pitch) + pitch) % pitch;
+  x.drawImage(p, 0, 0); x.save(); x.beginPath(); x.rect(ox + wx * s - pitch, oy + wy * s, w * s + 2 * pitch, h * s); x.clip();
+  x.fillStyle = 'rgb(12 12 12 / .93)';
+  for (let q = -1; q * pitch < w * s + pitch; q++) x.fillRect(ox + wx * s + q * pitch + sl + o, oy + wy * s, (SCAN.n - 1) * sl, h * s);
+  x.restore();
+  const fr = Math.floor(o / sl) % SCAN.n + 2;
+  if (fr !== scanFr) { scanFr = fr; const it = state.chosen[fr - 2], t = `Showing page ${String(fr).padStart(2, '0')}${it ? `, @${it.handle}` : ''}`; $('slide').setAttribute('aria-valuetext', t); cv.setAttribute('aria-label', `Front cover behind its mask. ${t}`); }
+}
+function scanLoop(t) {
+  if (!coverWin || !playing()) { scanRaf = 0; return; }
+  const p = pageCanvases[1], sl = coverWin.slit * Math.min(p.width / W, p.height / H);
+  scanOff = (t / 350 * sl) % (sl * SCAN.n); drawScan(scanOff); $('slide').value = Math.floor(scanOff);
+  scanRaf = requestAnimationFrame(scanLoop);
+}
+function syncScan() {
+  const on = state.cover === 'scan' && !!coverWin && !!pageCanvases[1];
+  $('scanBox').hidden = !on;
+  $('coverMode').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.cover)));
+  if (!on) { cancelAnimationFrame(scanRaf); scanRaf = 0; return; }
+  const p = pageCanvases[1], sl = coverWin.slit * Math.min(p.width / W, p.height / H);
+  $('slide').max = Math.max(1, Math.round(sl * SCAN.n) - 1); scanOff = Math.min(scanOff, +$('slide').max);
+  scanFr = -1; drawScan(scanOff);
+  if (playing() && !scanRaf) scanRaf = requestAnimationFrame(scanLoop);
+}
+function maskSvg() {
+  const { w, h, slit } = coverWin, s = slit * mmU, pitch = s * SCAN.n, wmm = w * mmU, hmm = h * mmU, g = 2.5, L = 4, m = 8;
+  const ox = m + pitch, oy = m + 6, total = oy + hmm + 22, sw = Math.max(wmm + 2 * pitch, 62) + 2 * m;
+  let bars = '';
+  for (let p = -1; p * pitch < wmm + pitch - 1e-6; p++) {
+    const x0 = Math.max(-pitch, p * pitch + s), x1 = Math.min(wmm + pitch, p * pitch + pitch);
+    if (x1 > x0) bars += `<rect x="${(ox + x0).toFixed(3)}" y="${oy}" width="${(x1 - x0).toFixed(3)}" height="${hmm.toFixed(3)}"/>`;
+  }
+  const corners = [[ox - g, oy - g, 1, 1], [ox + wmm + g, oy - g, -1, 1], [ox - g, oy + hmm + g, 1, -1], [ox + wmm + g, oy + hmm + g, -1, -1]]
+    .map(([cx, cy, dx, dy]) => `M${cx.toFixed(2)} ${(cy + dy * L).toFixed(2)}V${cy.toFixed(2)}H${(cx + dx * L).toFixed(2)}`).join('');
+  const sy = oy + hmm + 8; let scale = `M${m} ${sy}H${m + 40}`; for (let mm = 0; mm <= 40; mm += 5) scale += `M${m + mm} ${sy}v${mm % 10 ? -1.4 : -2.4}`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${sw.toFixed(2)}mm" height="${total.toFixed(2)}mm" viewBox="0 0 ${sw.toFixed(2)} ${total.toFixed(2)}" font-family="Space Mono, monospace">
+  <rect width="100%" height="100%" fill="#fff"/>
+  <text x="${m}" y="${m + 1}" font-size="2.6" font-weight="700">BOOKMARK ZINE · COVER MASK · ${state.paper}</text>
+  <g fill="#000">${bars}</g>
+  <path d="${corners}" fill="none" stroke="#000" stroke-width="0.25"/>
+  <path d="${scale}" fill="none" stroke="#000" stroke-width="0.25"/>
+  <text x="${m}" y="${sy + 4}" font-size="2">THIS LINE IS 40 MM AT 100% · SLIT ${s.toFixed(2)} MM · PITCH ${pitch.toFixed(2)} MM</text>
+  <text x="${m}" y="${sy + 8.5}" font-size="2">Print on clear film. Corner marks to corner marks, then slide.</text>
+</svg>`;
 }
 
 /* ---------- Picking posts ---------- */
@@ -547,6 +670,24 @@ $('restyle').onclick = () => {
   rebuild();
 };
 $('print').onclick = () => print();
+$('coverMode').querySelectorAll('button').forEach(b => b.onclick = () => { state.cover = b.dataset.v; syncScan(); rebuild(); });
+$('slide').oninput = e => { $('play').setAttribute('aria-pressed', 'false'); cancelAnimationFrame(scanRaf); scanRaf = 0; scanOff = +e.target.value; drawScan(scanOff); };
+$('play').onclick = () => { $('play').setAttribute('aria-pressed', String(!playing())); syncScan(); };
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) $('play').setAttribute('aria-pressed', 'false');
+// The mask prints alone on an A4 portrait page with a spare; the zine sheet's page rule comes back after
+let sheetPage = '';
+$('maskprint').onclick = () => {
+  if (!coverWin) return;
+  const svg = maskSvg(); $('maskout').innerHTML = svg + svg;
+  sheetPage = $('pagesize').textContent; document.body.classList.add('mask-print'); $('pagesize').textContent = '@page { size: A4 portrait; margin: 0; }';
+  print();
+};
+addEventListener('afterprint', () => { if (!document.body.classList.contains('mask-print')) return; document.body.classList.remove('mask-print'); $('pagesize').textContent = sheetPage; });
+$('masksave').onclick = () => {
+  if (!coverWin) return;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([maskSvg()], { type: 'image/svg+xml' }));
+  a.download = `zine-cover-mask-${state.paper}.svg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
 $('png').onclick = () => sheetCanvas.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `zine-${$('issue').value || '01'}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
 
 // Source filter buttons (update aria-pressed in place without dropping focus)
