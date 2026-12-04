@@ -153,8 +153,10 @@
   .stage-sub { font-size: var(--fs-sm); color: var(--dim); }
 
   /* Spreads reader */
-  .stage[data-view="sheet"] .spread-panel { display: none; }
-  .stage[data-view="spreads"] .sheet-panel { display: none; }
+  .stage:not([data-view="spreads"]) .spread-panel { display: none; }
+  .stage:not([data-view="sheet"]) .sheet-panel { display: none; }
+  .stage:not([data-view="fold"]) .fold-panel { display: none; }
+  .fold-panel .sheet-meta span:last-child { max-inline-size: 46ch; }
 
   .spread-viewer {
     display: grid;
@@ -260,9 +262,12 @@
 
   /* 1-page exact landscape print output, always printing the imposed 4×2 sheet */
   @media print {
-    html, body { margin: 0; padding: 0; background: #fff; width: var(--sheet-w); height: var(--sheet-h); overflow: hidden; }
+    html, body { margin: 0; padding: 0; background: #fff; width: var(--sheet-w); }
     .wrap { display: block; padding: 0; margin: 0; max-width: none; }
     .controls, .stage-bar, .spread-panel, .sheet-meta { display: none !important; }
+    /* Page 2 is the back of the sheet: the fold-out poster */
+    .fold-panel { display: block !important; break-before: page; }
+    .fold-panel[data-print="false"] { display: none !important; }
     .stage { display: block; gap: 0; }
     .sheet-panel { display: block !important; break-inside: avoid; page-break-inside: avoid; }
     .sheet { border: 0; box-shadow: none; margin: 0; padding: 0; }
@@ -277,7 +282,7 @@
     <div class="controls-top">
     <a class="back" href="../">← Creative Lab</a>
     <h1>Life<br>almanac<span>.</span></h1>
-    <p class="lede">Your week of <a href="../daily/">Daily Page</a> notes, Tap Log streaks, Shared Hours and X bookmarks folded into one eight-page pocket zine.</p>
+    <p class="lede">Your week of <a href="../daily/">Daily Page</a> notes, Tap Log streaks, Shared Hours and X bookmarks folded into one eight-page pocket zine, with the week around the clock on the back.</p>
 
     <div class="week-box">
       <div class="week-head">
@@ -302,6 +307,7 @@
       <div class="seg" role="group" aria-label="Preview mode">
         <button type="button" id="view-spreads" aria-pressed="true">Spreads</button>
         <button type="button" id="view-sheet" aria-pressed="false">Flat sheet</button>
+        <button type="button" id="view-fold" aria-pressed="false">Fold-out</button>
       </div>
     </fieldset>
 
@@ -323,6 +329,11 @@
       Fold and cut guides on print sheet
     </label>
 
+    <label class="inline" for="foldout">
+      <input type="checkbox" id="foldout" checked>
+      Fold-out poster on the back (print double-sided)
+    </label>
+
     <div class="bm-box">
       <div class="bm-info">
         <b>Page 06 · Reading shelf</b>
@@ -341,11 +352,12 @@
     <div class="controls-foot">
     <h2 class="lbl">One sheet, one cut</h2>
     <ol class="how">
-      <li>Print single-sided, landscape, at 100% scale (no "fit to page").</li>
+      <li>Print landscape at 100% scale (no "fit to page"). Double-sided if the fold-out is on; either flip edge works, because the poster is centred on the cut.</li>
       <li>Fold in half the long way, then in quarters the short way; unfold.</li>
       <li>Fold in half the long way again, print side out, and cut the solid center slit.</li>
       <li>Open, refold the long way, and push the ends inward so the slit opens into a diamond.</li>
       <li>Fold flat with the front cover on top.</li>
+      <li>Unfold the whole sheet: the back is the week around the clock, with the slit running through 06:00 and 18:00.</li>
     </ol>
     <p class="credit">Reads local data from <a href="../daily/">Daily Page</a>, <a href="../tap/">Tap Log</a>, and <a href="../shared-hour/">Shared Hour</a> in this browser, plus <a href="../poster-machine/">X bookmarks</a> and <a href="../parking/">Perfect Parking</a>.</p>
     </div>
@@ -378,6 +390,14 @@
       <div class="sheet-meta">
         <span>Top row [5][4][3][2] rotated 180° · Bottom row [6][7][8][1]</span>
         <span id="sheetdims">297 × 210 mm</span>
+      </div>
+    </div>
+
+    <div class="fold-panel" id="foldpanel">
+      <div class="sheet"><img id="back" alt="The back of the sheet: the week around the clock"></div>
+      <div class="sheet-meta">
+        <span>Back of the sheet · page 2 of the print</span>
+        <span>Unfold the zine and the whole sheet is one 24-hour dial: a ring per day, every tap at its time, your friends' awake hours outside.</span>
       </div>
     </div>
   </section>
@@ -547,11 +567,11 @@
       plants:   { n: 'Water Plants', e: '🌿', go: '' },
     };
     const profiles = {
-      espresso: { streak: 14, maxDay: 2, prob: 0.96 },
-      walk:     { streak: 6,  maxDay: 1, prob: 0.78 },
-      read:     { streak: 9,  maxDay: 1, prob: 0.85 },
-      stretch:  { streak: 4,  maxDay: 1, prob: 0.65 },
-      plants:   { streak: 2,  maxDay: 1, prob: 0.35 },
+      espresso: { streak: 14, maxDay: 2, prob: 0.96, at: [8.6, 14.5], spread: 25 },
+      walk:     { streak: 6,  maxDay: 1, prob: 0.78, at: [19], spread: 50 },
+      read:     { streak: 9,  maxDay: 1, prob: 0.85, at: [22.3], spread: 30 },
+      stretch:  { streak: 4,  maxDay: 1, prob: 0.65, at: [8.2], spread: 15 },
+      plants:   { streak: 2,  maxDay: 1, prob: 0.35, at: [10.5], spread: 60 },
     };
     const sampleLog = [];
     for (const [slug, cfg] of Object.entries(profiles)) {
@@ -561,9 +581,11 @@
         const hits = inStreak
           ? (cfg.maxDay > 1 && r() < 0.55 ? 2 : 1)
           : (back === cfg.streak ? 0 : (r() < cfg.prob ? 1 : 0));
-        const baseTs = parseUTC(k).getTime() + 9 * 3600000;
+        // Each habit keeps its own hour of the day, give or take, so the fold-out dial shows a rhythm
+        const dayStart = parseUTC(k).getTime();
         for (let h = 0; h < hits; h++) {
-          sampleLog.push({ t: slug, ts: baseTs + h * 4 * 3600000 });
+          const min = (cfg.at[h] ?? cfg.at[0]) * 60 + Math.round((r() - .5) * 2 * cfg.spread);
+          sampleLog.push({ t: slug, ts: dayStart + min * 60000 });
         }
       }
     }
@@ -717,6 +739,16 @@
     }).sort((a, b) => b.weekTotal - a.weekTotal || b.streak - a.streak);
 
     const totalTaps = habits.reduce((s, h) => s + h.weekTotal, 0);
+    // Each tap of the week at its day and minute, for the fold-out dial (habit index follows the sorted list)
+    const habitIdx = new Map(habits.map((h, i) => [h.slug, i]));
+    const taps = [];
+    for (const x of tapLog) {
+      if (!x || !habitIdx.has(x.t) || !Number.isFinite(x.ts)) continue;
+      const d = new Date(x.ts), dk = useSample ? dayKeyUTC(d) : dayKeyLocal(d);
+      const day = wk.days.indexOf(dk);
+      if (day < 0) continue;
+      taps.push({ h: habitIdx.get(x.t), day, min: useSample ? d.getUTCHours() * 60 + d.getUTCMinutes() : d.getHours() * 60 + d.getMinutes() });
+    }
     const bestHabit = habits.reduce((best, h) => (!best || h.streak > best.streak ? h : best), null);
 
     // 3. Mine Shared Hours via window.sharedHours()
@@ -743,7 +775,7 @@
       sharedIsDefault: !useSample && !live.hasShared,
       notes: { days: noteDays, writtenDays: noteDays.filter(d => d.words > 0).length, totalWords, pullQuote },
       tasks: { list: allTasks, total: allTasks.length, done: doneTasks, open: openTasks, mostSwiped },
-      habits: { list: habits, totalTaps, bestHabit, dailyTotals },
+      habits: { list: habits, totalTaps, bestHabit, dailyTotals, taps },
       shared: { result: sh, people: peopleDetail },
     };
   }
@@ -1795,9 +1827,196 @@
     ink: 'signal',
     paper: 'A4',
     guides: true,
+    fold: true,
     sampleOverride: null, // null = auto, true = force sample, false = force live
     bmIdx: 0,
   };
+
+  /* ---------- The Fold-out: the back of the sheet as one 24-hour dial ----------
+     Unfolded, the zine is a single landscape sheet with a slit across the middle half of its long centre line.
+     The dial sits on the sheet's centre, so the slit runs exactly along its 06:00–18:00 diameter whichever edge
+     a duplex printer flips on. Rings run Monday (inner) to Sunday (outer), each tap sits at its minute, your
+     night is shaded, the friends from Shared Hour ring the outside, and the hours everyone is up cut across it all
+     in the accent ink. Drawn in millimetres on a 297 × 210 design, centred and scaled for Letter and A3. */
+  const GLYPHS = ['disc', 'square', 'triangle', 'diamond', 'ring', 'cross'];
+  function glyph(ctx, kind, x, y, r, ink) {
+    ctx.fillStyle = ink; ctx.strokeStyle = ink; ctx.lineWidth = r * .42;
+    ctx.beginPath();
+    if (kind === 'disc') { ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill(); }
+    else if (kind === 'square') { ctx.rect(x - r * .86, y - r * .86, r * 1.72, r * 1.72); ctx.fill(); }
+    else if (kind === 'triangle') { ctx.moveTo(x, y - r * 1.1); ctx.lineTo(x + r, y + r * .75); ctx.lineTo(x - r, y + r * .75); ctx.closePath(); ctx.fill(); }
+    else if (kind === 'diamond') { ctx.moveTo(x, y - r * 1.15); ctx.lineTo(x + r * .9, y); ctx.lineTo(x, y + r * 1.15); ctx.lineTo(x - r * .9, y); ctx.closePath(); ctx.fill(); }
+    else if (kind === 'ring') { ctx.arc(x, y, r * .8, 0, 2 * Math.PI); ctx.stroke(); }
+    else { ctx.moveTo(x - r * .8, y - r * .8); ctx.lineTo(x + r * .8, y + r * .8); ctx.moveTo(x + r * .8, y - r * .8); ctx.lineTo(x - r * .8, y + r * .8); ctx.stroke(); }
+  }
+  // Join sharedHours() windows that touch (they split where the people awake change)
+  function joinedWindows(sh) {
+    const wins = [];
+    for (const [a, b] of sh?.windows || []) { const last = wins.at(-1); if (last && last[1] === a) last[1] = b; else wins.push([a, b]); }
+    if (wins.length > 1 && wins[0][0] === 0 && wins.at(-1)[1] === 1440) wins.at(-1)[1] = 1440 + wins.shift()[1];
+    return wins;
+  }
+  const FOLD = { cx: 148.5, cy: 105, hole: 21, day0: 23, dayW: 6.2, band: 13 };
+  function foldGeometry(nPeople) {
+    const dayEnd = FOLD.day0 + 7 * FOLD.dayW;
+    const n = Math.min(nPeople, 6), pw = n ? Math.min(3.4, FOLD.band / n) : 0;
+    const pr0 = dayEnd + 2.4, prEnd = pr0 + n * pw;
+    return { dayEnd, n, pw, pr0, prEnd, scale: prEnd + 1.6 };
+  }
+  function foldoutAlt(wk, data) {
+    const wins = joinedWindows(data.shared.result);
+    const top = data.habits.list.slice(0, 3).map(h => `${h.name} ${h.weekTotal}`).join(', ');
+    return `Back of the sheet for ${wk.code}: a 24-hour dial with a ring for each day, ${data.habits.totalTaps} taps placed at their times` +
+      (top ? ` (${top})` : '') + (wins.length ? `, and everyone awake ${wins.map(([a, b]) => `${hhmm(a)} to ${hhmm(b)}`).join(' and ')}.` : '.');
+  }
+  function drawFoldout(ctx, SW, SH, PWmm, PHmm, wk, data, th) {
+    const pxmm = SW / PWmm, k = Math.min(PWmm / 297, PHmm / 210);
+    ctx.fillStyle = th.paper; ctx.fillRect(0, 0, SW, SH);
+    ctx.save();
+    ctx.translate((PWmm - 297 * k) / 2 * pxmm, (PHmm - 210 * k) / 2 * pxmm);
+    ctx.scale(pxmm * k, pxmm * k);
+    const { cx, cy, hole, day0, dayW } = FOLD;
+    const people = data.shared.people.slice(0, 6), G = foldGeometry(people.length);
+    const ang = m => m / 1440 * 2 * Math.PI - Math.PI / 2;   // midnight at the top, clockwise
+    const wedge = (a, b, r0, r1) => { ctx.beginPath(); ctx.arc(cx, cy, r1, ang(a), ang(b)); ctx.arc(cx, cy, r0, ang(b), ang(a), true); ctx.closePath(); };
+    const txt = (t, x, y, size, fam, col = th.ink, align = 'left', base = 'alphabetic') => {
+      ctx.font = fam.startsWith('700 ') ? `700 ${size}px ${fam.slice(4)}` : `${size}px ${fam}`;
+      ctx.fillStyle = col; ctx.textAlign = align; ctx.textBaseline = base; ctx.fillText(t, x, y);
+    };
+    const fitSize = (t, size, fam, maxW) => { ctx.font = `${size}px ${fam}`; const w = ctx.measureText(t).width; return w > maxW ? size * maxW / w : size; };
+
+    // Your night across the day rings (the first Shared Hour person is you)
+    const me = people[0];
+    if (me) {
+      ctx.fillStyle = th.muted;
+      for (let m = 0; m < 1440; m += 15) if (!awakeAt(me, m)) { wedge(m, m + 15.4, day0, G.dayEnd); ctx.fill(); }
+    }
+    // Everyone up: the shared window cuts through every ring
+    const wins = joinedWindows(data.shared.result);
+    for (const [a, b] of wins) {
+      ctx.globalAlpha = .2; ctx.fillStyle = th.acc; wedge(a, b, hole, G.prEnd); ctx.fill();
+      ctx.globalAlpha = 1; wedge(a, b, G.prEnd + .3, G.prEnd + 1.5); ctx.fill();
+    }
+    // Ring lines
+    ctx.strokeStyle = th.ink;
+    for (let i = 0; i <= 7; i++) { ctx.lineWidth = i === 0 || i === 7 ? .35 : .15; ctx.beginPath(); ctx.arc(cx, cy, day0 + i * dayW, 0, 2 * Math.PI); ctx.stroke(); }
+    // Hour spokes through the day rings, every three hours a little firmer
+    for (let h = 0; h < 24; h++) {
+      const a = ang(h * 60), c = Math.cos(a), sn = Math.sin(a);
+      ctx.lineWidth = h % 6 === 0 ? .3 : h % 3 === 0 ? .18 : .1;
+      ctx.globalAlpha = h % 3 === 0 ? .7 : .4;
+      ctx.beginPath(); ctx.moveTo(cx + c * day0, cy + sn * day0); ctx.lineTo(cx + c * G.dayEnd, cy + sn * G.dayEnd); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // Friends: a thin ring each, heavy where they are awake (in your local time)
+    people.forEach((p, i) => {
+      const r = G.pr0 + (i + .5) * G.pw;
+      ctx.strokeStyle = th.ink;
+      ctx.lineWidth = .12; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.stroke();
+      ctx.lineWidth = G.pw * .62; ctx.lineCap = 'butt';
+      for (let s = 0; s < 48; s++) if (p.mask[s]) { ctx.beginPath(); ctx.arc(cx, cy, r, ang(s * 30), ang(s * 30 + 30.5)); ctx.stroke(); }
+    });
+
+    // Hour scale
+    const rs = G.scale;
+    for (let m = 0; m < 1440; m += 15) {
+      const a = ang(m), c = Math.cos(a), sn = Math.sin(a), len = m % 180 === 0 ? 2.6 : m % 60 === 0 ? 1.7 : .8;
+      ctx.lineWidth = m % 60 === 0 ? .3 : .15; ctx.strokeStyle = th.ink;
+      ctx.beginPath(); ctx.moveTo(cx + c * rs, cy + sn * rs); ctx.lineTo(cx + c * (rs + len), cy + sn * (rs + len)); ctx.stroke();
+    }
+    for (let h = 0; h < 24; h++) {
+      const a = ang(h * 60), rr = rs + (h % 3 === 0 ? 5.4 : 4.4);
+      txt(pad2(h), cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, h % 3 === 0 ? 3.4 : 2.4, h % 3 === 0 ? F.display : F.mono, h % 3 === 0 ? th.ink : th.dim, 'center', 'middle');
+    }
+
+    // Taps: one glyph per tap, each habit on its own track inside the day's ring
+    const tracks = Math.min(3, Math.max(1, data.habits.list.length));
+    for (const t of data.habits.taps) {
+      if (t.h >= GLYPHS.length) continue;   // six shapes, six habits; the key says what was left off
+      const tr = t.h % tracks, r = day0 + t.day * dayW + dayW * (tr + .5) / tracks, a = ang(t.min);
+      glyph(ctx, GLYPHS[t.h % GLYPHS.length], cx + Math.cos(a) * r, cy + Math.sin(a) * r, Math.min(1.25, dayW / tracks * .4), t.h === 0 ? th.accText : th.ink);
+    }
+
+    // Ring labels just left of midnight, on a paper chip so a late tap never hides them
+    data.notes.days.forEach((d, i) => {
+      const r = day0 + (i + .5) * dayW, label = `${d.shortDay.slice(0, 2)} ${d.dayNum}`;
+      ctx.font = `700 2.3px ${F.mono}`; const w = ctx.measureText(label).width + 1.2;
+      ctx.fillStyle = th.paper; ctx.fillRect(cx - w - .6, cy - r - 1.5, w, 3);
+      txt(label, cx - 1.1, cy - r, 2.3, `700 ${F.mono}`, th.ink, 'right', 'middle');
+    });
+    people.forEach((p, i) => {
+      const r = G.pr0 + (i + .5) * G.pw, label = p.n.length > 14 ? p.n.slice(0, 13) + '…' : p.n;
+      const size = Math.min(2.1, G.pw * .72);
+      ctx.font = `${size}px ${F.mono}`; const w = ctx.measureText(label).width + 1;
+      ctx.fillStyle = th.paper; ctx.fillRect(cx - w - .6, cy - r - G.pw / 2, w, G.pw);
+      txt(label, cx - 1.1, cy - r + .1, size, F.mono, th.ink, 'right', 'middle');
+    });
+
+    // The hub: the week's taps, split above and below the slit
+    ctx.fillStyle = th.paper; ctx.beginPath(); ctx.arc(cx, cy, hole - .2, 0, 2 * Math.PI); ctx.fill();
+    ctx.strokeStyle = th.ink; ctx.lineWidth = .35; ctx.beginPath(); ctx.arc(cx, cy, hole, 0, 2 * Math.PI); ctx.stroke();
+    const tot = String(data.habits.totalTaps);
+    txt(tot, cx, cy - 1.6, fitSize(tot, 15, F.display, 26), F.display, th.ink, 'center', 'alphabetic');
+    txt('TAPS THIS WEEK', cx, cy + 2.2, 2.1, F.mono, th.dim, 'center', 'top');
+    txt(wk.shortCode, cx, cy + 6.4, 4.2, F.display, th.accText, 'center', 'top');
+
+    // Left column: title and the key
+    const L = 12, LW = 40;
+    txt('THE BACK OF THE SHEET', L, 18, 2.2, F.mono, th.dim);
+    ['THE WEEK', 'AROUND', 'THE CLOCK'].forEach((w, i) => txt(w, L, 31 + i * 12.5, fitSize('THE CLOCK', 13, F.display, LW), F.display, i === 2 ? th.accText : th.ink));
+    txt(`${wk.shortCode} · ${wk.year} · ${wk.range}`, L, 63, 2.4, F.mono, th.ink);
+    let y = 76;
+    txt('KEY', L, y, 2.2, F.mono, th.dim); y += 5;
+    data.habits.list.slice(0, 6).forEach((h, i) => {
+      glyph(ctx, GLYPHS[i % GLYPHS.length], L + 1.4, y - .9, 1.25, i === 0 ? th.accText : th.ink);
+      const name = h.name.length > 18 ? h.name.slice(0, 17) + '…' : h.name;
+      txt(name, L + 4.4, y, 2.5, F.mono, th.ink);
+      txt(String(h.weekTotal), L + LW, y, 2.5, `700 ${F.mono}`, th.ink, 'right');
+      y += 4.6;
+    });
+    if (!data.habits.list.length) { txt('No Tap Log entries this week.', L, y, 2.3, F.mono, th.dim); y += 4.6; }
+    const moreH = data.habits.list.length - GLYPHS.length;
+    if (moreH > 0) { txt(`+ ${moreH} more not drawn`, L + 4.4, y, 2.2, F.mono, th.dim); y += 4.6; }
+    y += 3;
+    const keyRow = (draw, label) => { draw(); txt(label, L + 4.4, y, 2.3, F.mono, th.ink); y += 4.4; };
+    keyRow(() => { ctx.fillStyle = th.muted; ctx.fillRect(L, y - 2.2, 2.8, 2.8); }, 'you asleep');
+    keyRow(() => { ctx.globalAlpha = .2; ctx.fillStyle = th.acc; ctx.fillRect(L, y - 2.2, 2.8, 2.8); ctx.globalAlpha = 1; ctx.fillRect(L, y - 2.2, 2.8, .7); }, 'everyone awake');
+    keyRow(() => { ctx.fillStyle = th.ink; ctx.fillRect(L, y - 1.3, 2.8, 1.1); }, 'a friend awake');
+    y += 2;
+    ['Inner ring Monday, outer', 'Sunday. Midnight at the top.'].forEach(l => { txt(l, L, y, 2.1, F.mono, th.dim); y += 3.4; });
+
+    // Right column: the shared hours, then the week in numbers
+    const RX = 285, RW = 40;
+    let ry = 18;
+    txt('EVERYONE AWAKE', RX, ry, 2.2, F.mono, th.dim, 'right'); ry += 11;
+    const winStr = wins.length ? wins.map(([a, b]) => `${hhmm(a)}–${hhmm(b)}`).join(' / ') : 'NO OVERLAP';
+    txt(winStr, RX, ry, fitSize(winStr, 9, F.display, RW), F.display, wins.length ? th.accText : th.dim, 'right'); ry += 5;
+    txt(`${HERE.split('/').pop().replace(/_/g, ' ')} time`, RX, ry, 2.2, F.mono, th.dim, 'right'); ry += 7;
+    people.forEach(p => {
+      const name = p.n.length > 16 ? p.n.slice(0, 15) + '…' : p.n;
+      txt(name, RX - 11, ry, 2.4, F.mono, th.ink, 'right');
+      // Offsets to the minute, so Kolkata reads +4:30, not +4.5H
+      const off = Math.round(p.rel), offTxt = off === 0 ? 'LOCAL' : `${off > 0 ? '+' : '−'}${Math.floor(Math.abs(off) / 60)}${Math.abs(off) % 60 ? ':' + pad2(Math.abs(off) % 60) : 'H'}`;
+      txt(offTxt, RX, ry, 2.4, `700 ${F.mono}`, th.ink, 'right');
+      ry += 4.2;
+    });
+    const moreP = data.shared.people.length - people.length;
+    if (moreP > 0) { txt(`+ ${moreP} more, counted in the window`, RX, ry, 2, F.mono, th.dim, 'right'); ry += 4; }
+    if (data.shared.result?.partial) { txt('Not all at once: the most at a time.', RX, ry, 2, F.mono, th.dim, 'right'); ry += 4; }
+    ry = Math.max(ry + 8, 128);
+    const stat = (big, label) => {
+      txt(big, RX, ry, 9, F.display, th.ink, 'right'); ry += 4;
+      txt(label, RX, ry, 2.2, F.mono, th.dim, 'right'); ry += 9;
+    };
+    stat(`${data.tasks.done}/${data.tasks.total}`, 'TASKS DONE');
+    stat(String(data.notes.totalWords), `WORDS ON ${data.notes.writtenDays} DAYS`);
+    if (data.habits.bestHabit?.streak) stat(`${data.habits.bestHabit.streak}`, `DAY STREAK · ${data.habits.bestHabit.name.toUpperCase().slice(0, 18)}`);
+
+    txt('LIFE ALMANAC · FOLD-OUT', L, 199, 2.1, F.mono, th.dim);
+    txt(data.mode === 'sample' ? 'SAMPLE WEEK' : (data.activeSources.join(' · ') || 'LIVE').toUpperCase(), RX, 199, 2.1, F.mono, th.dim, 'right');
+    ctx.restore();
+  }
 
   function defaultBmIndex(wk) {
     if (!BOOKMARK_POOL.length) return 0;
@@ -1879,6 +2098,9 @@
     $('stage').dataset.view = state.view;
     $('view-spreads').setAttribute('aria-pressed', String(state.view === 'spreads'));
     $('view-sheet').setAttribute('aria-pressed', String(state.view === 'sheet'));
+    $('view-fold').setAttribute('aria-pressed', String(state.view === 'fold'));
+    $('foldout').checked = state.fold;
+    $('foldpanel').dataset.print = String(state.fold);
     $('paper-seg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.paper === state.paper)));
     $('ink').value = state.ink;
     $('guides').checked = state.guides;
@@ -1938,6 +2160,11 @@
     }
 
     sheetCanvas = sc;
+    const bc = document.createElement('canvas');
+    bc.width = SW; bc.height = SH;
+    drawFoldout(bc.getContext('2d'), SW, SH, PWmm, PHmm, wk, data, th);
+    $('back').src = bc.toDataURL('image/png');
+    $('back').alt = foldoutAlt(wk, data);
     $('sheet').src = sc.toDataURL('image/png');
     $('sheet').alt = `Imposed eight-page Life Almanac print sheet for ${wk.code} (${state.paper} landscape, top row rotated 180 degrees).`;
     $('sheetdims').textContent = `${PWmm} × ${PHmm} mm (${state.paper} landscape)`;
@@ -1963,7 +2190,7 @@
     const [PWmm, PHmm] = SHEET_PAPERS[state.paper];
     $('stagetitle').textContent = state.view === 'spreads'
       ? `Spreads view · ${sp.desc}`
-      : `Flat print sheet · 4×2 imposed`;
+      : state.view === 'fold' ? 'Fold-out · back of the sheet' : `Flat print sheet · 4×2 imposed`;
     $('stagesub').textContent = `${wk.shortCode} · ${state.paper} landscape (${PWmm}×${PHmm} mm)`;
 
     const book = $('book');
@@ -2003,6 +2230,7 @@
       bm: String(state.bmIdx),
       g: state.guides ? '1' : '0',
     });
+    if (!state.fold) p.set('fo', '0');
     // The current week stays out of the hash, so a reload or bookmark opens whatever week it is then
     if (state.monKey === currentMon()) p.delete('w');
     if (state.sampleOverride !== null) p.set('sample', state.sampleOverride ? '1' : '0');
@@ -2081,6 +2309,8 @@
 
   $('view-spreads').onclick = () => { state.view = 'spreads'; render(); };
   $('view-sheet').onclick = () => { state.view = 'sheet'; render(); };
+  $('view-fold').onclick = () => { state.view = 'fold'; render(); };
+  $('foldout').onchange = e => { state.fold = e.target.checked; render(); };
 
   $('ink').onchange = e => { state.ink = e.target.value; render(); };
   $('paper-seg').querySelectorAll('button').forEach(b => {
@@ -2139,12 +2369,14 @@
     state.ink = 'signal';
     state.paper = 'A4';
     state.guides = true;
+    state.fold = true;
     state.sampleOverride = null;
 
     const h = new URLSearchParams(location.hash.slice(1));
     const parsedMon = mondayFromIsoCode(h.get('w'));
     if (parsedMon) state.monKey = parsedMon;
-    if (h.get('v') === 'sheet' || h.get('v') === 'spreads') state.view = h.get('v');
+    if (['sheet', 'spreads', 'fold'].includes(h.get('v'))) state.view = h.get('v');
+    if (h.get('fo') === '0') state.fold = false;
     const sp = Number(h.get('sp'));
     if (h.has('sp') && Number.isInteger(sp) && sp >= 0 && sp < SPREADS.length) state.spread = sp;
     if (h.has('ink') && Object.hasOwn(INKS, h.get('ink'))) state.ink = h.get('ink');
