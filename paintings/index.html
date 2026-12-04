@@ -54,6 +54,23 @@
   .score small { font: 12px var(--mono); color: var(--dim); display: block; letter-spacing: .1em; text-transform: uppercase; }
   .empty-frame { max-width: 28ch; padding: 16px; color: var(--dim); text-align: center; }
 
+  /* Commission: the right frame holds a sealed brief (the hidden painting's 4×4 light map at its own shape) until a photo answers it */
+  .sealed { position: relative; display: grid; place-items: center; width: 100%; height: 100%; }
+  .sealed canvas { display: block; max-width: 86%; max-height: 86%; border: 1px solid var(--line); filter: blur(6px); }
+  .sealed .stamp { position: absolute; font: 400 clamp(28px, 5vw, 46px)/1 var(--display); text-transform: uppercase; color: var(--acc-text);
+                   background: var(--field); border: 3px solid currentColor; padding: 6px 12px; rotate: -6deg; }
+  .brief { display: grid; gap: 8px; margin-top: 6px; }
+  .brief p { margin: 0; font-size: 14px; color: var(--fg); max-width: 46ch; text-wrap: pretty; }
+  .brief .dna-swatches { min-block-size: 22px; max-width: 320px; }
+  .brief .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .verdict { display: block; margin-top: 6px; font: 700 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--acc-text); }
+  /* On a phone the brief comes first, and the empty answer frame shrinks to a slot */
+  @media (max-width: 640px) {
+    .pair.is-sealed figure:last-child { order: -1; }
+    .pair.is-sealed .frame:has(> .empty-frame) { aspect-ratio: auto; min-block-size: 140px; }
+  }
+  @media (prefers-reduced-motion: no-preference) { .sealed .stamp { transition: rotate .2s cubic-bezier(.23, 1, .32, 1); } }
+
   .dna { margin-top: 28px; padding-top: 18px; border-top: 3px solid var(--line); container-type: inline-size; }
   .dna[hidden] { display: none; }
   .dna-heading { display: grid; grid-template-columns: minmax(0, 1fr) minmax(min(100%, 420px), 1.4fr); gap: 12px 28px; align-items: end; margin-bottom: 14px; }
@@ -136,6 +153,7 @@
   <div class="photos" id="photos" role="group" aria-label="Your photos"></div>
 
   <div class="bar">
+    <button type="button" class="btn" id="commission" aria-pressed="false">Take a commission</button>
     <button type="button" class="btn" id="cam" aria-pressed="false">Live webcam</button>
     <button type="button" class="btn" id="twins">Shuffle painting twins</button>
     <button type="button" class="btn" id="mirror" aria-pressed="true">Mirrored matches</button>
@@ -237,9 +255,8 @@ function fingerprint(source, width, height, mirror = false) {
   }
 }
 
-function rank(fp, exclude) {
+function rank(fp, exclude, allowFlip = $('mirror').getAttribute('aria-pressed') === 'true') {
   if (!fp) return [];
-  const allowFlip = $('mirror').getAttribute('aria-pressed') === 'true';
   return P.filter(painting => painting !== exclude).map(painting => {
     const straight = DNA.compare(fp, painting.dna, false);
     const mirrored = allowFlip ? DNA.compare(fp, painting.dna, true) : null;
@@ -499,6 +516,9 @@ const runnerLabel = result => `${result.p.t} by ${result.p.a}, ${pct(result.show
 // live: a webcam tick. It leaves the video alone, keeps the painting up while it is the same match, and
 // updates the runner-ups in place when the list is unchanged, so a click on one is never lost mid-press.
 function show({ live = false, forceRunners = !live } = {}) {
+  const sealed = Boolean(commission && sealedView(live));
+  $('pair').classList.toggle('is-sealed', sealed);
+  if (sealed) return;
   if (!current) return;
   if (!live) renderLeft();
   const state = current, match = state.matches[state.pick];
@@ -508,8 +528,11 @@ function show({ live = false, forceRunners = !live } = {}) {
   }
 
   // Score, cards and runner-ups come straight from the match data, so they always describe current.matches.
-  setScore(`${pct(match.shown.score)}%`, 'visual similarity');
+  const answered = commission && match.p === commission.p;
+  if (answered) setScore(`#${state.rank}`, `of ${P.length} · ${verdict(state.rank).short}`);
+  else setScore(`${pct(match.shown.score)}%`, 'visual similarity');
   renderDNA(match);
+  $('dna-title').textContent = answered ? 'How your photo answers' : 'Why these match';
   const moodIds = [...(state.kind === 'painting' ? [state.item] : []), ...state.matches.map(result => result.p)]
     .slice(0, 5).map(painting => painting.id);
   $('mood').href = `../moodboard/#ids=${moodIds.join(',')}`;
@@ -541,6 +564,7 @@ function show({ live = false, forceRunners = !live } = {}) {
       if (token !== show.token) return;
       mount($('rightframe'), image, overlay(match.flip ? match.fp.LrF : match.fp.Lr));
       $('rightcap').replaceChildren(paintingCaption(match.p, match.flip));
+      if (commission && match.p === commission.p) $('rightcap').append(revealNote(state.rank));
       if (!calm.matches && image.animate) {
         image.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'cubic-bezier(.23, 1, .32, 1)' });
       }
@@ -555,6 +579,190 @@ function select(kind, item, fp) {
   stopCam();
   current = { kind, item, fp, matches: rank(fp, kind === 'painting' ? item : null), pick: 0 };
   show();
+}
+
+/* ---------- Commission: a hidden painting described by its own Visual DNA, answered with a photo ----------
+   The score is a rank, not a percentage: where the commissioned painting lands among all the paintings when
+   your photo is compared with each of them, straight (never mirrored, so "lower left" stays lower left).
+   A random photo lands it around #300; the top 10 wins. Following the brief closely lands it in the top 10
+   about half the time (simulated with noisy reproductions of the light map, palette and frame). */
+let commission = null; // { p, best }
+const REGIONS = [['upper left', 'top', 'upper right'], ['left', 'centre', 'right'], ['lower left', 'bottom', 'lower right']];
+const CUTS = [[0, 5], [5, 11], [11, 16]];
+// Commissions come from paintings with a clear light-and-dark plan, so the brief has something to say
+const POOL = (() => {
+  const spread = painting => { const m = painting.dna.mass; let mean = 0; for (const v of m) mean += v / 16; let sd = 0; for (const v of m) sd += (v - mean) ** 2 / 16; return Math.sqrt(sd); };
+  const sorted = P.map(painting => [painting, spread(painting)]).sort((a, b) => b[1] - a[1]);
+  return sorted.slice(0, Math.max(1, Math.round(sorted.length / 2))).map(([painting]) => painting).sort((a, b) => a.id - b.id);
+})();
+
+function colourName(hex) {
+  const [L, a, b] = DNA.lab([1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)));
+  const C = Math.hypot(a, b), h = (Math.atan2(b, a) * 180 / Math.PI + 360) % 360;
+  if (C < 10) return L < 22 ? 'near-black' : L < 45 ? 'dark grey' : L < 75 ? 'grey' : 'off-white';
+  if (h >= 30 && h < 95 && L < 55) return L < 30 ? 'dark brown' : 'brown';
+  const hue = h < 30 ? 'red' : h < 60 ? 'orange' : h < 95 ? 'ochre' : h < 160 ? 'green' : h < 220 ? 'teal' : h < 290 ? 'blue' : h < 340 ? 'violet' : 'red';
+  return `${L < 35 ? 'deep ' : L > 75 ? 'pale ' : ''}${hue}`;
+}
+
+function briefText(painting) {
+  const fp = painting.dna, Lr = fp.Lr, cells = [];
+  CUTS.forEach(([y0, y1], row) => CUTS.forEach(([x0, x1], col) => {
+    let sum = 0, n = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { sum += Lr[y * 16 + x]; n++; }
+    cells.push({ name: REGIONS[row][col], value: sum / n });
+  }));
+  cells.sort((a, b) => b.value - a.value);
+  const where = name => (name === 'centre' ? 'in the centre' : `at the ${name}`);
+  const names = [...new Set(fp.palette.slice().sort((a, b) => b.share - a.share).map(colour => colourName(colour.hex)))].slice(0, 2);
+  const shape = fp.orientation === 'square' ? 'A square frame' : `A ${fp.orientation} frame, about ${DNA.formatRatio(fp.ar)}`;
+  return `${shape}. Brightest ${where(cells[0].name)}, darkest ${where(cells.at(-1).name)}. Mostly ${names.join(' and ')}.`;
+}
+
+function verdict(rank) {
+  if (rank === 1) return { short: 'exact twin', long: 'Exact twin: of every painting, your photo is closest to this one.' };
+  if (rank <= 10) return { short: 'commission won', long: `Commission won: this painting is your photo’s ${rank}${['th', 'st', 'nd', 'rd'][rank] || 'th'} closest match. The top 10 wins.` };
+  if (rank <= Math.round(P.length * .1)) return { short: 'warm', long: `Warm: #${rank}, in the top tenth. Top 10 wins; read the brief again and reshoot.` };
+  if (rank <= Math.round(P.length * .3)) return { short: 'lukewarm', long: `Lukewarm: #${rank}. A random photo lands around #${Math.round(P.length / 2)}.` };
+  return { short: 'cold', long: `Cold: #${rank}. Match the light first: where the brightest and darkest parts sit.` };
+}
+
+function commissionRank(fp) {
+  const own = DNA.compare(fp, commission.p.dna, false);
+  let rank = 1;
+  for (const painting of P) if (painting !== commission.p && DNA.compare(fp, painting.dna, false).score > own.score) rank++;
+  return { rank, match: { p: commission.p, fp: commission.p.dna, flip: false, score: own.score, scores: own.scores, shown: DNA.calibrate(own) } };
+}
+
+function sealedFrame(painting, stampText) {
+  const fp = painting.dna, map = document.createElement('canvas');
+  // The 4×4 tonal mass, drawn smooth and blurred at the painting's own proportions: a light plan, not a picture
+  const w = fp.ar >= 1 ? 240 : Math.round(240 * fp.ar), h = fp.ar >= 1 ? Math.round(240 / fp.ar) : 240;
+  map.width = w; map.height = h;
+  const tiny = document.createElement('canvas'); tiny.width = tiny.height = 4;
+  const ti = tiny.getContext('2d'), image = ti.createImageData(4, 4);
+  fp.mass.forEach((value, index) => { image.data.set([value, value, value, 255], index * 4); });
+  ti.putImageData(image, 0, 0);
+  const mc = map.getContext('2d'); mc.imageSmoothingEnabled = true; mc.imageSmoothingQuality = 'high';
+  mc.drawImage(tiny, 0, 0, w, h);
+  map.setAttribute('role', 'img');
+  map.setAttribute('aria-label', `Sealed commission: its light plan only, ${fp.orientation}`);
+  const box = make('div', 'sealed');
+  box.append(map, make('span', 'stamp', stampText));
+  return box;
+}
+
+function briefCaption(live) {
+  const painting = commission.p, wrap = document.createDocumentFragment(), brief = make('div', 'brief');
+  brief.append(make('p', '', briefText(painting)), paletteVisual(painting.dna, 'Commission'));
+  const acts = make('div', 'acts'), again = make('button', '', 'New commission');
+  again.type = 'button';
+  again.addEventListener('click', () => startCommission(randomCommission()));
+  acts.append(again);
+  brief.append(acts);
+  wrap.append(make('b', '', `Commission № ${P.indexOf(painting) + 1}`),
+    make('span', '', live ? 'Point the webcam until the rank climbs, then Stop webcam to reveal.' : 'Answer with a photo: drop, choose, paste or use the webcam. Your photo stays in this tab.'),
+    brief);
+  return wrap;
+}
+
+function revealNote(rank) {
+  const fragment = document.createDocumentFragment();
+  fragment.append(make('span', 'verdict', verdict(rank).long));
+  if (commission.best < rank) fragment.append(make('span', '', `Your best for this commission: #${commission.best}.`));
+  const again = make('button', 'resume', 'New commission');
+  again.type = 'button';
+  again.addEventListener('click', () => startCommission(randomCommission()));
+  fragment.append(again);
+  return fragment;
+}
+
+// While the commission is unanswered (no photo yet, or the webcam is live) the right side stays sealed.
+// Returns true when it drew the sealed view; false hands over to the normal reveal in show().
+let sealedKey = '';
+function sealedView(live) {
+  if (current && current.kind !== 'cam') {
+    if (current.commission !== commission.p) {
+      const { rank, match } = commissionRank(current.fp);
+      commission.best = Math.min(commission.best, rank);
+      current.rank = rank;
+      current.commission = commission.p;
+      current.matches = [match, ...rank8(current.fp)];
+      current.pick = 0;
+    }
+    sealedKey = '';
+    return false;
+  }
+  show.token = (show.token || 0) + 1;
+  lastRightKey = lastListKey = '';
+  const key = `${commission.p.id}:${current?.kind === 'cam'}`;
+  if (key !== sealedKey) {
+    sealedKey = key;
+    $('rightframe').querySelectorAll('img, video').forEach(old => fitObserver.unobserve(old));
+    $('rightframe').replaceChildren(sealedFrame(commission.p, 'Sealed'));
+    $('rightcap').replaceChildren(briefCaption(current?.kind === 'cam'));
+    $('dna').hidden = true;
+    $('runners').replaceChildren(make('li', 'empty', 'The closest paintings stay hidden until you answer: one of them might be the commission.'));
+    $('mood').removeAttribute('href');
+    $('mood').setAttribute('aria-disabled', 'true');
+  }
+  if (current?.kind === 'cam') {
+    const { rank } = commissionRank(current.fp);
+    setScore(`#${rank}`, `of ${P.length} · ${verdict(rank).short}`);
+  } else {
+    setScore('—', 'rank of the commission');
+    if (!live) {
+      $('leftframe').querySelectorAll('img, video').forEach(old => fitObserver.unobserve(old));
+      $('leftframe').replaceChildren(make('p', 'empty-frame', 'Your answer goes here. Find a scene with the same light plan, palette and shape.'));
+      $('leftcap').replaceChildren(make('b', '', 'Your photo'), make('span', '', 'Nothing yet'));
+    }
+  }
+  return true;
+}
+// The answer's other closest paintings, straight only, without the commission (it is shown first)
+const rank8 = fp => rank(fp, commission.p, false).slice(0, 8);
+
+function randomCommission(avoid = commission?.p) {
+  if (POOL.length < 2) return POOL[0];
+  let painting;
+  do painting = POOL[Math.floor(Math.random() * POOL.length)]; while (painting === avoid);
+  return painting;
+}
+// Today's commission is the same for everyone on the same date
+function todaysCommission() {
+  const d = new Date(), day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
+  return POOL[(day * 2654435761 >>> 0) % POOL.length];
+}
+
+function startCommission(painting) {
+  if (!painting) return;
+  stopCam();
+  commission = { p: painting, best: Infinity };
+  current = null;
+  sealedKey = '';
+  history.replaceState(null, '', `#commission=${painting.id}`);
+  $('commission').setAttribute('aria-pressed', 'true');
+  $('commission').textContent = 'Leave commission';
+  for (const id of ['twins', 'mirror']) $(id).disabled = true;
+  document.querySelectorAll('.photos button').forEach(button => button.setAttribute('aria-pressed', 'false'));
+  show();
+  say('New commission: the brief is under the sealed painting.');
+}
+
+function leaveCommission() {
+  stopCam();
+  commission = null;
+  sealedKey = '';
+  history.replaceState(null, '', location.pathname);
+  $('commission').setAttribute('aria-pressed', 'false');
+  $('commission').textContent = 'Take a commission';
+  $('twins').disabled = !P.length;
+  $('mirror').disabled = false;
+  $('dna-title').textContent = 'Why these match';
+  if (current && current.kind !== 'cam') {
+    current = { kind: current.kind, item: current.item, fp: current.fp, matches: rank(current.fp, current.kind === 'painting' ? current.item : null), pick: 0 };
+    show();
+  } else shuffle();
 }
 
 function shuffle() {
@@ -763,6 +971,9 @@ $('cam').addEventListener('click', () => {
   else startCam();
 });
 $('twins').addEventListener('click', shuffle);
+$('commission').addEventListener('click', () => {
+  if (commission) leaveCommission(); else startCommission(todaysCommission());
+});
 $('runners').addEventListener('pointerdown', () => { runnersPressed = true; });
 ['pointerup', 'pointercancel', 'blur'].forEach(type => addEventListener(type, () => { runnersPressed = false; }));
 $('mirror').addEventListener('click', event => {
@@ -781,7 +992,9 @@ $('comp').addEventListener('click', event => {
   event.currentTarget.setAttribute('aria-pressed', String(on));
   $('pair').classList.toggle('show-comp', on);
 });
-shuffle();
+const askedFor = Number(new URLSearchParams(location.hash.slice(1)).get('commission'));
+const asked = POOL.find(painting => painting.id === askedFor) || P.find(painting => painting.id === askedFor);
+if (asked) startCommission(asked); else shuffle();
 </script>
 </body>
 </html>
