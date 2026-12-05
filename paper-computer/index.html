@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>The Paper Computer — Creative Lab</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px max(16px, 4vw) 72px; }
+  .stage-first { --side: 360px; }
+  h1 { font: 400 clamp(40px, 4.5vw, 64px)/.85 var(--display); text-transform: uppercase; margin: 6px 0 10px; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); margin: 0 0 22px; font-size: 13px; max-width: 44ch; }
+
+  fieldset { border: 0; padding: 0; margin: 0 0 14px; }
+  fieldset legend { margin-bottom: 6px; }
+  button, .btn, .back, select, input[type="text"], input[type="number"] { min-block-size: 44px; box-sizing: border-box; }
+
+  .stage-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
+  .readout { font-size: 12px; color: var(--dim); }
+  .readout b { color: var(--fg); }
+
+  .paper-stage { background: var(--paper); color: #111; overflow: hidden; }
+  .paper-stage svg { display: block; width: 100%; height: auto; }
+  #stage { cursor: grab; touch-action: none; }
+  #stage:active { cursor: grabbing; }
+
+  .designer-box { padding: 16px; display: grid; gap: 14px; background: var(--field); }
+  .d-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+  .d-grid label { display: grid; gap: 4px; }
+  .d-grid input, .d-grid select { width: 100%; }
+  .designer-box textarea { width: 100%; min-block-size: 220px; font: 12px/1.4 var(--mono); resize: vertical; box-sizing: border-box; }
+  .d-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+  .slider-row { margin-bottom: 10px; }
+  .slider-row label { display: grid; gap: 4px; }
+  .slider-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .slider-head output { font-weight: 700; color: var(--fg); font-size: 11px; }
+  input[type="range"] { width: 100%; min-block-size: 44px; accent-color: var(--primary); cursor: pointer; }
+
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 8px; }
+  .controls .note, .controls .status { margin: 8px 0 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; }
+  }
+
+  @media print {
+    html, body { margin: 0; padding: 0; background: #fff !important; color: #000 !important; }
+    .wrap { padding: 0; max-width: none; display: block; }
+    .stage-first > .stagewrap { margin: 0 !important; }
+    .intro, .controls, .stage-bar, #stage, #designer, #hint { display: none !important; }
+    #sheet { display: block !important; border: 0 !important; background: #fff !important; }
+    #sheet svg { width: var(--pw); height: var(--ph); }
+  }
+</style>
+<style id="pagesize">@page { size: 210mm 297mm; margin: 0; }</style>
+</head>
+<body>
+<main class="wrap stage-first">
+  <header class="intro">
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>The Paper<br>Computer<span>.</span></h1>
+    <p class="lede">A parametric volvelle engine: pick a preset dial or design your own linear/log wheel, spin the top disc to compute, and print a 1:1 mm sheet for scissors and a brass brad.</p>
+  </header>
+
+  <div class="stagewrap">
+    <div class="stage-bar">
+      <div class="seg" id="viewSeg" role="group" aria-label="View mode"></div>
+      <div class="readout" id="readout" aria-live="off"></div>
+    </div>
+    <div class="frame paper-stage" id="stage"></div>
+    <div class="frame paper-stage" id="sheet" hidden></div>
+    <div class="frame designer-box" id="designer" hidden>
+      <div class="d-grid">
+        <label class="lbl" for="cTitle">Title<input id="cTitle" type="text" value="Metric Wheel"></label>
+        <label class="lbl" for="cScale">Scale
+          <select id="cScale"><option value="linear">Linear</option><option value="log">Log10 (1–10)</option></select>
+        </label>
+        <label class="lbl" for="cMin">Min<input id="cMin" type="number" value="0" step="1"></label>
+        <label class="lbl" for="cMax">Max<input id="cMax" type="number" value="100" step="1"></label>
+        <label class="lbl" for="cUnit">Unit<input id="cUnit" type="text" value="km"></label>
+      </div>
+      <div class="d-acts">
+        <button type="button" id="buildCustomBtn">Build scale</button>
+        <button type="button" class="primary" id="applyJsonBtn">Apply JSON</button>
+      </div>
+      <label class="lbl" for="jsonSpec">Wheel JSON spec</label>
+      <textarea id="jsonSpec" spellcheck="false"></textarea>
+      <p class="status" id="designStatus" role="status" aria-live="polite"></p>
+    </div>
+    <p class="note" id="hint">Drag the top disc (or scrub Dial rotation) to turn the volvelle.</p>
+  </div>
+
+  <div class="controls">
+    <fieldset>
+      <legend class="lbl">Presets</legend>
+      <div class="seg" id="presetSeg"></div>
+    </fieldset>
+
+    <div class="slider-row">
+      <label class="lbl" for="angleSlider">
+        <span class="slider-head"><span>Dial rotation</span><output id="angleOut" for="angleSlider"></output></span>
+        <input id="angleSlider" type="range" min="0" max="360" step="1">
+      </label>
+    </div>
+
+    <fieldset>
+      <legend class="lbl">Sheet &amp; alignment</legend>
+      <div class="seg">
+        <span class="seg" id="paperSeg"></span>
+        <button type="button" id="zeroBtn">Reset 0°</button>
+      </div>
+    </fieldset>
+
+    <div class="actions">
+      <button type="button" class="primary" id="printBtn">Print / PDF</button>
+      <button type="button" id="svgBtn">Download SVG</button>
+      <button type="button" id="copyBtn">Copy link</button>
+    </div>
+    <p class="note">Prints at exact 1:1 mm scale (choose 100%, no "fit to page") and exports a 4-layer vector SVG (<code>1 cut</code>, <code>2 fold</code>, <code>3 windows</code>, <code>4 labels</code>). Scissors + one brass brad.</p>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+    <p class="credit">Parametric volvelle engine (Spencer 1971 ephemeris, J2000 star RAs, base-10 log scales). Runs offline; your spec lives in the URL hash.</p>
+  </div>
+</main>
+
+<script src="volvelle.js"></script>
+<script>
+(() => {
+  const PC = window.PaperComputer;
+  const $ = id => document.getElementById(id);
+
+  let state = PC.decodeHash(location.hash);
+  let view = 'preview'; // 'preview' | 'sheet' | 'design'
+  let lastSheetSVG = '';
+
+  function makeSeg(elId, opts, onPick) {
+    const el = $(elId);
+    el.replaceChildren();
+    for (const [v, label] of opts) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.dataset.v = String(v);
+      b.onclick = () => onPick(v);
+      el.append(b);
+    }
+  }
+
+  function syncSegs() {
+    $('viewSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === view)));
+    $('presetSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === (state.preset || ''))));
+    $('paperSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.paper)));
+    $('angleSlider').value = Math.round(state.angleDeg);
+    $('angleOut').textContent = `${Math.round(state.angleDeg)}°`;
+  }
+
+  function commit(next) {
+    state = {
+      preset: next.preset !== undefined ? next.preset : state.preset,
+      paper: PC.PAPERS[next.paper] ? next.paper : state.paper,
+      angleDeg: Number.isFinite(Number(next.angleDeg)) ? ((Number(next.angleDeg) % 360) + 360) % 360 : state.angleDeg,
+      spec: next.spec || state.spec,
+    };
+    state.spec = { ...state.spec, paper: state.paper };
+    const hash = PC.encodeHash(state);
+    if (location.hash !== hash) history.replaceState(null, '', hash);
+
+    const [pw, ph] = PC.PAPERS[state.paper];
+    $('pagesize').textContent = `@page { size: ${pw}mm ${ph}mm; margin: 0; }`;
+    document.documentElement.style.setProperty('--pw', `${pw}mm`);
+    document.documentElement.style.setProperty('--ph', `${ph}mm`);
+
+    $('jsonSpec').value = JSON.stringify(state.spec, null, 2);
+    syncSegs();
+    render();
+  }
+
+  function render() {
+    $('readout').innerHTML = `<b>${state.spec.title}</b> · ${Math.round(state.angleDeg)}° · ${state.paper}`;
+    $('stage').hidden = view !== 'preview';
+    $('sheet').hidden = view !== 'sheet';
+    $('designer').hidden = view !== 'design';
+
+    if (view === 'preview') {
+      $('stage').innerHTML = PC.buildAssemblySVG(state.spec, state.angleDeg);
+    }
+    lastSheetSVG = PC.buildPrintSheetSVG(state.spec);
+    if (view === 'sheet') {
+      $('sheet').innerHTML = lastSheetSVG;
+    }
+  }
+
+  makeSeg('viewSeg', [
+    ['preview', 'Stacked preview'],
+    ['sheet', 'Print sheet'],
+    ['design', 'Design your own'],
+  ], v => {
+    view = v;
+    syncSegs();
+    render();
+  });
+
+  makeSeg('presetSeg', [
+    ['moon', 'Moon Dial'],
+    ['star', 'Star Wheel'],
+    ['hour', 'Shared Hour'],
+    ['unit', 'Unit Wheel'],
+    ['cocktail', 'Cocktail'],
+    ['eot', 'Eq. of Time'],
+  ], k => {
+    commit({ preset: k, spec: { ...PC.PRESETS[k], paper: state.paper } });
+    $('status').textContent = `Loaded ${PC.PRESETS[k].title}.`;
+  });
+
+  makeSeg('paperSeg', [['A4', 'A4'], ['Letter', 'Letter']], p => commit({ paper: p }));
+
+  $('angleSlider').oninput = e => commit({ angleDeg: Number(e.target.value) });
+  $('zeroBtn').onclick = () => commit({ angleDeg: 0 });
+
+  // Pointer drag on stacked preview spins the top disc around center
+  let dragging = false, startPointerDeg = 0, startDialDeg = 0;
+  function pointerAngleDeg(e) {
+    const r = $('stage').getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height * (264 / 520);
+    return (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI;
+  }
+  $('stage').addEventListener('pointerdown', e => {
+    dragging = true;
+    startPointerDeg = pointerAngleDeg(e);
+    startDialDeg = state.angleDeg;
+    $('stage').setPointerCapture(e.pointerId);
+  });
+  $('stage').addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const cur = pointerAngleDeg(e);
+    commit({ angleDeg: startDialDeg + (cur - startPointerDeg) });
+  });
+  $('stage').addEventListener('pointerup', () => { dragging = false; });
+  $('stage').addEventListener('pointercancel', () => { dragging = false; });
+
+  // Design your own controls
+  $('buildCustomBtn').onclick = () => {
+    const spec = PC.makeCustomScaleSpec({
+      title: $('cTitle').value,
+      scale: $('cScale').value,
+      min: $('cMin').value,
+      max: $('cMax').value,
+      unit: $('cUnit').value,
+      paper: state.paper,
+    });
+    $('designStatus').textContent = `Built ${spec.title}.`;
+    delete $('designStatus').dataset.state;
+    commit({ preset: null, spec });
+  };
+
+  $('applyJsonBtn').onclick = () => {
+    const res = PC.parseCustomSpec($('jsonSpec').value);
+    const st = $('designStatus');
+    if (!res.ok) {
+      st.textContent = res.errors[0] || 'Invalid wheel spec.';
+      st.dataset.state = 'error';
+      return;
+    }
+    st.textContent = `Applied "${res.spec.title}".`;
+    delete st.dataset.state;
+    commit({ preset: null, spec: res.spec });
+  };
+
+  $('printBtn').onclick = () => {
+    if (!lastSheetSVG) lastSheetSVG = PC.buildPrintSheetSVG(state.spec);
+    $('sheet').innerHTML = lastSheetSVG;
+    window.print();
+  };
+
+  $('svgBtn').onclick = () => {
+    if (!lastSheetSVG) lastSheetSVG = PC.buildPrintSheetSVG(state.spec);
+    const slug = (state.spec.id || 'wheel').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n${lastSheetSVG}`], { type: 'image/svg+xml;charset=utf-8' }));
+    a.download = `paper-computer-${slug}.svg`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+
+  $('copyBtn').onclick = async () => {
+    const url = location.href;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(url);
+        $('status').textContent = 'Copied wheel link to clipboard.';
+        return;
+      }
+    } catch {}
+    $('status').textContent = `Share URL: ${url}`;
+  };
+
+  window.addEventListener('hashchange', () => commit(PC.decodeHash(location.hash)));
+
+  commit(state);
+})();
+</script>
+</body>
+</html>
