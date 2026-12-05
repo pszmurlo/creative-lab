@@ -132,6 +132,7 @@
 </main>
 
 <script src="../shared/solar.js"></script>
+<script src="../shared/bench.js" data-bench-bar></script>
 <script>
 const $ = id => document.getElementById(id);
 const RAD = Math.PI / 180, DEG = 180 / Math.PI;
@@ -754,10 +755,10 @@ makeSeg('view', 'view', [['3d', '3D shadow'], ['sheet', 'Flat sheet'], ['analemm
 makeSeg('dialType', 'type', [['horizontal', 'Horizontal'], ['equatorial', 'Equatorial'], ['vertical', 'South wall']]);
 makeSeg('timeMode', 'timeMode', [['solar', 'Solar time'], ['clock', 'Clock time']]);
 makeSeg('paper', 'paper', [['A4', 'A4'], ['Letter', 'Letter']]);
-$('dstBtn').onclick = () => { state.dst = !state.dst; render(); };
+$('dstBtn').onclick = () => { state.dst = !state.dst; render(); benchTime(); };
 for (const p of PRESETS) {
   const b = document.createElement('button'); b.type = 'button'; b.textContent = p.name; b.dataset.name = p.name;
-  b.onclick = () => { Object.assign(state, p); render(); }; $('presets').append(b);
+  b.onclick = () => { Object.assign(state, p); benchPlace(); }; $('presets').append(b);
 }
 
 let lastSheetSVG = '', lastPosterSVG = '';
@@ -813,14 +814,14 @@ function render() {
 }
 
 /* ---------- Inputs, Drag Scrub, Geolocate, Compass & Export ---------- */
-$('lat').onchange = e => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) { state.lat = clamp(v, -85, 85); state.name = 'Custom'; render(); } else e.target.value = state.lat; };
-$('lon').onchange = e => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) { state.lon = clamp(v, -180, 180); state.name = 'Custom'; render(); } else e.target.value = state.lon; };
-$('mer').onchange = e => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) { state.mer = clamp(v, MER_MIN, MER_MAX); render(); } else e.target.value = state.mer; };
-$('tod').oninput = e => { state.mins = +e.target.value; render(); };
-$('doy').oninput = e => { state.doy = +e.target.value; render(); };
+$('lat').onchange = e => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) { state.lat = clamp(v, -85, 85); state.name = 'Custom'; benchPlace(); } else e.target.value = state.lat; };
+$('lon').onchange = e => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) { state.lon = clamp(v, -180, 180); state.name = 'Custom'; benchPlace(); } else e.target.value = state.lon; };
+$('mer').onchange = e => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) { state.mer = clamp(v, MER_MIN, MER_MAX); render(); benchTime(); } else e.target.value = state.mer; };
+$('tod').oninput = e => { state.mins = +e.target.value; render(); benchTime(250); };
+$('doy').oninput = e => { state.doy = +e.target.value; render(); benchTime(250); };
 $('nowBtn').onclick = () => {
   const now = new Date(); state.doy = clamp(Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000), 1, 365);
-  state.mins = clamp(((now.getUTCHours() * 60 + now.getUTCMinutes() + effMer(state) * 4) % 1440 + 1440) % 1440, 240, 1260); render();
+  state.mins = clamp(((now.getUTCHours() * 60 + now.getUTCMinutes() + effMer(state) * 4) % 1440 + 1440) % 1440, 240, 1260); benchNow();
 };
 $('geo').onclick = () => {
   const st = $('status');
@@ -830,13 +831,13 @@ $('geo').onclick = () => {
     const y = new Date().getFullYear(), stdOff = Math.max(new Date(y, 0, 1).getTimezoneOffset(), new Date(y, 6, 1).getTimezoneOffset());
     state.lat = +clamp(p.coords.latitude, -85, 85).toFixed(2); state.lon = +clamp(p.coords.longitude, -180, 180).toFixed(2);
     state.mer = clamp(-stdOff / 4, MER_MIN, MER_MAX); state.name = 'Here';
-    $('status').textContent = `Calibrated to ${fmtCoord(state.lat, 'N', 'S')}, ${fmtCoord(state.lon, 'E', 'W')} (${fmtUTC(state.mer)}).`; render();
+    $('status').textContent = `Calibrated to ${fmtCoord(state.lat, 'N', 'S')}, ${fmtCoord(state.lon, 'E', 'W')} (${fmtUTC(state.mer)}).`; benchPlace(inBench ? LabBench.browserTz() : null);
   }, err => { st.dataset.state = 'error'; st.textContent = `Could not read location (${err.message}).`; }, { timeout: 8000 });
 };
 
 let dragX = null, dragStart = 0;
 $('stage3d').addEventListener('pointerdown', e => { dragX = e.clientX; dragStart = state.mins; $('stage3d').setPointerCapture(e.pointerId); });
-$('stage3d').addEventListener('pointermove', e => { if (dragX !== null) { state.mins = clamp(Math.round(dragStart + (e.clientX - dragX) * 1.4), 240, 1260); render(); } });
+$('stage3d').addEventListener('pointermove', e => { if (dragX !== null) { state.mins = clamp(Math.round(dragStart + (e.clientX - dragX) * 1.4), 240, 1260); render(); benchTime(250); } });
 $('stage3d').addEventListener('pointerup', () => { dragX = null; }); $('stage3d').addEventListener('pointercancel', () => { dragX = null; });
 
 $('poster').addEventListener('click', e => {
@@ -844,7 +845,7 @@ $('poster').addEventListener('click', e => {
   const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
   let best = null, bd = Infinity;
   for (const q of posterPts) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = q; } }
-  if (best && bd < 8) { state.doy = best.d; render(); }
+  if (best && bd < 8) { state.doy = best.d; render(); benchTime(); }
 });
 
 let compassOn = false, sawAbsolute = false;
@@ -901,8 +902,71 @@ function loadHash() {
     if (Number.isFinite(doy)) state.doy = clamp(doy, 1, 365);
   } else if (state.view === 'analemma') state.view = '3d';
 }
-window.addEventListener('hashchange', () => { loadHash(); render(); });
-loadHash(); render(); setInterval(updateAlignReadout, 30000);
+/* ---------- The Bench (shared/bench.js): one place and time across the lab's tabs ---------- */
+// The Bench keeps an instant and an IANA zone; the dial keeps a clock (zone meridian + DST). Each converts
+// through the zone's real offset, so the dial, the bar and Shadow Plotter all see the same sun.
+const inBench = typeof LabBench !== 'undefined';
+const VIEW_OUTPUT = { '3d': 'screen', sheet: 'print', analemma: 'plot' };
+const dialClock = () => ({ place: state.name, lat: state.lat, lon: state.lon, doy: state.doy, mins: state.mins, offset: Math.round(effMer(state) * 4) });
+function applyBench(ctx, meta) {
+  const c = LabBench.toClock(ctx);
+  state.lat = clamp(ctx.lat, -85, 85);
+  state.lon = clamp(ctx.lon, -180, 180);
+  state.name = ctx.place.slice(0, 28) || 'Custom';
+  state.mer = clamp(c.mer, MER_MIN, MER_MAX);
+  state.dst = c.dst;
+  state.doy = clamp(c.doy, 1, 365);
+  state.mins = clamp(c.mins, 240, 1260);
+  if (['remote', 'bar', 'unpin', 'init'].includes(meta.source)) {
+    if (ctx.output === 'print') state.view = 'sheet';
+    else if (ctx.output === 'plot') state.view = 'analemma';
+    else if (ctx.output === 'screen' && meta.source !== 'init') state.view = '3d';
+  }
+  render();
+}
+// The dial's clock to the Bench, shared with the other tabs (slider drags settle first)
+let benchTimer = 0;
+function benchTime(delay = 0) {
+  if (!inBench) return;
+  clearTimeout(benchTimer);
+  benchTimer = setTimeout(() => LabBench.set(LabBench.fromClock(dialClock(), LabBench.get()), { source: 'piece' }), delay);
+}
+// A new place: the Bench takes it (and finds its zone), and the dial shows the Bench's moment on that clock
+function benchPlace(tz) {
+  if (!inBench) return render();
+  clearTimeout(benchTimer);
+  applyBench(LabBench.set({ place: state.name, lat: state.lat, lon: state.lon, ...(tz ? { tz } : {}) }, { source: 'piece' }), { source: 'piece' });
+}
+function benchNow() {
+  if (!inBench) return render();
+  clearTimeout(benchTimer);
+  applyBench(LabBench.set({ at: null }, { source: 'piece' }), { source: 'piece' });
+}
+// A dial opened from a link keeps its own settings: this tab's bar reads them, other tabs are left alone
+function benchAdopt() {
+  if (!inBench) return;
+  const ctx = LabBench.get(), c = LabBench.toClock(ctx);
+  const sameTime = c.doy === state.doy && c.mins === state.mins && c.offset === Math.round(effMer(state) * 4);
+  const patch = sameTime ? { place: state.name, lat: state.lat, lon: state.lon } : LabBench.fromClock(dialClock(), ctx);
+  LabBench.set({ ...patch, output: VIEW_OUTPUT[state.view] }, { source: 'piece', local: true });
+}
+if (inBench) {
+  $('view').addEventListener('click', e => { if (e.target.closest('button')) LabBench.set({ output: VIEW_OUTPUT[state.view] }, { source: 'piece' }); });
+  LabBench.subscribe((ctx, meta) => { if (['remote', 'bar', 'unpin'].includes(meta.source)) applyBench(ctx, meta); });
+}
+
+window.addEventListener('hashchange', () => { loadHash(); render(); benchAdopt(); });
+if (location.hash.length > 1) { loadHash(); render(); benchAdopt(); }
+else if (inBench && (LabBench.hasURLParams() || LabBench.hasStored())) applyBench(LabBench.get(), { source: 'init' });
+else {
+  // A first visit: the dial's default moment, read on the default place's real clock (summer time in June)
+  if (inBench) {
+    const ctx = LabBench.get(), c = LabBench.toClock({ ...ctx, at: LabBench.fromClock(dialClock(), ctx).at });
+    Object.assign(state, { mer: clamp(c.mer, MER_MIN, MER_MAX), dst: c.dst, mins: clamp(c.mins, 240, 1260) });
+  }
+  render(); benchAdopt();
+}
+setInterval(updateAlignReadout, 30000);
 </script>
 </body>
 </html>

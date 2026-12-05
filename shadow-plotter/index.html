@@ -174,6 +174,8 @@
 </main>
 
 <script src="../diorama/osm.js"></script>
+<script src="../shared/solar.js"></script>
+<script src="../shared/bench.js" data-bench-bar></script>
 <script>
 'use strict';
 
@@ -1568,7 +1570,8 @@ function loadDemoBlock(R = state.R, retryTarget = null) {
   renderNow();
 }
 
-async function loadPlace(lat, lon, name, R = state.R) {
+// share: the place came from you (a preset or a search), so the Bench and the other tabs follow it
+async function loadPlace(lat, lon, name, R = state.R, share = false) {
   const id = ++loadId;
   pendingTarget = { lat, lon, name, R };
   syncControls();
@@ -1590,6 +1593,7 @@ async function loadPlace(lat, lon, name, R = state.R) {
       setStatus(`${data.buildings.length} buildings, ${data.roads.length} road segments.`);
     }
     renderNow();
+    benchPlaced(share);
   } catch (err) {
     if (id !== loadId) return;
     // Keep pendingTarget: Retry, Block size and the select all refer to this place
@@ -1597,7 +1601,7 @@ async function loadPlace(lat, lon, name, R = state.R) {
     setStatus(
       `Live map unavailable for ${name}. Retry or load the built-in Demo Block.`,
       'error',
-      () => loadPlace(lat, lon, name, R),
+      () => loadPlace(lat, lon, name, R, share),
       () => loadDemoBlock(R, { lat, lon, name, R }),
     );
   } finally {
@@ -1627,7 +1631,7 @@ async function geocode(q) {
     const native = hit.name || hit.display_name.split(',')[0];
     const latin = drawableShare(native) >= 0.5 ? native
       : hit.display_name.split(',').map(s => s.trim()).find(s => drawableShare(s) >= 0.9);
-    loadPlace(+hit.lat, +hit.lon, latin || native, (pendingTarget ?? state).R);
+    loadPlace(+hit.lat, +hit.lon, latin || native, (pendingTarget ?? state).R, true);
   } catch (e) {
     if (id !== loadId) return;
     pendingTarget = null;
@@ -1642,7 +1646,7 @@ for (const [name, lat, lon] of PRESETS) {
   const b = document.createElement('button');
   b.type = 'button';
   b.textContent = name;
-  b.onclick = () => loadPlace(lat, lon, name, pendingTarget?.R ?? state.R);
+  b.onclick = () => loadPlace(lat, lon, name, pendingTarget?.R ?? state.R, true);
   $('presets').append(b);
 }
 
@@ -1651,7 +1655,7 @@ for (const dp of DATE_PRESETS) {
   b.type = 'button';
   b.textContent = dp.label;
   b.dataset.doy = String(dp.doy);
-  b.onclick = () => { state.doy = dp.doy; scheduleRender(0); };
+  b.onclick = () => { state.doy = dp.doy; scheduleRender(0); benchTime(); };
   $('date-presets').append(b);
 }
 
@@ -1709,8 +1713,8 @@ $('radius').onchange = e => {
 $('doy').oninput = e => { state.doy = +e.target.value; syncControls(); scheduleRender(60); };
 $('hour').oninput = e => { state.hour = +e.target.value; syncControls(); scheduleRender(60); };
 $('spacing').oninput = e => { state.spacing = +e.target.value; syncControls(); scheduleRender(60); };
-$('doy').onchange = () => scheduleRender(0);
-$('hour').onchange = () => scheduleRender(0);
+$('doy').onchange = () => { scheduleRender(0); benchTime(); };
+$('hour').onchange = () => { scheduleRender(0); benchTime(); };
 $('spacing').onchange = () => scheduleRender(0);
 
 /* ---------- Exports: SVG, High-Res PNG, Print ---------- */
@@ -1815,6 +1819,52 @@ function parseHash() {
   return out;
 }
 
+/* ---------- The Bench (shared/bench.js): one place and time across the lab's tabs ---------- */
+// The Bench keeps an instant and a zone; the plotter keeps a day and a SOLAR hour. bench.js converts
+// between them through the sun's position, so a single shadow here matches Paper Sundial and the bar.
+const inBench = typeof LabBench !== 'undefined';
+function applyBench(ctx) {
+  const s = LabBench.toSolar(ctx);
+  state.doy = Math.max(1, Math.min(365, s.doy));
+  if (state.stepMode === 'single') state.hour = Math.round(s.hour * 4) / 4;
+  const cur = pendingTarget ?? state;
+  const moved = Math.abs(ctx.lat - cur.lat) > 0.0005 || Math.abs(ctx.lon - cur.lon) > 0.0005;
+  if (moved || (!pendingTarget && state.data?.fallback)) {
+    loadPlace(ctx.lat, ctx.lon, ctx.place, cur.R);
+  } else {
+    if (!pendingTarget) state.name = ctx.place || state.name;
+    syncControls();
+    scheduleRender(0);
+  }
+}
+const plotPlace = () => (state.data?.fallback ? LabBench.get() : { place: state.name, lat: state.lat, lon: state.lon });
+// The plotter's day (and hour, for a single shadow) to the Bench, shared with the other tabs
+function benchTime() {
+  if (!inBench) return;
+  const { place, lat, lon } = plotPlace();
+  const hour = state.stepMode === 'single' ? state.hour : null;
+  LabBench.set(LabBench.fromSolar({ place, lat, lon, doy: state.doy, hour }, LabBench.get()), { source: 'piece' });
+}
+// A place you chose is shared, and the plotter then shows the Bench's moment in that place's solar time;
+// a place from a link or the Bench only updates this tab's bar
+function benchPlaced(share) {
+  if (!inBench) return;
+  if (!share) return benchAdopt();
+  const s = LabBench.toSolar(LabBench.set({ place: state.name, lat: state.lat, lon: state.lon }, { source: 'piece' }));
+  state.doy = Math.max(1, Math.min(365, s.doy));
+  if (state.stepMode === 'single') state.hour = Math.round(s.hour * 4) / 4;
+  syncControls();
+  scheduleRender(0);
+}
+function benchAdopt() {
+  if (!inBench || state.data?.fallback) return;
+  const ctx = LabBench.get(), s = LabBench.toSolar(ctx);
+  const place = { place: state.name, lat: state.lat, lon: state.lon };
+  const single = state.stepMode === 'single';
+  const same = s.doy === state.doy && (!single || Math.abs(s.hour - state.hour) < 0.25);
+  LabBench.set(same ? place : LabBench.fromSolar({ ...place, doy: state.doy, hour: single ? state.hour : null }, ctx), { source: 'piece', local: true });
+}
+
 function boot() {
   const h = parseHash();
   if (h) {
@@ -1824,14 +1874,22 @@ function boot() {
     if (h.paper !== undefined) state.paper = h.paper;
     if (h.spacing !== undefined) state.spacing = h.spacing;
     if (h.ink !== undefined) state.ink = h.ink;
+    syncControls();
+    loadPlace(h.lat, h.lon, h.name ?? state.name, h.R ?? state.R);
+  } else if (inBench && (LabBench.hasURLParams() || LabBench.hasStored())) {
+    const ctx = LabBench.get();
+    state.doy = Math.max(1, Math.min(365, LabBench.toSolar(ctx).doy));
+    syncControls();
+    loadPlace(ctx.lat, ctx.lon, ctx.place, state.R);
+  } else {
+    syncControls();
+    loadPlace(state.lat, state.lon, state.name, state.R);
   }
-  syncControls();
-  loadPlace(
-    h ? h.lat : state.lat,
-    h ? h.lon : state.lon,
-    h?.name ?? state.name,
-    h?.R ?? state.R,
-  );
+  if (inBench) {
+    LabBench.subscribe((ctx, meta) => {
+      if (['remote', 'bar', 'unpin'].includes(meta.source)) applyBench(ctx);
+    });
+  }
 }
 
 window.addEventListener('hashchange', () => {
@@ -1851,6 +1909,7 @@ window.addEventListener('hashchange', () => {
   } else {
     if (!pendingTarget) state.name = nextName;
     renderNow();
+    benchAdopt();
   }
 });
 
