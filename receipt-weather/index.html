@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Receipt Weather Station — Creative Lab</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px max(16px, 4vw) 72px; }
+  .stage-first { --side: 370px; }
+  h1 { font: 400 clamp(40px, 4.5vw, 64px)/.85 var(--display); text-transform: uppercase; margin: 6px 0 10px; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); margin: 0 0 22px; font-size: 13px; max-width: 44ch; }
+
+  fieldset { border: 0; padding: 0; margin: 0 0 16px; }
+  fieldset legend { margin-bottom: 6px; }
+  button, .btn, .back, input[type="search"] { min-block-size: 44px; box-sizing: border-box; }
+
+  .search-row { display: flex; gap: 6px; margin-bottom: 8px; }
+  .search-row input[type="search"] { flex: 1; min-width: 0; }
+  .results { display: grid; gap: 4px; margin: 0 0 10px; }
+  .results button { text-align: left; justify-content: flex-start; font-size: 11px; text-transform: none; letter-spacing: 0; }
+
+  .tape-stage { display: grid; justify-items: center; padding: 22px 14px; background: var(--field); }
+  .tape-paper { width: min(100%, 384px); background: #fff; color: #111; box-shadow: 0 6px 20px rgb(0 0 0 / .14); }
+  .tape-paper.w80 { width: min(100%, 460px); }
+  .tape-paper svg { display: block; width: 100%; height: auto; }
+
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 8px; }
+  .controls .note, .controls .status { margin: 8px 0 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; }
+  }
+
+  @media print {
+    html, body { margin: 0; padding: 0; background: #fff !important; color: #000 !important; }
+    .wrap { padding: 0; max-width: none; display: block; }
+    .stage-first > .stagewrap { margin: 0 !important; }
+    .intro, .controls, #hint { display: none !important; }
+    .tape-stage { padding: 0; border: 0 !important; background: #fff !important; display: block; }
+    .tape-paper { width: var(--tw) !important; max-width: none !important; box-shadow: none !important; margin: 0; }
+    .tape-paper svg { width: var(--tw) !important; height: auto !important; }
+  }
+</style>
+<style id="pagesize">@page { size: 58mm auto; margin: 0; }</style>
+</head>
+<body>
+<main class="wrap stage-first">
+  <header class="intro">
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>Receipt<br>Weather<span>.</span></h1>
+    <p class="lede">A 24-hour thermal forecast tape with 1-bit temperature, rain, and wind sparklines, sunrise/sunset marks, and a punched-dot severity track. Pick a place to fetch live weather, or inspect the offline sample.</p>
+  </header>
+
+  <div class="stagewrap">
+    <div class="frame tape-stage">
+      <div class="tape-paper" id="tape"></div>
+    </div>
+    <p class="note" id="hint">Starts on labeled offline sample data — no weather request is made until you explicitly select a location.</p>
+  </div>
+
+  <div class="controls">
+    <fieldset>
+      <legend class="lbl">Location (explicit fetch)</legend>
+      <form class="search-row" id="searchForm">
+        <label class="sr" for="q">Search city or town</label>
+        <input id="q" type="search" placeholder="Search city or town…" autocomplete="off">
+        <button type="submit">Search</button>
+      </form>
+      <div class="results" id="searchResults" hidden></div>
+      <div class="seg" id="citySeg"></div>
+      <div class="seg" style="margin-top:8px">
+        <button type="button" id="msPlaceBtn" hidden></button>
+        <button type="button" id="sampleBtn">Sample tape</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend class="lbl">Paper width</legend>
+      <div class="seg" id="widthSeg"></div>
+    </fieldset>
+
+    <div class="actions">
+      <button type="button" class="primary" id="printBtn">Print / PDF</button>
+      <button type="button" id="pngBtn">Download PNG</button>
+      <button type="button" id="serialBtn" hidden>Print ESC/POS</button>
+    </div>
+    <p class="note">Renders crisp 1-bit marks at 384 dots (58 mm) or 576 dots (80 mm). Direct USB/Bluetooth ESC/POS printing appears automatically in browsers supporting Web Serial.</p>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+    <p class="credit">Live forecast by <a href="https://open-meteo.com/">Open-Meteo</a> (free non-commercial API, CC BY 4.0); place search by <a href="https://nominatim.org">OpenStreetMap Nominatim</a>. No data is uploaded.</p>
+  </div>
+</main>
+
+<script src="tape.js"></script>
+<script>
+(() => {
+  const Tape = window.ReceiptWeatherTape;
+  const $ = id => document.getElementById(id);
+
+  const CITIES = [
+    { name: 'Szczecin', lat: 53.43, lon: 14.55 },
+    { name: 'Warsaw', lat: 52.23, lon: 21.01 },
+    { name: 'London', lat: 51.51, lon: -0.13 },
+    { name: 'New York', lat: 40.71, lon: -74.01 },
+    { name: 'Tokyo', lat: 35.68, lon: 139.65 },
+    { name: 'Reykjavik', lat: 64.15, lon: -21.94 },
+  ];
+
+  let currentTape = Tape.SAMPLE_FORECAST;
+  let widthMm = 58;
+  let lastRender = null;
+
+  function setStatus(msg, state) {
+    const el = $('status');
+    el.textContent = msg || '';
+    if (state) el.dataset.state = state;
+    else delete el.dataset.state;
+  }
+
+  function render() {
+    lastRender = Tape.buildTapeSVG(currentTape, widthMm);
+    const holder = $('tape');
+    holder.className = widthMm === 80 ? 'tape-paper w80' : 'tape-paper';
+    holder.innerHTML = lastRender.svg;
+
+    $('pagesize').textContent = `@page { size: ${widthMm}mm auto; margin: 0; }`;
+    document.documentElement.style.setProperty('--tw', `${widthMm}mm`);
+
+    $('widthSeg').querySelectorAll('button').forEach(b => {
+      b.setAttribute('aria-pressed', String(Number(b.dataset.w) === widthMm));
+    });
+    $('sampleBtn').setAttribute('aria-pressed', String(Boolean(currentTape.isSample)));
+  }
+
+  async function fetchForecastFor(place) {
+    setStatus(`Fetching 24h Open-Meteo forecast for ${place.name}…`);
+    try {
+      const params = new URLSearchParams({
+        latitude: String(place.lat),
+        longitude: String(place.lon),
+        hourly: 'temperature_2m,precipitation_probability,precipitation,wind_speed_10m',
+        daily: 'sunrise,sunset',
+        forecast_days: '2',
+        timezone: 'auto',
+      });
+      const res = await fetch(`https://api.open-meteo.com/v1/forecast?${params.toString()}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      const norm = Tape.normalizeOpenMeteo(json, place, new Date().toISOString());
+      if (!norm) throw new Error('Empty forecast response');
+      currentTape = norm;
+      Tape.writeMorningSlipPlace(place);
+      render();
+      setStatus(`Loaded live 24h forecast for ${place.name} from Open-Meteo.`);
+    } catch {
+      setStatus(`Could not load live forecast for ${place.name}. Showing previous tape (or use Sample tape).`, 'error');
+    }
+  }
+
+  // City presets (explicit click triggers fetch)
+  for (const c of CITIES) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = c.name;
+    b.onclick = () => {
+      $('searchResults').hidden = true;
+      fetchForecastFor(c);
+    };
+    $('citySeg').append(b);
+  }
+
+  // Morning Slip saved place button (if present)
+  const savedPlace = Tape.readMorningSlipPlace();
+  if (savedPlace) {
+    const btn = $('msPlaceBtn');
+    btn.hidden = false;
+    btn.textContent = `Morning Slip: ${savedPlace.name}`;
+    btn.onclick = () => fetchForecastFor(savedPlace);
+  }
+
+  $('sampleBtn').onclick = () => {
+    currentTape = Tape.SAMPLE_FORECAST;
+    render();
+    setStatus('Showing labeled offline sample tape.');
+  };
+
+  // Width toggle
+  for (const w of [58, 80]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.w = String(w);
+    b.textContent = Tape.WIDTHS[w].label;
+    b.onclick = () => { widthMm = w; render(); };
+    $('widthSeg').append(b);
+  }
+
+  // Place search
+  $('searchForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const q = $('q').value.trim();
+    if (!q) return;
+    setStatus(`Searching for “${q}”…`);
+    $('searchResults').hidden = true;
+    try {
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=${encodeURIComponent(q)}`, {
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const rows = await res.json();
+      if (!Array.isArray(rows) || !rows.length) {
+        setStatus(`No places found for “${q}”.`, 'warn');
+        return;
+      }
+      const box = $('searchResults');
+      box.replaceChildren();
+      for (const r of rows) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        const name = (r.name || r.display_name || q).split(',')[0].trim();
+        b.textContent = r.display_name || name;
+        b.onclick = () => {
+          box.hidden = true;
+          fetchForecastFor({ name, lat: Number(r.lat), lon: Number(r.lon) });
+        };
+        box.append(b);
+      }
+      box.hidden = false;
+      setStatus(`Found ${rows.length} place${rows.length === 1 ? '' : 's'}. Pick one to load forecast.`);
+    } catch {
+      setStatus('Place search unavailable offline. Use Sample tape or try again online.', 'error');
+    }
+  });
+
+  // Render current SVG to 1-bit monochrome canvas at exact dot width
+  function renderToCanvas() {
+    return new Promise((resolve, reject) => {
+      if (!lastRender) return reject(new Error('Nothing rendered'));
+      const blob = new Blob([lastRender.svg], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        const cv = document.createElement('canvas');
+        cv.width = lastRender.widthDots;
+        cv.height = lastRender.heightDots;
+        const ctx = cv.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.drawImage(img, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(url);
+        resolve(cv);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image rasterize failed')); };
+      img.src = url;
+    });
+  }
+
+  $('printBtn').onclick = () => window.print();
+
+  $('pngBtn').onclick = async () => {
+    try {
+      const cv = await renderToCanvas();
+      cv.toBlob(b => {
+        if (!b) return;
+        const slug = (currentTape.place?.name || 'weather').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(b);
+        a.download = `receipt-weather-${slug}-${widthMm}mm.png`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      }, 'image/png');
+      setStatus(`Exported ${widthMm}mm (${lastRender.widthDots}px) PNG.`);
+    } catch {
+      setStatus('PNG export failed.', 'error');
+    }
+  };
+
+  // Optional Web Serial ESC/POS thermal printing behind capability detection
+  if (typeof navigator !== 'undefined' && 'serial' in navigator) {
+    const sBtn = $('serialBtn');
+    sBtn.hidden = false;
+    sBtn.onclick = async () => {
+      try {
+        setStatus('Select your ESC/POS thermal printer port…');
+        const port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 9600 });
+        const cv = await renderToCanvas();
+        const imgData = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+        const mono = new Uint8Array(cv.width * cv.height);
+        for (let i = 0; i < mono.length; i++) {
+          const lum = imgData[i * 4] * 0.299 + imgData[i * 4 + 1] * 0.587 + imgData[i * 4 + 2] * 0.114;
+          mono[i] = lum < 160 ? 1 : 0;
+        }
+        const bytes = Tape.encodeEscPosRaster(mono, cv.width, cv.height);
+        const writer = port.writable.getWriter();
+        await writer.write(bytes);
+        writer.releaseLock();
+        await port.close();
+        setStatus(`Sent ${bytes.length} ESC/POS bytes to thermal printer.`);
+      } catch (err) {
+        setStatus(`Serial print cancelled or unavailable (${err?.name || 'error'}).`, 'warn');
+      }
+    };
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>
