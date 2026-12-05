@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Paper Automaton — Creative Lab</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px max(16px, 4vw) 72px; }
+  .stage-first { --side: 360px; }
+  /* --h1-tool, capped at 76px like Life Almanac: "AUTOMATON." is one wide word in the 360px column */
+  h1 { font: 400 min(var(--h1-tool), 76px)/.85 var(--display); text-transform: uppercase; text-wrap: balance; margin: 14px 0 12px; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); margin: 0 0 22px; }
+
+  fieldset { border: 0; padding: 0; margin: 0 0 14px; }
+  fieldset legend { margin-bottom: 6px; }
+  button, .btn, .back { min-block-size: 44px; box-sizing: border-box; }
+
+  .stage-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
+  .readout { font-size: var(--fs-sm); color: var(--dim); }
+  .readout b { color: var(--fg); }
+
+  /* Paper previews stay paper in both themes */
+  .paper-stage { background: var(--paper); color: #111; color-scheme: light; overflow: hidden; }
+  .paper-stage svg { display: block; width: 100%; height: auto; }
+  /* Horizontal drags turn the crank; vertical swipes still scroll the page on a phone */
+  #stage { cursor: grab; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+  #stage.dragging { cursor: grabbing; }
+
+  .slider-row { margin-bottom: 10px; }
+  .slider-row label { display: grid; gap: 4px; }
+  .slider-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .slider-head output { font-weight: 700; color: var(--fg); font-size: var(--fs-xs); }
+  input[type="range"] { width: 100%; min-block-size: 44px; accent-color: var(--primary); cursor: pointer; }
+
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 8px; }
+  .controls .note, .controls .status { margin: 8px 0 0; }
+
+  @media print {
+    html, body { margin: 0; padding: 0; background: #fff !important; color: #000 !important; }
+    .wrap { padding: 0; max-width: none; display: block; }
+    .stage-first > .stagewrap { margin: 0 !important; }
+    .intro, .controls, .stage-bar, #stage, #trace, #hint { display: none !important; }
+    #sheet { display: block !important; border: 0 !important; background: #fff !important; }
+    #sheet svg { width: var(--pw); height: var(--ph); }
+  }
+</style>
+<style id="pagesize">@page { size: 210mm 297mm; margin: 0; }</style>
+</head>
+<body>
+<main class="wrap stage-first">
+  <header class="intro">
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>Paper<br>automaton<span>.</span></h1>
+    <p class="lede">Pick a motion and shape the cam, then print one sheet: a box, a two-layer cam on a toothpick axle, a crank, and a figure on a lever. Turn the crank and the figure waves, nods or flaps.</p>
+  </header>
+
+  <div class="stagewrap">
+    <div class="stage-bar">
+      <div class="seg" id="viewSeg" role="group" aria-label="View"></div>
+      <div class="readout" id="readout"></div>
+    </div>
+    <div class="frame paper-stage" id="stage"></div>
+    <div class="frame paper-stage" id="trace" hidden></div>
+    <div class="frame paper-stage" id="sheet" hidden></div>
+    <p class="note" id="hint">Drag sideways across the preview, or use Crank angle, to turn the axle by hand.</p>
+  </div>
+
+  <div class="controls">
+    <fieldset>
+      <legend class="lbl">Motion</legend>
+      <div class="seg" id="motionSeg"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend class="lbl">Cam law &amp; lobes</legend>
+      <div class="seg">
+        <span class="seg" id="lawSeg"></span>
+        <span class="seg" id="lobeSeg"></span>
+      </div>
+    </fieldset>
+
+    <div class="slider-row">
+      <label class="lbl" for="liftSlider">
+        <span class="slider-head"><span>Cam lift</span><output id="liftOut" for="liftSlider"></output></span>
+        <input id="liftSlider" type="range" min="6" max="10" step="0.5">
+      </label>
+    </div>
+
+    <div class="slider-row">
+      <label class="lbl" for="baseSlider">
+        <span class="slider-head"><span>Base radius</span><output id="baseOut" for="baseSlider"></output></span>
+        <input id="baseSlider" type="range" min="18" max="22" step="0.5">
+      </label>
+    </div>
+
+    <div class="slider-row">
+      <label class="lbl" for="angleSlider">
+        <span class="slider-head"><span>Crank angle</span><output id="angleOut" for="angleSlider"></output></span>
+        <input id="angleSlider" type="range" min="0" max="359" step="1">
+      </label>
+    </div>
+
+    <div class="slider-row">
+      <label class="lbl" for="speedSlider">
+        <span class="slider-head"><span>Crank speed</span><output id="speedOut" for="speedSlider"></output></span>
+        <input id="speedSlider" type="range" min="10" max="60" step="2">
+      </label>
+    </div>
+
+    <fieldset>
+      <legend class="lbl">Playback &amp; sheet</legend>
+      <div class="seg">
+        <button type="button" id="playBtn">Play</button>
+        <span class="seg" id="paperSeg"></span>
+      </div>
+    </fieldset>
+
+    <div class="actions">
+      <button type="button" class="primary" id="printBtn">Print / PDF</button>
+      <button type="button" id="svgBtn">Download SVG</button>
+    </div>
+    <p class="note">Print at 100% (no "fit to page") on thin card, and check the 50 mm bar. You need three toothpicks, scissors and a glue stick. The SVG has four layers for a cutter or plotter: cut, fold, glue tabs, labels.</p>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+    <p class="credit">Cycloidal and harmonic cam laws, a lever on a pin, and gravity to bring the follower back down. Runs offline; your settings live in the link.</p>
+  </div>
+</main>
+
+<script src="cam.js"></script>
+<script>
+(() => {
+  const Cam = window.PaperAutomatonCam;
+  const $ = id => document.getElementById(id);
+  const INK = '#111', DIM = '#57544f', RED = '#c2210b', PAPER = '#fbfaf6';
+  const MONO = 'Space Mono, monospace';
+
+  let spec = Cam.decodeHash(location.hash);
+  let view = 'preview'; // 'preview' | 'trace' | 'sheet'
+  let thetaDeg = 60;
+  let speedRpm = 26;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let playing = !reducedMotion.matches;
+  let lastTs = 0;
+  let sheetSVG = '';
+  let profile = null;
+
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const f1 = v => v.toFixed(1);
+  const NAMES = { wave: 'waving arm', nod: 'nodding head', flap: 'flapping wings' };
+
+  function makeSeg(elId, opts, onPick) {
+    const el = $(elId);
+    el.replaceChildren();
+    for (const [v, label] of opts) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.dataset.v = String(v);
+      b.onclick = () => onPick(v);
+      el.append(b);
+    }
+  }
+
+  function syncControls() {
+    const press = (id, v) => $(id).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === String(v))));
+    press('viewSeg', view); press('motionSeg', spec.motion); press('lawSeg', spec.law); press('lobeSeg', spec.lobes); press('paperSeg', spec.paper);
+    // A Play/Pause button whose label changes carries no aria-pressed
+    $('playBtn').textContent = playing ? 'Pause' : 'Play';
+    $('liftSlider').value = spec.lift;
+    $('baseSlider').value = spec.baseR;
+    $('angleSlider').value = Math.round(thetaDeg) % 360;
+    $('speedSlider').value = speedRpm;
+    $('liftOut').textContent = `${f1(spec.lift)} mm`;
+    $('baseOut').textContent = `${f1(spec.baseR)} mm`;
+    $('angleOut').textContent = `${Math.round(thetaDeg) % 360}°`;
+    $('speedOut').textContent = `${speedRpm} RPM`;
+  }
+
+  function commitSpec(next) {
+    spec = Cam.sanitizeSpec(next);
+    profile = Cam.sampleCamProfile(spec, 240);
+    const nextHash = Cam.encodeHash(spec);
+    if (location.hash !== nextHash) history.replaceState(null, '', nextHash);
+    const [pw, ph] = Cam.PAPERS[spec.paper];
+    $('pagesize').textContent = `@page { size: ${pw}mm ${ph}mm; margin: 0; }`;
+    document.documentElement.style.setProperty('--pw', `${pw}mm`);
+    document.documentElement.style.setProperty('--ph', `${ph}mm`);
+    // The sheet always matches the settings, whichever view is showing, so Print and SVG never go stale
+    renderSheet();
+    syncControls();
+    renderView();
+  }
+
+  /* ---------- Drawing helpers ---------- */
+  // Points (y up, mm) to an SVG path through a mapping to screen or sheet coordinates
+  const pathOf = (pts, map, close = true) => pts.map((p, i) => { const [x, y] = map(p); return `${i ? 'L' : 'M'}${x.toFixed(2)},${y.toFixed(2)}`; }).join(' ') + (close ? ' Z' : '');
+  const rotPt = ([x, y], deg) => { const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return [x * c - y * s, x * s + y * c]; };
+  const camPath = (scale, ox = 0, oy = 0) => profile.points.map((p, i) => `${i ? 'L' : 'M'}${(ox + p.x * scale).toFixed(2)},${(oy + p.y * scale).toFixed(2)}`).join(' ') + ' Z';
+  // A lever's outline placed on its pin at an angle (rising = anticlockwise for a right-hand lever)
+  function leverWorld(lv, deg) {
+    return lv.outline.map(([x, y]) => {
+      const [rx, ry] = rotPt([x, y], deg);
+      return lv.mirror ? [lv.pin[0] - rx, lv.pin[1] + ry] : [lv.pin[0] + rx, lv.pin[1] + ry];
+    });
+  }
+
+  /* ---------- Kinetic preview: a front view at true proportions ---------- */
+  function buildPreviewSVG() {
+    const theta = thetaDeg * Math.PI / 180;
+    const ev = Cam.evalCam(spec, theta);
+    const pose = Cam.figurePose(spec, theta);
+    const g = Cam.frameGeometry(spec);
+    const fig = Cam.figureShapes(spec.motion);
+    const W = 720, H = 500;
+    // Fit the tallest moment: the body, or a lever at full lift
+    const reach = Math.max(Cam.bbox(fig.body.outline).y1, ...fig.levers.map(lv => Cam.bbox(leverWorld(lv, pose.maxLeverDeg)).y1));
+    const S = Math.min(3.6, (H - 84) / (g.boxH + reach));
+    const ox = W / 2, oy = H - 34; // table line under the axle
+    const X = x => ox + x * S, Y = y => oy - y * S;
+    const map = ([x, y]) => [X(x), Y(y)];
+    const lid = g.boxH;
+    const onLid = ([x, y]) => [X(x), Y(lid + y)];
+
+    const axY = Y(g.axleY);
+    const rodTop = lid + pose.rodTop, footY = g.axleY + ev.r;
+    const crankX = ox + g.crankArm * S * Math.cos(theta), crankY = axY + g.crankArm * S * Math.sin(theta);
+
+    // The body stands behind the rod; the levers ride on it, so they draw last
+    const body = `<path d="${pathOf(fig.body.outline, onLid)}" fill="#ece8de" stroke="${INK}" stroke-width="2"/>`;
+    let levers = '';
+    for (const lv of fig.levers) {
+      levers += `<path d="${pathOf(leverWorld(lv, pose.leverDeg), onLid)}" fill="${lv.id === 'head' ? PAPER : RED}" stroke="${INK}" stroke-width="2"/>`;
+      if (lv.eye) { const [ex, ey] = onLid(leverWorld({ ...lv, outline: [lv.eye] }, pose.leverDeg)[0]); levers += `<circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="${(1.6 * S).toFixed(1)}" fill="${INK}"/>`; }
+    }
+    for (const [px, py] of fig.body.pins) levers += `<circle cx="${X(px).toFixed(1)}" cy="${Y(lid + py).toFixed(1)}" r="${(1.3 * S).toFixed(1)}" fill="${PAPER}" stroke="${INK}" stroke-width="1.5"/>`;
+    const tbar = fig.tbar ? `<rect x="${X(-fig.tbar.half).toFixed(1)}" y="${Y(rodTop).toFixed(1)}" width="${(2 * fig.tbar.half * S).toFixed(1)}" height="${(1.6 * S).toFixed(1)}" fill="${INK}"/>` : '';
+
+    const aria = `Front view of the ${spec.motion} automaton at crank angle ${Math.round(thetaDeg)} degrees: the cam lifts the rod ${f1(pose.liftMm)} mm and the ${NAMES[spec.motion]} ${spec.motion === 'flap' ? 'rise' : 'rises'} ${Math.round(pose.leverDeg)} degrees.`;
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(aria)}">
+      <rect width="${W}" height="${H}" fill="${PAPER}"/>
+      <line x1="30" y1="${oy}" x2="${W - 30}" y2="${oy}" stroke="${INK}" stroke-width="2"/>
+      ${body}
+      <rect x="${X(-g.boxW / 2).toFixed(1)}" y="${Y(lid).toFixed(1)}" width="${(g.boxW * S).toFixed(1)}" height="${(lid * S).toFixed(1)}" fill="#e9e6df" fill-opacity=".55" stroke="${INK}" stroke-width="2.5"/>
+      <path d="M${X(-16)},${Y(lid)} H${X(-8)} V${Y(lid + 12)} H${X(8)} V${Y(lid)} H${X(16)}" fill="none" stroke="${INK}" stroke-width="2"/>
+      <g transform="translate(${ox}, ${axY.toFixed(1)}) rotate(${(thetaDeg - 90).toFixed(2)})">
+        <path d="${camPath(S)}" fill="${PAPER}" stroke="${INK}" stroke-width="2.5"/>
+        <circle r="${(spec.baseR * S).toFixed(1)}" fill="none" stroke="${DIM}" stroke-opacity=".35" stroke-dasharray="3 3"/>
+        <line x2="${(spec.baseR * S).toFixed(1)}" stroke="${RED}" stroke-width="1.6"/>
+      </g>
+      <rect x="${X(-1).toFixed(1)}" y="${Y(rodTop).toFixed(1)}" width="${(2 * S).toFixed(1)}" height="${((rodTop - footY) * S).toFixed(1)}" fill="#d9c9a8" stroke="${INK}" stroke-width="1.2"/>
+      <rect x="${X(-Cam.ROD.footR).toFixed(1)}" y="${Y(footY + 1).toFixed(1)}" width="${(2 * Cam.ROD.footR * S).toFixed(1)}" height="${S.toFixed(1)}" fill="${RED}" stroke="${INK}" stroke-width="1"/>
+      ${tbar}
+      ${levers}
+      <line x1="${ox}" y1="${axY.toFixed(1)}" x2="${crankX.toFixed(1)}" y2="${crankY.toFixed(1)}" stroke="${INK}" stroke-width="6" stroke-linecap="round"/>
+      <circle cx="${ox}" cy="${axY.toFixed(1)}" r="5" fill="${PAPER}" stroke="${INK}" stroke-width="2"/>
+      <circle cx="${crankX.toFixed(1)}" cy="${crankY.toFixed(1)}" r="8" fill="${RED}" stroke="${INK}" stroke-width="2"/>
+      <text x="24" y="30" font-family="${MONO}" font-size="11" font-weight="700" fill="${INK}">${spec.motion.toUpperCase()} · ${spec.law.toUpperCase()} · ${spec.lobes} LOBE${spec.lobes > 1 ? 'S' : ''} · TURN CLOCKWISE</text>
+      <text x="${W - 24}" y="30" text-anchor="end" font-family="${MONO}" font-size="11" fill="${DIM}">BOX ${g.boxW}×${g.boxD}×${g.boxH} MM · CAM SWEEPS ${g.maxR * 2} MM</text>
+    </svg>`;
+  }
+
+  /* ---------- Trace: the cam, the lift it gives and its pressure angle ---------- */
+  function buildTraceSVG() {
+    const theta = thetaDeg * Math.PI / 180;
+    const ev = Cam.evalCam(spec, theta);
+    const W = 720, H = 460;
+    const cx = 175, cy = 235, S = 4.2;
+    const contactY = cy - ev.r * S;
+    const px0 = 365, px1 = 685, pw = px1 - px0;
+    const pyTop = 70, pyMid = 210, paTop = 265, paBot = 405;
+    let dispD = '', paD = '';
+    profile.points.forEach((p, i) => {
+      const x = px0 + (p.theta / Cam.TAU) * pw;
+      dispD += `${i ? 'L' : 'M'}${x.toFixed(1)},${(pyMid - p.s * (pyMid - pyTop)).toFixed(1)} `;
+      paD += `${i ? 'L' : 'M'}${x.toFixed(1)},${(paBot - (Math.min(40, p.pressureAngleDeg) / 40) * (paBot - paTop)).toFixed(1)} `;
+    });
+    const curX = px0 + (thetaDeg / 360) * pw;
+    const curDispY = pyMid - ev.s * (pyMid - pyTop);
+    const curPaY = paBot - (Math.min(40, ev.pressureAngleDeg) / 40) * (paBot - paTop);
+    const limY = paBot - (35 / 40) * (paBot - paTop);
+    const aria = `Cam trace for ${spec.motion}, ${spec.law} law: radius ${f1(profile.minR)} to ${f1(profile.maxR)} mm, steepest pressure angle ${f1(profile.maxPressureAngleDeg)} degrees, and at 60 RPM the cam drops away at most ${profile.maxDropG.toFixed(2)} g, so gravity keeps the follower on it.`;
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(aria)}">
+      <rect width="${W}" height="${H}" fill="${PAPER}"/>
+      <text x="24" y="30" font-family="${MONO}" font-size="11" font-weight="700" fill="${INK}">CAM PROFILE &amp; FOLLOWER TRACE</text>
+      <circle cx="${cx}" cy="${cy}" r="${(profile.maxR * S).toFixed(1)}" fill="none" stroke="${INK}" stroke-opacity=".15" stroke-dasharray="3 3"/>
+      <circle cx="${cx}" cy="${cy}" r="${(spec.baseR * S).toFixed(1)}" fill="none" stroke="${INK}" stroke-opacity=".3" stroke-dasharray="4 3"/>
+      <g transform="translate(${cx}, ${cy}) rotate(${(thetaDeg - 90).toFixed(2)})">
+        <path d="${camPath(S)}" fill="#e9e6df" fill-opacity=".6" stroke="${INK}" stroke-width="2.5"/>
+        <line x2="${(spec.baseR * S).toFixed(1)}" stroke="${RED}" stroke-width="1.5"/>
+      </g>
+      <circle cx="${cx}" cy="${cy}" r="4.5" fill="${PAPER}" stroke="${INK}" stroke-width="2"/>
+      <line x1="${cx}" y1="${cy}" x2="${cx}" y2="${contactY.toFixed(1)}" stroke="${RED}" stroke-width="1.4" stroke-dasharray="3 3"/>
+      <circle cx="${cx}" cy="${contactY.toFixed(1)}" r="5.5" fill="${RED}" stroke="${INK}" stroke-width="1.8"/>
+      <text x="${cx}" y="${H - 40}" text-anchor="middle" font-family="${MONO}" font-size="10" fill="${DIM}">r(θ) = ${f1(ev.r)} mm · PA ${f1(ev.pressureAngleDeg)}°</text>
+      <text x="${cx}" y="${H - 24}" text-anchor="middle" font-family="${MONO}" font-size="10" fill="${DIM}">AT 60 RPM THE CAM DROPS AWAY ≤ ${profile.maxDropG.toFixed(2)} G: GRAVITY KEEPS CONTACT</text>
+
+      <text x="${px0}" y="${pyTop - 12}" font-family="${MONO}" font-size="10" font-weight="700" fill="${INK}">FOLLOWER LIFT (0 → ${spec.lift} MM)</text>
+      <rect x="${px0}" y="${pyTop}" width="${pw}" height="${pyMid - pyTop}" fill="none" stroke="${INK}" stroke-opacity=".2"/>
+      <path d="${dispD}" fill="none" stroke="${INK}" stroke-width="2.2"/>
+      <line x1="${curX.toFixed(1)}" y1="${pyTop}" x2="${curX.toFixed(1)}" y2="${pyMid}" stroke="${RED}" stroke-dasharray="3 3"/>
+      <circle cx="${curX.toFixed(1)}" cy="${curDispY.toFixed(1)}" r="4.5" fill="${RED}"/>
+
+      <text x="${px0}" y="${paTop - 12}" font-family="${MONO}" font-size="10" font-weight="700" fill="${INK}">PRESSURE ANGLE (MAX ${f1(profile.maxPressureAngleDeg)}°, LIMIT 35°)</text>
+      <rect x="${px0}" y="${paTop}" width="${pw}" height="${paBot - paTop}" fill="none" stroke="${INK}" stroke-opacity=".2"/>
+      <line x1="${px0}" y1="${limY.toFixed(1)}" x2="${px1}" y2="${limY.toFixed(1)}" stroke="${RED}" stroke-opacity=".5" stroke-dasharray="6 4"/>
+      <path d="${paD}" fill="none" stroke="${INK}" stroke-width="2.2"/>
+      <line x1="${curX.toFixed(1)}" y1="${paTop}" x2="${curX.toFixed(1)}" y2="${paBot}" stroke="${RED}" stroke-dasharray="3 3"/>
+      <circle cx="${curX.toFixed(1)}" cy="${curPaY.toFixed(1)}" r="4.5" fill="${RED}"/>
+      <text x="${px0}" y="${paBot + 16}" font-family="${MONO}" font-size="10" fill="${DIM}">0°</text>
+      <text x="${px0 + pw / 2}" y="${paBot + 16}" text-anchor="middle" font-family="${MONO}" font-size="10" fill="${DIM}">180°</text>
+      <text x="${px1}" y="${paBot + 16}" text-anchor="end" font-family="${MONO}" font-size="10" fill="${DIM}">360°</text>
+    </svg>`;
+  }
+
+  /* ---------- Print sheet: every part laid out at 1:1 from its real size ---------- */
+  function buildSheetSVG() {
+    const L = Cam.sheetLayout(spec);
+    const { PW, PH, area } = L;
+    const g = Cam.frameGeometry(spec);
+    const fig = Cam.figureShapes(spec.motion);
+    const H = Cam.HOLE;
+    const layers = { cut: [], fold: [], tabs: [], labels: [] };
+    const CUT = `fill="none" stroke="${INK}" stroke-width="0.35"`;
+    const FOLD = `fill="none" stroke="${INK}" stroke-width="0.3" stroke-dasharray="2 1.5"`;
+    const TAB = `fill="none" stroke="${DIM}" stroke-width="0.25" stroke-dasharray="1 1"`;
+    const text = (x, y, s, size, opt = {}) => `<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" font-family="${MONO}" font-size="${size}"${opt.anchor ? ` text-anchor="${opt.anchor}"` : ''}${opt.bold ? ' font-weight="700"' : ''} fill="${INK}">${esc(s)}</text>`;
+    const hole = (x, y, r) => `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r}" ${CUT}/>`;
+    const cross = (x, y) => `<path d="M${(x - 3).toFixed(2)},${y.toFixed(2)} h6 M${x.toFixed(2)},${(y - 3).toFixed(2)} v6" stroke="${DIM}" stroke-width="0.2"/>`;
+    const poly = pts => pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(2)},${p[1].toFixed(2)}`).join(' ') + ' Z';
+
+    // Each part draws into a box (w × h, y down) and returns its layers
+    const PARTS = {
+      front: () => wall('1 FRONT · CRANK SIDE', true),
+      back: () => wall('2 BACK', false),
+      side1: () => side('3 SIDE'),
+      side2: () => side('3 SIDE'),
+      lid: () => {
+        const W = g.boxW, D = g.boxD, t = 7, cy = t + D / 2, cx = W / 2;
+        const out = { cut: [], fold: [], tabs: [], labels: [] };
+        out.cut.push(`<path d="${poly([[0, t], [4, 0], [W - 4, 0], [W, t], [W, t + D], [W - 4, t + D + t], [4, t + D + t], [0, t + D]])}" ${CUT}/>`, hole(cx, cy, H.loose));
+        out.fold.push(`<path d="M0,${t} H${W} M0,${t + D} H${W}" ${FOLD}/>`);
+        out.tabs.push(`<rect x="4" y="0.6" width="${W - 8}" height="${t - 1.2}" ${TAB}/>`, `<rect x="4" y="${t + D + 0.6}" width="${W - 8}" height="${t - 1.2}" ${TAB}/>`);
+        // Where the bridge feet and the figure's glue tab go
+        out.labels.push(`<path d="M${cx - 16},${cy - 5} h8 v10 h-8 Z M${cx + 8},${cy - 5} h8 v10 h-8 Z" fill="none" stroke="${DIM}" stroke-width="0.2" stroke-dasharray="0.6 0.8"/>`);
+        const [b0, b1] = fig.body.tab;
+        out.labels.push(`<rect x="${(cx + b0).toFixed(2)}" y="${cy + 6}" width="${(b1 - b0).toFixed(2)}" height="7" fill="none" stroke="${DIM}" stroke-width="0.2" stroke-dasharray="0.6 0.8"/>`);
+        out.labels.push(text(3, t + 4, '4 LID · FRONT EDGE', 2.1, { bold: true }), text(cx + b0 + 1, cy + 11, 'BODY', 1.8));
+        return out;
+      },
+      camA: () => cam('5 CAM A · PRINTED SIDE TO THE FRONT'),
+      camB: () => cam('5 CAM B · GLUE BEHIND A'),
+      bridge: () => {
+        const out = { cut: [`<rect x="0" y="0" width="56" height="10" ${CUT}/>`, hole(28, 5, H.loose)], fold: [`<path d="M8,0 v10 M20,0 v10 M36,0 v10 M48,0 v10" ${FOLD}/>`], tabs: [`<rect x="0.6" y="0.6" width="6.8" height="8.8" ${TAB}/>`, `<rect x="48.6" y="0.6" width="6.8" height="8.8" ${TAB}/>`], labels: [] };
+        out.labels.push(text(21, 3.4, '6 BRIDGE', 1.8, { bold: true }));
+        return out;
+      },
+      crank: () => {
+        const a = g.crankArm;
+        return { cut: [`<rect x="0.5" y="0.5" width="${a + 11}" height="11" rx="5.5" ${CUT}/>`, hole(6, 6, H.tight), hole(6 + a, 6, H.tight)], fold: [], tabs: [], labels: [text(6 + a / 2, 7, '7 CRANK', 1.8, { anchor: 'middle', bold: true })] };
+      },
+      feet: () => {
+        const r = Cam.ROD.footR;
+        return { cut: [hole(r, r, r), hole(3 * r + 4, r, r), hole(r, r, H.tight), hole(3 * r + 4, r, H.tight)], fold: [], tabs: [], labels: [text(0, 2 * r + 4, '8 FOOT ×2', 1.8, { bold: true })] };
+      },
+      body: () => {
+        const bb = Cam.bbox(fig.body.outline), [t0, t1] = fig.body.tab;
+        const m = ([x, y]) => [x - bb.x0 + 1, bb.y1 - y + 1];
+        const base = bb.y1 + 1;
+        const out = { cut: [], fold: [], tabs: [], labels: [] };
+        // Outline with the glue tab folded back at the lid line
+        const pts = fig.body.outline.map(m);
+        const i0 = fig.body.outline.findIndex(p => p[1] === 0 && p[0] === t0), i1 = fig.body.outline.findIndex(p => p[1] === 0 && p[0] === t1);
+        const tab = [[t1 - bb.x0 - 1, base + 7], [t0 - bb.x0 + 3, base + 7]];
+        const ring = i0 >= 0 && i1 === i0 + 1 ? [...pts.slice(0, i1), ...tab.slice().reverse(), ...pts.slice(i1)] : pts;
+        out.cut.push(`<path d="${poly(ring)}" ${CUT}/>`);
+        out.fold.push(`<path d="M${(t0 - bb.x0 + 1).toFixed(2)},${base.toFixed(2)} H${(t1 - bb.x0 + 1).toFixed(2)}" ${FOLD}/>`);
+        out.tabs.push(`<rect x="${(t0 - bb.x0 + 3).toFixed(2)}" y="${(base + 0.6).toFixed(2)}" width="${(t1 - t0 - 4).toFixed(2)}" height="5.8" ${TAB}/>`);
+        for (const pin of fig.body.pins) { const [x, y] = m(pin); out.cut.push(hole(x, y, H.tight)); }
+        out.labels.push(text(1, base + 12.5, '9 BODY', 1.8, { bold: true }));
+        return out;
+      },
+      tbar: () => {
+        const w = 2 * fig.tbar.half;
+        return { cut: [`<rect x="1" y="0.5" width="${w}" height="9" ${CUT}/>`, hole(1 + w / 2, 2.75, H.tight), hole(1 + w / 2, 7.25, H.tight)], fold: [`<path d="M1,5 h${w}" ${FOLD}/>`], tabs: [], labels: [text(3, 13, '10 T-BAR · FOLD, GLUE ON ROD TOP', 1.6, { bold: true })] };
+      },
+    };
+    for (const lv of fig.levers) {
+      PARTS[lv.id] = () => {
+        const pts = lv.mirror ? lv.outline.map(([x, y]) => [-x, y]) : lv.outline;
+        const bb = Cam.bbox(pts);
+        const m = ([x, y]) => [x - bb.x0 + 1, bb.y1 - y + 1];
+        const out = { cut: [`<path d="${poly(pts.map(m))}" ${CUT}/>`, hole(...m([0, 0]), H.loose)], fold: [], tabs: [], labels: [] };
+        if (lv.eye) { const [ex, ey] = m(lv.eye); out.labels.push(`<circle cx="${ex.toFixed(2)}" cy="${ey.toFixed(2)}" r="1.2" fill="${INK}"/>`); }
+        const name = { arm: '10 ARM', head: '10 HEAD', wingR: '10 WING R', wingL: '10 WING L' }[lv.id];
+        out.labels.push(text(1, bb.y1 - bb.y0 + 5.5, name, 1.8, { bold: true }));
+        return out;
+      };
+    }
+
+    function wall(label, isFront) {
+      const W = g.boxW, Hh = g.boxH, ax = W / 2, ay = Hh - g.axleY;
+      const out = { cut: [], fold: [], tabs: [], labels: [] };
+      out.cut.push(`<path d="${poly([[0, 0], [W, 0], [W, Hh], [W - 4, Hh + 8], [4, Hh + 8], [0, Hh]])}" ${CUT}/>`, hole(ax, ay, H.loose));
+      out.fold.push(`<path d="M0,${Hh} H${W}" ${FOLD}/>`);
+      out.tabs.push(`<rect x="4.6" y="${Hh + 0.6}" width="${W - 9.2}" height="6.8" ${TAB}/>`);
+      out.labels.push(cross(ax, ay), text(3, 5, label, 2.1, { bold: true }), text(3, 8.4, 'TOP EDGE UP · FOOT TAB FOLDS IN', 1.6));
+      if (isFront) out.labels.push(`<path d="M${ax + 9},${ay} A9 9 0 0 1 ${ax},${ay + 9}" fill="none" stroke="${RED}" stroke-width="0.5"/><path d="M${ax + 1.6},${ay + 7.4} L${ax},${ay + 9} L${ax + 1.8},${ay + 10.6}" fill="none" stroke="${RED}" stroke-width="0.5"/>`, text(ax + 11, ay + 1, 'TURN', 1.6));
+      return out;
+    }
+    function side(label) {
+      const D = g.boxD, Hh = g.boxH, t = 8;
+      return {
+        cut: [`<path d="${poly([[t, 0], [t + D, 0], [t + D + t, 4], [t + D + t, Hh - 4], [t + D, Hh], [t, Hh], [0, Hh - 4], [0, 4]])}" ${CUT}/>`],
+        fold: [`<path d="M${t},0 V${Hh} M${t + D},0 V${Hh}" ${FOLD}/>`],
+        tabs: [`<rect x="0.6" y="4.6" width="${t - 1.2}" height="${Hh - 9.2}" ${TAB}/>`, `<rect x="${t + D + 0.6}" y="4.6" width="${t - 1.2}" height="${Hh - 9.2}" ${TAB}/>`],
+        labels: [text(t + 2, 5, label, 2.1, { bold: true })],
+      };
+    }
+    function cam(label) {
+      const b = profile.bounds, ox = 1 - b.x0, oy = 1 - b.y0;
+      return { cut: [`<path d="${camPath(1, ox, oy)}" ${CUT}/>`, hole(ox, oy, H.tight)], fold: [], tabs: [], labels: [cross(ox, oy), `<line x1="${ox}" y1="${oy}" x2="${(ox + spec.baseR * 0.6).toFixed(2)}" y2="${oy}" stroke="${RED}" stroke-width="0.4"/>`, text(1, b.y1 - b.y0 + 6.5, label, 1.7, { bold: true })] };
+    }
+
+    for (const p of L.placed) {
+      const part = PARTS[p.id]();
+      const tf = p.rot ? `translate(${(p.x + p.w).toFixed(2)} ${p.y.toFixed(2)}) rotate(90)` : `translate(${p.x.toFixed(2)} ${p.y.toFixed(2)})`;
+      for (const k of Object.keys(layers)) if (part[k].length) layers[k].push(`<g transform="${tf}">${part[k].join('')}</g>`);
+    }
+
+    // Header: name and the 50 mm check bar
+    const M = Cam.SHEET.margin, x0 = area.x;
+    layers.labels.push(text(x0, M + 3.5, `PAPER AUTOMATON · ${spec.motion.toUpperCase()} · ${spec.law.toUpperCase()}, ${spec.lobes} LOBE${spec.lobes > 1 ? 'S' : ''}`, 3, { bold: true }));
+    layers.labels.push(text(x0 + area.w, M + 3.5, `${spec.paper} · PRINT AT 100%`, 2.3, { anchor: 'end' }));
+    layers.labels.push(`<path d="M${x0},${M + 8} h50 M${x0},${M + 6.5} v3 M${x0 + 50},${M + 6.5} v3" fill="none" stroke="${INK}" stroke-width="0.35"/>`, text(x0 + 52, M + 9, '50 MM: CHECK THE SCALE', 1.9));
+
+    // Assembly, at the foot
+    const lever = { wave: 'Hang the ARM on its pin, resting on the rod', nod: 'Hang the HEAD on its pin, chin on the rod', flap: 'Glue the T-BAR on the rod top; hang the WINGS on it' }[spec.motion];
+    const steps = [
+      'ASSEMBLY · 3 TOOTHPICKS, SCISSORS, GLUE STICK. CUT SOLID LINES, FOLD DASHED ONES, GLUE THE DOTTED TABS.',
+      '1. Glue CAM B behind CAM A and the two FEET together. Fold each SIDE and glue its tabs inside FRONT and BACK.',
+      '2. Push a toothpick through FRONT, the cam (printed side to the front) and BACK. Centre the cam and glue it on; glue the CRANK on the front end.',
+      `3. Glue on the LID, then the BRIDGE over its hole. Glue a FOOT on a toothpick, drop it through BRIDGE and LID onto the cam; trim it to ${Cam.ROD.standUp} mm above the lid.`,
+      `4. Glue the BODY on its mark, a toothpick stub in each pin hole. ${lever}. Turn the crank clockwise.`,
+    ];
+    const fy = PH - M - Cam.SHEET.footer + 3;
+    steps.forEach((s, i) => layers.labels.push(text(x0, fy + i * 3.6, s, i ? 1.95 : 2.1, { bold: !i })));
+
+    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${PW}mm" height="${PH}mm" viewBox="0 0 ${PW} ${PH}" role="img" aria-label="${esc(`Printable ${spec.paper} sheet for the ${spec.motion} automaton: box walls, sides and lid, two cam layers, bridge, crank, feet, body and ${NAMES[spec.motion]}, with assembly steps.`)}">
+      <rect width="${PW}" height="${PH}" fill="${PAPER}"/>
+      <g id="layer-cut" inkscape:groupmode="layer" inkscape:label="1 cut">${layers.cut.join('')}</g>
+      <g id="layer-fold" inkscape:groupmode="layer" inkscape:label="2 fold">${layers.fold.join('')}</g>
+      <g id="layer-tabs" inkscape:groupmode="layer" inkscape:label="3 glue-tabs">${layers.tabs.join('')}</g>
+      <g id="layer-labels" inkscape:groupmode="layer" inkscape:label="4 labels">${layers.labels.join('')}</g>
+    </svg>`;
+  }
+
+  function renderSheet() {
+    sheetSVG = buildSheetSVG();
+    $('sheet').innerHTML = sheetSVG;
+  }
+
+  function renderView() {
+    const ev = Cam.evalCam(spec, thetaDeg * Math.PI / 180);
+    const pose = Cam.figurePose(spec, thetaDeg * Math.PI / 180);
+    $('readout').innerHTML = `θ <b>${Math.round(thetaDeg) % 360}°</b> · Lift <b>${f1(spec.lift * ev.s)} mm</b> · ${spec.motion === 'flap' ? 'Wings' : spec.motion === 'nod' ? 'Head' : 'Arm'} <b>${Math.round(pose.leverDeg)}°</b>`;
+    $('stage').hidden = view !== 'preview';
+    $('trace').hidden = view !== 'trace';
+    $('sheet').hidden = view !== 'sheet';
+    $('hint').hidden = view !== 'preview';
+    if (view === 'preview') $('stage').innerHTML = buildPreviewSVG();
+    else if (view === 'trace') $('trace').innerHTML = buildTraceSVG();
+  }
+
+  function tick(ts) {
+    if (!playing) { lastTs = 0; return; }
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    thetaDeg = (thetaDeg + dt * speedRpm * 6) % 360;
+    $('angleSlider').value = Math.round(thetaDeg) % 360;
+    $('angleOut').textContent = `${Math.round(thetaDeg) % 360}°`;
+    if (view !== 'sheet') renderView();
+    requestAnimationFrame(tick);
+  }
+  function setPlaying(on) {
+    if (on === playing) return;
+    playing = on;
+    syncControls();
+    if (playing) requestAnimationFrame(tick);
+  }
+
+  makeSeg('viewSeg', [['preview', 'Kinetic preview'], ['trace', 'Trace the cam'], ['sheet', 'Print sheet']], v => { view = v; syncControls(); renderView(); });
+  makeSeg('motionSeg', [['wave', 'Wave'], ['nod', 'Nod'], ['flap', 'Flap']], v => commitSpec({ ...spec, motion: v }));
+  makeSeg('lawSeg', [['cycloidal', 'Cycloidal'], ['harmonic', 'Harmonic']], v => commitSpec({ ...spec, law: v }));
+  makeSeg('lobeSeg', [['1', '1 lobe'], ['2', '2 lobes']], v => commitSpec({ ...spec, lobes: Number(v) }));
+  makeSeg('paperSeg', [['A4', 'A4'], ['Letter', 'Letter']], v => commitSpec({ ...spec, paper: v }));
+
+  for (const [id, key] of [['liftSlider', 'lift'], ['baseSlider', 'baseR']]) {
+    const [lo, hi] = Cam.LIMITS[key];
+    Object.assign($(id), { min: lo, max: hi, step: Cam.LIMITS.step });
+    $(id).oninput = e => commitSpec({ ...spec, [key]: Number(e.target.value) });
+  }
+  $('angleSlider').oninput = e => {
+    setPlaying(false);
+    thetaDeg = Number(e.target.value) % 360;
+    syncControls();
+    renderView();
+  };
+  $('speedSlider').oninput = e => { speedRpm = Number(e.target.value); syncControls(); };
+  $('playBtn').onclick = () => setPlaying(!playing);
+  reducedMotion.addEventListener('change', e => { if (e.matches) setPlaying(false); });
+
+  // Drag sideways on the preview to turn the crank (clockwise to the right)
+  let dragX = null, dragStartDeg = 0;
+  const stage = $('stage');
+  stage.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    dragX = e.clientX;
+    dragStartDeg = thetaDeg;
+    setPlaying(false);
+    stage.setPointerCapture(e.pointerId);
+  });
+  stage.addEventListener('pointermove', e => {
+    if (dragX === null || !stage.hasPointerCapture(e.pointerId)) return;
+    stage.classList.add('dragging');
+    thetaDeg = ((dragStartDeg + (e.clientX - dragX) * 1.2) % 360 + 360) % 360;
+    syncControls();
+    renderView();
+  });
+  stage.addEventListener('lostpointercapture', () => { dragX = null; stage.classList.remove('dragging'); });
+
+  $('printBtn').onclick = () => window.print();
+  $('svgBtn').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n${sheetSVG}`], { type: 'image/svg+xml;charset=utf-8' }));
+    a.download = `paper-automaton-${spec.motion}-${spec.paper.toLowerCase()}.svg`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    $('status').textContent = 'SVG downloaded.';
+  };
+
+  window.addEventListener('hashchange', () => commitSpec(Cam.decodeHash(location.hash)));
+
+  commitSpec(spec);
+  if (playing) requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
