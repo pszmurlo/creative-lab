@@ -73,7 +73,7 @@
   <header class="intro">
     <a class="back" href="../">← Creative Lab</a>
     <h1>Paper<br>sundial<span>.</span></h1>
-    <p class="lede">A single-sheet folded sundial calibrated to your exact latitude: cut the solid lines and slots, fold the dashed creases at the marked angles, and read solar or clock time on a sunny sill. The Analemma view shows why the two differ: the figure eight the sun draws when you look at it at the same clock time all year.</p>
+    <p class="lede">A single-sheet folded sundial calibrated to your exact latitude: cut the solid lines and slots, fold the dashed creases at the marked angles, and read solar or clock time on a sunny sill. A notch in the gnomon throws a spot of light that rides the date lines, so the same shadow also tells you the season. The Analemma view shows why the two differ: the figure eight the sun draws when you look at it at the same clock time all year.</p>
   </header>
 
   <div class="stagewrap">
@@ -178,6 +178,60 @@ function rayBox(ox, oy, dx, dy, x0, y0, x1, y1) {
   return t;
 }
 
+/* ---------- Date lines: where the shadow of a notch on the style edge falls on the seven sign-entry days ---------- */
+// Each declination is met twice a year (once rising, once falling), except at the solstices
+const DATE_DECLS = [23.44, 20.15, 11.47, 0, -11.47, -20.15, -23.44];
+const DATE_LINES = DATE_DECLS.map(dd => {
+  const dec = d => ephemeris(d).declDeg, days = [];
+  if (Math.abs(dd) > 23) { let best = 1; for (let d = 1; d <= 365; d++) if (Math.sign(dd) * dec(d) > Math.sign(dd) * dec(best)) best = d; days.push(best); }
+  else for (let d = 1; d <= 365; d++) { const a = dec(d) - dd, b = dec(d % 365 + 1) - dd; if (a * b < 0 || a === 0) days.push(Math.abs(a) <= Math.abs(b) ? d : d % 365 + 1); }
+  days.sort((a, b) => a - b);
+  return { dd, days, label: days.map(d => fmtDate(d).toUpperCase()).join(' · ') };
+});
+// Shadow of a nodus nod = { d, h } (d along the noon line from the gnomon root, h off the plate, mm) for solar hour angle H and declination dd.
+// Returns [x across, y along the noon line away from the root] on the plate, or null when the sun is behind it or under 3°.
+function nodusShadow(st, nod, H, dd) {
+  const phi = st.lat * RAD, sigma = st.lat >= 0 ? 1 : -1, d = dd * RAD;
+  const sE = -Math.cos(d) * Math.sin(H), sN = Math.cos(phi) * Math.sin(d) - Math.sin(phi) * Math.cos(d) * Math.cos(H);
+  const sU = Math.sin(phi) * Math.sin(d) + Math.cos(phi) * Math.cos(d) * Math.cos(H);
+  if (sU < 0.052) return null;
+  if (st.type === 'horizontal') { const t = nod.h / sU; return [-sigma * t * sE, nod.d - sigma * t * sN]; }
+  const f = -sigma * sN; if (f < 0.05) return null;
+  const t = nod.h / f; return [-sigma * t * sE, nod.d + t * sU];
+}
+// Where to cut the notch: the largest fraction of the style (at most 0.85) whose noon shadows still land in the box.
+// A line whose noon point would push the notch below minH mm is dropped; avail is the room along the noon line.
+function chooseNodus(st, dx, h, avail, minH) {
+  if (st.type === 'equatorial' || h * 0.85 < minH || h <= 0) return null;
+  const noon = DATE_LINES.map(L => ({ L, p: nodusShadow(st, { d: dx, h }, 0, L.dd) })).filter(o => o.p && o.p[1] > 0);
+  const fits = noon.filter(o => avail / o.p[1] * h >= minH);
+  if (!fits.length) return null;
+  const f = Math.min(0.85, ...fits.map(o => avail / o.p[1]));
+  return { f, nod: { d: f * dx, h: f * h }, lines: fits.map(o => o.L) };
+}
+// Liang–Barsky: clip segment a→b to the box, or null
+function clipSeg([x0, y0], [x1, y1], bx0, by0, bx1, by1) {
+  let t0 = 0, t1 = 1; const dx = x1 - x0, dy = y1 - y0;
+  for (const [p, q] of [[-dx, x0 - bx0], [dx, bx1 - x0], [-dy, y0 - by0], [dy, by1 - y0]]) {
+    if (p === 0) { if (q < 0) return null; continue; }
+    const r = q / p; if (p < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; }
+  }
+  return [[x0 + t0 * dx, y0 + t0 * dy], [x0 + t1 * dx, y0 + t1 * dy]];
+}
+// One date line as polylines in plate coordinates [x, y], clipped to the box and kept clear of the hub (hubR mm around the root)
+function dateRuns(st, nod, dd, box, hubR = 0) {
+  const runs = []; let run = null, prev = null;
+  for (let deg = -180; deg <= 180; deg += 0.5) {
+    let p = nodusShadow(st, nod, deg * RAD, dd); if (p && Math.hypot(p[0], p[1]) < hubR) p = null;
+    const seg = p && prev ? clipSeg(prev, p, ...box) : null;
+    if (seg) {
+      if (!run || Math.hypot(run.at(-1)[0] - seg[0][0], run.at(-1)[1] - seg[0][1]) > 1e-6) { run = [seg[0]]; runs.push(run); }
+      run.push(seg[1]);
+    } else run = null;
+    prev = p;
+  }
+  return runs;
+}
 /* ---------- Single-stroke vector font (6-unit cap height) for AxiDraw / Inkscape ---------- */
 const GLYPHS = {
   0: [4, '1,0 3,0 4,1 4,5 3,6 1,6 0,5 0,1 1,0'],
@@ -253,6 +307,7 @@ function vecTextPath(s, x, y, sz, { align = 'left', rot = 0, track = 1.0, maxW =
   return segs.join('');
 }
 
+let sheetNotch = null; // { f, dds }: where buildSheetSVG cut the date notch (fraction up the style) and which date lines it drew
 /* ---------- 1:1 mm Printable Sheet & 4-Layer Inkscape / AxiDraw SVG (zero <text>) ---------- */
 function buildSheetSVG(st) {
   const [PW, PH] = PAPERS[st.paper], M = 12, W = PW - 2 * M, sigma = st.lat >= 0 ? 1 : -1, absLat = Math.abs(st.lat);
@@ -289,6 +344,8 @@ function buildSheetSVG(st) {
   const gAngle = st.type === 'horizontal' ? Math.max(absLat, 1) : Math.max(90 - absLat, 1);
   const ly = py + ph + 8, lx = M + 4, gy = ly + Math.min(PH - M - ly - 14, 66);
   const gw = wedge(lx + 6, gy, gAngle, 66, 56, 24);
+  let dn = null; // the date notch on the style edge, when the dial has room for date lines
+  sheetNotch = null;
 
   if (st.type === 'equatorial') {
     // Dual-face Equatorial sheet: Upper Summer face (left) + mirrored Winter back face (right), folded 180° back-to-back along center crease
@@ -354,6 +411,34 @@ function buildSheetSVG(st) {
         }
       }
     }
+    // Date lines: the notch's shadow on the seven sign-entry days, kept inside the hour numerals
+    const dbox = [bx0 + 7, by0 + 7, bx1 - 7, by1 - 7];
+    dn = chooseNodus(st, gw.dx, gw.h, (isH ? cy - dbox[1] : dbox[3] - cy) * 0.98, 6);
+    if (dn) {
+      sheetNotch = { f: dn.f, dds: dn.lines.map(L => L.dd) };
+      const toPage = ([x, y]) => [cx + x, cy + yDir * y];
+      const pbox = isH ? [dbox[0] - cx, cy - dbox[3], dbox[2] - cx, cy - dbox[1]] : [dbox[0] - cx, dbox[1] - cy, dbox[2] - cx, dbox[3] - cy];
+      const placed = [];
+      for (const L of dn.lines) {
+        const runs = dateRuns(st, dn.nod, L.dd, pbox, 12).filter(r => r.length > 1).map(r => r.map(toPage));
+        runs.forEach(r => poly(hrs, r, false));
+        // Label along the start of the line's longest run, near the dial's edge where the lines spread apart
+        const r = runs.sort((a, b) => b.length - a.length)[0]; if (!r) continue;
+        // Left end first; the right end when the left would crowd a label already placed
+        const ends = [[r[0], r[Math.min(6, r.length - 1)], 'left'], [r.at(-1), r[Math.max(0, r.length - 7)], 'right']].sort((p, q) => p[0][0] - q[0][0]);
+        if (ends[0][2] === 'right') { ends[0][2] = 'left'; ends[1][2] = 'right'; }
+        const lw = measureVec(L.label, 1.6);
+        const lay = ([e, f, align]) => {
+          const k = align === 'left' ? 1 : -1, ang = Math.atan2(k * (f[1] - e[1]), k * (f[0] - e[0])), ux = Math.cos(ang), uy = Math.sin(ang);
+          const x = e[0] + k * ux * 1.5 + uy * 0.9, y = e[1] + k * uy * 1.5 - ux * 0.9;
+          const pts = Array.from({ length: 9 }, (_, i) => [x + k * ux * lw * i / 8 + uy * 0.8, y + k * uy * lw * i / 8 - ux * 0.8]);
+          return { x, y, ang, align, pts };
+        };
+        const tries = ends.map(lay), pick = tries.find(c => c.pts.every(pt => placed.every(q => Math.hypot(q[0] - pt[0], q[1] - pt[1]) > 3.2))) || tries[0];
+        t(pick.x, pick.y, L.label, 1.6, { rot: pick.ang * DEG, align: pick.align });
+        placed.push(...pick.pts);
+      }
+    }
     const slotLen = Math.min(gw.base, isH ? cy - by0 - 14 : by1 - cy - 16);
     line(cut, cx, cy, cx, cy + yDir * slotLen); line(hrs, cx - 2.5, cy, cx + 2.5, cy);
     if (isH) {
@@ -383,14 +468,21 @@ function buildSheetSVG(st) {
     t(fx + fw / 2, gy - fh - 2.4, 'PIN', 2.0, { align: 'center', bold: true });
     t(fx + fw / 2, gy + 5.2, 'CENTER IN SLIT', 1.65, { align: 'center', maxW: 32 });
   } else {
-    const gx = lx + 6;
-    poly(cut, gw.pts, false); line(fold, gx, gy, gx + gw.base, gy);
+    const gx = lx + 6, S = Math.hypot(gw.dx, gw.h), ux = gw.dx / S, uy = -gw.h / S, nx = gw.h / S, ny = gw.dx / S;
+    const along = (f, off = 0) => [gx + f * S * ux - off * nx, gy + f * S * uy - off * ny]; // point on the style edge, off mm outside it
+    const rot = -Math.atan2(gw.h, gw.dx) * DEG;
+    if (dn) {
+      // A 2.4 mm V-notch: its bright gap in the style's shadow is the date pointer
+      const [qx, qy] = along(dn.f), ptsN = [gw.pts[0], [qx - 1.2 * ux, qy - 1.2 * uy], [qx + 1.6 * nx, qy + 1.6 * ny], [qx + 1.2 * ux, qy + 1.2 * uy], ...gw.pts.slice(1)];
+      poly(cut, ptsN, false);
+      const [lx2, ly2] = along(dn.f, 3.2); t(lx2, ly2, 'DATE NOTCH', 1.8, { align: 'center', rot, bold: true });
+    } else poly(cut, gw.pts, false); line(fold, gx, gy, gx + gw.base, gy);
     poly(cut, [[gx, gy], [gx + 3, gy + 10], [gx + gw.base - 3, gy + 10], [gx + gw.base, gy]], false);
     t(gx + gw.base / 2, gy + 6.3, 'FOLD TAB 90° & PUSH INTO CUT SLOT', 1.8, { align: 'center', maxW: Math.max(gw.base - 4, 48) });
     t(gx + gw.base * 0.58, gy - Math.min(gw.h * 0.3, 16), `${gAngle.toFixed(1)}°`, 2.35, { align: 'center', bold: true });
     if (gw.dx >= 12) {
-      const mx = gx + gw.dx * 0.48 - Math.sin(gw.rad) * 3.2, my = gy - gw.h * 0.48 - Math.cos(gw.rad) * 3.2, ar = Math.min(14, gw.dx * 0.45);
-      t(mx, my, 'STYLE EDGE', 1.9, { align: 'center', rot: -Math.atan2(gw.h, gw.dx) * DEG });
+      const [mx, my] = along(dn && Math.abs(dn.f - 0.48) < 0.26 ? (dn.f < 0.48 ? 0.76 : 0.2) : 0.48, 3.2), ar = Math.min(14, gw.dx * 0.45);
+      t(mx, my, 'STYLE EDGE', 1.9, { align: 'center', rot });
       hrs.push(`M${(gx + ar).toFixed(2)} ${gy.toFixed(2)}A${ar.toFixed(2)} ${ar.toFixed(2)} 0 0 0 ${(gx + ar * Math.cos(gw.rad)).toFixed(2)} ${(gy - ar * Math.sin(gw.rad)).toFixed(2)}`);
     }
   }
@@ -426,6 +518,7 @@ function buildSheetSVG(st) {
   lbl.push(`<path d="M${rx.toFixed(2)} ${(gy0 + 5.5).toFixed(2)}L${(rx + 8).toFixed(2)} ${(gy0 + 5.5).toFixed(2)}" stroke="#c2210b" stroke-width="0.35" stroke-dasharray="3 2"/>`);
   t(rx + 10, gy0 + 6.4, '2. SCORE & FOLD DASHED · ANGLES MARKED', 2.0, { bold: true, maxW: rw - 10 });
   t(rx, gy0 + 12, st.type === 'vertical' ? `3. MOUNT PLUMB ON ${wallFace} WALL` : st.type === 'equatorial' ? `3. POINT HINGE TRUE ${pole} ON SILL` : `3. AIM ARROW TRUE ${pole} ON SILL`, 2.0, { bold: true, maxW: rw });
+  if (dn) t(rx, gy0 + 17.5, '4. THE NOTCH GAP IN THE SHADOW MARKS THE DATE', 2.0, { bold: true, maxW: rw });
 
   const gLayer = (id, label, stroke, w, arr, ex = '') => `<g id="${id}" inkscape:groupmode="layer" inkscape:label="${label}" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"${ex}>${arr.map(d => `<path d="${d}"/>`).join('')}</g>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${PW}mm" height="${PH}mm" viewBox="0 0 ${PW} ${PH}" role="img" aria-label="Printable ${typeLabel.toLowerCase()} paper sundial for ${esc(st.name)} at ${fmtCoord(st.lat, 'N', 'S')}">`
@@ -447,16 +540,27 @@ function build3DStageSVG(st, sol) {
   let out = `<defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="var(--line)" stroke-opacity=".07" stroke-width="1"/></pattern><clipPath id="plateClip">`;
   let body = '', badge = '';
 
+  // The date notch, scaled to this gnomon: today's date line on the plate and the bright dot its gap throws
+  const Hs = (sol.solarMins / 60 - 12) * 15 * RAD;
+  const drawNotch = (proj, toWorld, nod, box) => {
+    if (!sheetNotch) return;
+    const runs = dateRuns(st, nod, sol.declDeg, box, 10);
+    for (const r of runs) if (r.length > 1) body += `<polyline clip-path="url(#plateClip)" points="${ptStr(r.map(p => proj(...toWorld(p))))}" fill="none" stroke="#c2210b" stroke-width="1.4" stroke-dasharray="4 3" stroke-opacity=".85"/>`;
+    const p = sunUp && nodusShadow(st, nod, Hs, sol.declDeg);
+    if (p) { const [dx, dy] = proj(...toWorld(p)); notchDot = `<circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="4.2" fill="#fffdf6" stroke="#ff3b1f" stroke-width="2"/>`; }
+  };
+  let notchDot = '', notchF = 0;
   const drawGnomon = (proj, gRoot, gBack, gTip, shTip) => {
     if (shTip) {
       const [rx1, ry1] = proj(...gRoot), [rx2, ry2] = proj(...shTip);
       body += `<g clip-path="url(#plateClip)"><polygon points="${ptStr([proj(...gRoot), proj(...gBack), proj(...shTip)])}" fill="rgb(17 17 17 / .74)"/>`
         + `<line x1="${rx1.toFixed(1)}" y1="${ry1.toFixed(1)}" x2="${rx2.toFixed(1)}" y2="${ry2.toFixed(1)}" stroke="#ff3b1f" stroke-width="2.6"/>`
-        + `<circle cx="${rx2.toFixed(1)}" cy="${ry2.toFixed(1)}" r="3.8" fill="#ff3b1f"/></g>`;
+        + `<circle cx="${rx2.toFixed(1)}" cy="${ry2.toFixed(1)}" r="3.8" fill="#ff3b1f"/>${notchDot}</g>`;
     }
     const [fx1, fy1] = proj(...gRoot), [fx2, fy2] = proj(...gBack);
     body += `<polygon points="${ptStr([proj(...gRoot), proj(...gBack), proj(...gTip)])}" fill="${sx > 0 ? '#ebe7de' : '#dcd7cc'}" stroke="#111" stroke-width="2" stroke-linejoin="round"/>`
       + `<line x1="${fx1.toFixed(1)}" y1="${fy1.toFixed(1)}" x2="${fx2.toFixed(1)}" y2="${fy2.toFixed(1)}" stroke="#c2210b" stroke-width="1.6" stroke-dasharray="5 3"/>`;
+    if (notchF) { const [nx, ny] = proj(...gRoot.map((v, i) => v + notchF * (gTip[i] - v))); body += `<circle cx="${nx.toFixed(1)}" cy="${ny.toFixed(1)}" r="3" fill="#fffdf6" stroke="#111" stroke-width="1.6"/>`; }
   };
 
   if (st.type === 'horizontal') {
@@ -477,6 +581,9 @@ function build3DStageSVG(st, sol) {
     body += `<text x="${nx.toFixed(1)}" y="${ny.toFixed(1)}" text-anchor="middle" font-family="Space Mono, monospace" font-size="11" font-weight="700" fill="var(--acc-text)">▲ ${pole}</text>`;
     const gL = 64, gH = Math.min(82, gL * Math.tan(Math.max(absPhi, 0.04))), gBase = Math.min(gL, gH / Math.max(0.04, Math.tan(Math.max(absPhi, 0.04))));
     const gTip = [0, gBase, gH];
+    // The model plate is smaller than the sheet, so its notch sits where its own date lines fit
+    const n3 = sheetNotch && chooseNodus(st, gBase, gH, y1 - 4, 0);
+    if (n3) { notchF = n3.f; drawNotch(proj, ([x, y]) => [x, y, 0], n3.nod, [-pw + 2, y0 + 2, pw - 2, y1 - 2]); }
     if (!sunUp) badge = 'SUN BELOW HORIZON';
     drawGnomon(proj, [0, 0, 0], [0, gBase, 0], gTip, sunUp ? [gTip[0] - (gTip[2] / sz) * sx, gTip[1] - (gTip[2] / sz) * syL, 0] : null);
   } else if (st.type === 'equatorial') {
@@ -525,6 +632,8 @@ function build3DStageSVG(st, sol) {
         + `<text x="${lx.toFixed(1)}" y="${(ly + 3.5).toFixed(1)}" text-anchor="middle" font-family="Space Mono, monospace" font-size="11" font-weight="700" fill="#111">${h}</text>`;
     }
     const gDown = 58 * Math.sin(absPhi), gOut = 58 * Math.cos(absPhi), gTip = [0, -gOut, zRoot - gDown];
+    const n3 = sheetNotch && chooseNodus(st, gDown, gOut, zRoot - zBot - 4, 0);
+    if (n3) { notchF = n3.f; if (wallLit) drawNotch(wProj, ([x, y]) => [x, 0, zRoot - y], n3.nod, [-pw + 2, zRoot - zTop + 2, pw - 2, zRoot - zBot - 2]); }
     if (!wallLit) badge = !sunUp ? 'SUN BELOW HORIZON' : `BEHIND ${sigma > 0 ? 'SOUTH' : 'NORTH'} WALL`;
     drawGnomon(wProj, [0, 0, zRoot], [0, 0, zRoot - gDown], gTip, wallLit ? [gTip[0] - (-gTip[1] / wallDot) * sx, 0, gTip[2] - (-gTip[1] / wallDot) * sz] : null);
   }
@@ -793,15 +902,15 @@ function render() {
   const [PW, PH] = PAPERS[state.paper];
   $('pagesize').textContent = `@page { size: ${PW}mm ${PH}mm; margin: 0; }`;
   document.documentElement.style.setProperty('--pw', PW + 'mm'); document.documentElement.style.setProperty('--ph', PH + 'mm');
+  lastSheetSVG = buildSheetSVG(state); $('sheet').innerHTML = lastSheetSVG; // first: it decides where the date notch goes
   $('stage3d').innerHTML = build3DStageSVG(state, sol);
-  lastSheetSVG = buildSheetSVG(state); $('sheet').innerHTML = lastSheetSVG;
   if (state.view === 'analemma') { lastPosterSVG = buildAnalemmaSVG(state); $('poster').innerHTML = lastPosterSVG; }
   $('stage3d').hidden = state.view !== '3d'; $('sheet').hidden = state.view !== 'sheet'; $('poster').hidden = state.view !== 'analemma';
   document.body.dataset.view = state.view;
   $('readout').innerHTML = `<span>Solar <b>${fmtTime(sol.solarMins)}</b></span><span>${state.dst ? 'DST' : 'Clock'} <b>${fmtTime(sol.clockMins)}</b></span><span>EoT <b>${fmtSign(sol.eot, 'm')}</b></span><span>Alt <b class="${sol.alt > 0 ? 'hot' : ''}">${sol.alt.toFixed(1)}°</b></span><span>Az <b>${sol.az.toFixed(0)}°</b></span>`;
-  $('hint').textContent = state.view === '3d' ? 'Drag across the dial or scrub the sliders to sweep the sun · switch to Flat sheet for the cut/fold layout.'
+  $('hint').textContent = state.view === '3d' ? `Drag across the dial or scrub the sliders to sweep the sun${sheetNotch ? ' · the white dot is the notch’s spot of light on today’s date line (red dashes)' : ''} · switch to Flat sheet for the cut/fold layout.`
     : state.view === 'analemma' ? `Where the sun stands at ${fmtTime(state.mins)} on every day of the year · Time of day swings the eight across the sky, Day of year moves the red mark (or tap the curve) · prints on ${state.paper} as a poster, exports a 5-pen SVG.`
-    : `${state.paper} (${PW} × ${PH} mm) · solid = cut · red dashed = fold at the marked angle · 50 mm bar verifies 100% print scale.`;
+    : `${state.paper} (${PW} × ${PH} mm) · solid = cut · red dashed = fold at the marked angle${sheetNotch ? ' · curves = date lines for the notch' : ''} · 50 mm bar verifies 100% print scale.`;
   updateAlignReadout();
 
   const parts = [state.lat.toFixed(2), state.lon.toFixed(2), state.type, state.mer, encodeURIComponent(state.name)];
