@@ -1401,7 +1401,7 @@ function buildPlot(st, { optimize = false } = {}) {
     framePaths, accentPaths, titleStrokes, metaStrokes, fineStrokes,
     staticGeom, rawShadowFlat, mapShadowLen,
     regPaths: framePaths.slice(0, 9), // map border + the 8 corner ticks
-    mapBox, footerY, M, metaCapH, tinyCapH, plotName, modeStr, hours: activeHours.length,
+    mapBox, footerY, M, metaCapH, tinyCapH, scaleLineY, metaY2, plotName, modeStr, hours: activeHours.length,
   };
   const svgStr = assembleSvg(parts, roadStrokes, shadowStrokes, buildingStrokes, !optimize, shadowIsFlat);
 
@@ -1457,8 +1457,10 @@ function buildAcetate(st) {
   const flat = p.rawShadowFlat.slice(0, p.mapShadowLen), col = acetateInk(p.ink), sw = p.isA3 ? 0.28 : 0.22;
   const preview = `<g id="acetate-preview" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" opacity=".9">${flatSegmentsXml(flat, true)}</g>`;
   // The film: registration frame, shadows and a caption; everything else stays on the paper plot
-  const { PW, PH, mapBox, footerY, metaCapH, tinyCapH } = p, x0 = mapBox.x;
-  const capY = p.isSq ? footerY + 6 : footerY + (p.isA3 ? 10 : 7);
+  const { PW, PH, mapBox, metaCapH, tinyCapH } = p, x0 = mapBox.x;
+  // The caption sits in space that is empty on the paper plot underneath: below the scale bar
+  // (above the title) on A4/A3, between the plot's meta lines and its scale bar on Square
+  const capY = p.isSq ? p.metaY2 + 4.6 : p.scaleLineY + (p.isA3 ? 11 : 8.5);
   const date = doyToLabel(st.acetate).toUpperCase();
   const name = normPlotText(drawableShare(p.plotName) >= 0.5 ? p.plotName : 'CITY BLOCK').toUpperCase();
   const cap = [
