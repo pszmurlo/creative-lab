@@ -225,7 +225,8 @@
   const hasURLParams = search => parseSearch(search) !== null;
   const hasStored = storage => readRawStorage(storage) !== null;
 
-  // A link that opens the context. A live context stays live: the link carries no time
+  // A link that opens the context. A live context's link says at=now, so it opens live even where a
+  // set time is stored (any value that isn't a date reads as live)
   function toURL(baseUrl, ctx) {
     const c = sanitizeContext(ctx);
     const params = new URLSearchParams({
@@ -234,8 +235,8 @@
       place: c.place,
       tz: c.tz,
       output: c.output,
+      at: c.at || 'now',
     });
-    if (c.at) params.set('at', c.at);
     const base = String(baseUrl || '');
     return `${base}${base.includes('?') ? '&' : '?'}${params}`;
   }
@@ -306,7 +307,7 @@
   // standard meridian, whether daylight saving is on, the day of the year and the clock time
   function toClock(ctx, now) {
     const ms = resolveDate(ctx, now).getTime(), p = zonedParts(ms, ctx.tz), std = standardOffset(ctx.tz, ms);
-    return { doy: p.doy, mins: Math.round(p.mins), mer: std / 4, dst: p.offset > std, offset: p.offset };
+    return { doy: p.doy, mins: Math.floor(p.mins), mer: std / 4, dst: p.offset > std, offset: p.offset };
   }
 
   // The context for that piece's place and clock: offset is minutes ahead of UTC. The year stays the Bench's.

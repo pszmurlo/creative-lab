@@ -1865,6 +1865,14 @@ function benchAdopt() {
   LabBench.set(same ? place : LabBench.fromSolar({ ...place, doy: state.doy, hour: single ? state.hour : null }, ctx), { source: 'piece', local: true });
 }
 
+// While the Bench is live, a single shadow keeps to the clock, and the day turns over at midnight
+if (inBench) setInterval(() => {
+  const ctx = LabBench.get();
+  if (ctx.at || pendingTarget || document.visibilityState === 'hidden') return;
+  const s = LabBench.toSolar(ctx);
+  if (s.doy !== state.doy || (state.stepMode === 'single' && Math.round(s.hour * 4) / 4 !== state.hour)) applyBench(ctx);
+}, 30000);
+
 function boot() {
   const h = parseHash();
   if (h) {
