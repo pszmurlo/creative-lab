@@ -51,7 +51,12 @@ test('links round-trip, and a live context stays live', () => {
   assert.ok(url.startsWith('../paper-sundial/?'));
   assert.deepEqual(Bench.sanitizeContext(Bench.parseSearch(url.slice(url.indexOf('?')))), frozen);
   const live = Bench.toURL('../shadow-plotter/', SZCZECIN);
-  assert.equal(new URLSearchParams(live.split('?')[1]).has('at'), false);
+  assert.equal(new URLSearchParams(live.split('?')[1]).get('at'), 'now');
+  // A live link opens live even where a set time is stored
+  const stored = makeStorage(JSON.stringify({ ...SZCZECIN, at: '2026-06-21T10:00:00.000Z' }));
+  assert.equal(Bench.createController({ storage: stored, search: live.slice(live.indexOf('?')) }).get().at, null);
+  // A link with no time at all (from another piece) keeps the stored time
+  assert.equal(Bench.createController({ storage: stored, search: '?lat=53.43&lon=14.55' }).get().at, '2026-06-21T10:00:00.000Z');
   assert.equal(Bench.hasURLParams('?lat=&lon='), false);
 });
 

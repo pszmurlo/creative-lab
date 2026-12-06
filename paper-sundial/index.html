@@ -916,7 +916,8 @@ function applyBench(ctx, meta) {
   state.mer = clamp(c.mer, MER_MIN, MER_MAX);
   state.dst = c.dst;
   state.doy = clamp(c.doy, 1, 365);
-  state.mins = clamp(c.mins, 240, 1260);
+  // The Bench's own clock time, even outside the slider's 04:00–21:00: the dial then shows the sun below the horizon
+  state.mins = clamp(c.mins, 0, 1439);
   if (['remote', 'bar', 'unpin', 'init'].includes(meta.source)) {
     if (ctx.output === 'print') state.view = 'sheet';
     else if (ctx.output === 'plot') state.view = 'analemma';
@@ -929,7 +930,7 @@ let benchTimer = 0;
 function benchTime(delay = 0) {
   if (!inBench) return;
   clearTimeout(benchTimer);
-  benchTimer = setTimeout(() => LabBench.set(LabBench.fromClock(dialClock(), LabBench.get()), { source: 'piece' }), delay);
+  benchTimer = setTimeout(() => { benchTimer = 0; LabBench.set(LabBench.fromClock(dialClock(), LabBench.get()), { source: 'piece' }); }, delay);
 }
 // A new place: the Bench takes it (and finds its zone), and the dial shows the Bench's moment on that clock
 function benchPlace(tz) {
@@ -952,6 +953,8 @@ function benchAdopt() {
 }
 if (inBench) {
   $('view').addEventListener('click', e => { if (e.target.closest('button')) LabBench.set({ output: VIEW_OUTPUT[state.view] }, { source: 'piece' }); });
+  // While the Bench is live, the dial keeps to the clock (an edit on the dial sets a time and stops this)
+  setInterval(() => { if (!LabBench.get().at && !benchTimer && document.visibilityState !== 'hidden') applyBench(LabBench.get(), { source: 'tick' }); }, 30000);
   LabBench.subscribe((ctx, meta) => { if (['remote', 'bar', 'unpin'].includes(meta.source)) applyBench(ctx, meta); });
 }
 
