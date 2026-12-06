@@ -44,6 +44,8 @@
   .scan-ctrl label { margin: 0; min-width: 150px; flex: 1; }
   .note { margin: 14px 0 0; }
   .note b { color: var(--fg); }
+  .calib-row button { min-block-size: 44px; }
+  #offsethelp { margin: 8px 0 16px; }
   #print-sheet { display: none; }
   @media (prefers-reduced-motion: reduce) { button, .btn { transition: none; } }
   @media print {
@@ -121,6 +123,13 @@
         <select id="paper"><option value="A4">A4</option><option value="Letter">Letter</option></select>
       </label>
     </div>
+    <div class="row calib-row">
+      <label class="lbl" style="flex:1;margin:0">Lane offset
+        <select id="offset" aria-describedby="offsethelp"><option value="-1">−1.0 mm</option><option value="-0.5">−0.5 mm</option><option value="0" selected>None</option><option value="0.5">+0.5 mm</option><option value="1">+1.0 mm</option></select>
+      </label>
+      <button type="button" id="calib">Print sprocket test</button>
+    </div>
+    <p class="note" id="offsethelp">Boxes differ in where the lowest tine sits. The sprocket test prints short strips, each with every lane shifted by a different amount. Punch them, crank each through your box, and pick the one that plays a clean rising scale with no missing or doubled notes. Set Lane offset to its number and every strip you print after that lines up with your comb.</p>
     <label class="lbl"><span class="lhead">Crank tempo <span class="val" id="bpm-v">118 BPM</span></span><input type="range" id="bpm" min="60" max="200" value="118"></label>
     <label class="inline"><input type="checkbox" id="guard" checked> Physical repeat-spacing guard (8 mm tine reset)</label>
     <div class="row">
@@ -177,7 +186,9 @@ const PRESETS = [
 ];
 
 /* ---------- State & URL hash persistence ---------- */
-const state = { scale: 15, steps: 48, bpm: 118, bar: 6, paper: 'A4', title: 'Satie Waltz', guard: true, mode: 'compose', holes: new Set() };
+const state = { scale: 15, steps: 48, bpm: 118, bar: 6, paper: 'A4', title: 'Satie Waltz', guard: true, mode: 'compose', holes: new Set(), offset: 0 };
+const OFFSETS = [-1, -.5, 0, .5, 1];
+const fmtOff = o => `${o > 0 ? '+' : o < 0 ? '−' : '±'}${Math.abs(o).toFixed(1)} MM`;
 const key = (s, l) => `${s}:${l}`, parseKey = k => k.split(':').map(Number);
 // Bar size the melody was written in; kept whenever it divides the strip length, else the other one (6 or 8) that does
 let barPref = 6;
@@ -200,7 +211,9 @@ let persistTimer = 0;
 function writeHash() {
   clearTimeout(persistTimer); persistTimer = 0;
   const p = [...state.holes].map(k => { const [s, l] = parseKey(k); return s.toString(36) + '.' + l.toString(36); }).join(',');
-  try { history.replaceState(null, '', '#' + new URLSearchParams({ s: state.scale, n: state.steps, b: state.bpm, r: state.bar, t: state.title, p })); } catch {}
+  const q = { s: state.scale, n: state.steps, b: state.bpm, r: state.bar, t: state.title, p };
+  if (state.offset) q.o = state.offset;
+  try { history.replaceState(null, '', '#' + new URLSearchParams(q)); } catch {}
 }
 function persist(now = false) { clearTimeout(persistTimer); if (now) writeHash(); else persistTimer = setTimeout(writeHash, 250); }
 const flushPersist = () => { if (persistTimer) writeHash(); };
@@ -210,6 +223,7 @@ function restoreHash() {
   state.scale = sc; state.steps = [32,48,64,96].includes(+h.get('n')) ? +h.get('n') : 48;
   state.bpm = Math.max(60, Math.min(200, +h.get('b') || 120)); barPref = +h.get('r') === 6 ? 6 : 8; fitBar();
   state.title = (h.get('t') || 'Custom Strip').slice(0, 28); state.holes = new Set();
+  state.offset = OFFSETS.includes(+h.get('o')) ? +h.get('o') : 0;
   const maxL = SCALES[sc].midis.length;
   for (const tok of (h.get('p') || '').split(',').filter(Boolean)) {
     const parts = tok.split('.');
@@ -499,12 +513,13 @@ function stripTiles() {
   return tiles;
 }
 function buildSheetSvg() {
-  const sc = SCALES[state.scale], [PW, PH] = PAPERS[state.paper];
+  const base = SCALES[state.scale], [PW, PH] = PAPERS[state.paper];
+  const sc = { ...base, marginMm: base.marginMm + state.offset }; // the lane offset from the sprocket test
   const stepMm = 4.0, leadMm = 14.0, tailMm = 8.0, mx = 12, topY = 25, gapY = 12;
   const tiles = stripTiles(), cut = [], punch = [], labels = [];
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
-  labels.push(`<text x="${mx}" y="15.5" font-size="3.4" font-weight="700">${esc(state.title.toUpperCase())} · ${sc.label.toUpperCase()} (${sc.widthMm} MM) · ${state.bpm} BPM</text>`);
+  labels.push(`<text x="${mx}" y="15.5" font-size="3.4" font-weight="700">${esc(state.title.toUpperCase())} · ${sc.label.toUpperCase()} (${sc.widthMm} MM) · ${state.bpm} BPM${state.offset ? ` · LANE OFFSET ${fmtOff(state.offset)}` : ''}</text>`);
   labels.push(`<text x="${mx}" y="19.8" font-size="2.2" fill="#555">${tiles.length > 1
     ? 'PRINT AT 100% (NO FIT) · CUT ALONG SOLID BORDER · SPLICE: BUTT, TAPE BACK, THEN PUNCH THROUGH TAPE · ALIGN RAILS FOR READER'
     : 'PRINT AT 100% (NO FIT TO PAGE) · CUT ALONG SOLID BORDER · ALIGN REGISTRATION RAILS FOR OPTICAL READER'}</text>`);
@@ -566,6 +581,53 @@ function buildSheetSvg() {
     + `<g id="punch" inkscape:groupmode="layer" inkscape:label="2 punch" fill="none" stroke="#c2210b" stroke-width="0.22">${punch.join('')}</g>`
     + `<g id="labels" inkscape:groupmode="layer" inkscape:label="3 labels" fill="#111" font-family="Space Mono, monospace">${labels.join('')}</g></svg>`;
 }
+/* Sprocket test: short strips, each with every lane shifted by a different offset. Each plays a rising run
+   (one lane per step; the 30-note comb plays two at once, an octave-ish apart), then the two edge lanes, then
+   the middle one. The strip whose run comes out clean is the box's offset. */
+function buildCalibSvg() {
+  const base = SCALES[state.scale], N = base.midis.length, [PW, PH] = PAPERS[state.paper];
+  const offs = state.scale === 15 ? OFFSETS : [-.5, 0, .5], stepMm = 4, lead = 14, steps = 24, tail = 8;
+  const L = lead + steps * stepMm + tail, h = base.widthMm, mx = 12, top = 25, gapX = 14, gapY = state.scale === 15 ? 9 : 12;
+  const cut = [], punch = [], labels = [];
+  const holes = [];
+  if (N === 15) for (let i = 0; i < 15; i++) holes.push([i, i]);
+  else for (let i = 0; i < 15; i++) holes.push([i, i], [i, i + 15]);
+  holes.push([19, 0], [19, N - 1], [22, Math.floor(N / 2)]);
+  labels.push(`<text x="${mx}" y="15.5" font-size="3.4" font-weight="700">SPROCKET TEST · ${base.label.toUpperCase()} (${base.widthMm} MM)</text>`);
+  labels.push(`<text x="${mx}" y="19.8" font-size="2.2" fill="#555">PRINT AT 100% · PUNCH EVERY HOLE · CRANK EACH STRIP THROUGH · THE CLEAN RISING SCALE NAMES YOUR LANE OFFSET</text>`);
+  const bx = PW - mx - 50, by = 14.5;
+  labels.push(`<path d="M${bx} ${by}H${bx + 50}" stroke="#111" stroke-width=".45" fill="none"/>`);
+  for (let m = 0; m <= 50; m += 10) labels.push(`<path d="M${bx + m} ${by - 2.2}V${by + .8}" stroke="#111" stroke-width=".3" fill="none"/><text x="${bx + m}" y="${by + 3.4}" font-size="2" text-anchor="middle">${m}</text>`);
+  labels.push(`<text x="${bx + 25}" y="${by - 3}" font-size="2" text-anchor="middle" font-weight="700">50 MM SCALE CHECK</text>`);
+  const slots = offs.length + 1;
+  for (let i = 0; i < slots; i++) {
+    const col = i % 2, row = Math.floor(i / 2), sx = mx + col * (L + gapX), sy = top + row * (h + gapY);
+    if (i === offs.length) { // the last slot explains the test
+      const lines = ['HOW TO READ IT', '1 · PUNCH EVERY HOLE ON EVERY STRIP.', '2 · CRANK EACH STRIP THROUGH YOUR BOX.', '3 · THE RIGHT ONE PLAYS A CLEAN RISING', '    SCALE, THEN TWO EDGE NOTES, THEN ONE.', '4 · MISSING OR DOUBLED NOTES: WRONG STRIP.', '5 · SET LANE OFFSET TO ITS NUMBER.'];
+      lines.forEach((t, k) => labels.push(`<text x="${sx + 2}" y="${sy + 6 + k * 4.6}" font-size="${k ? 2.4 : 3}" font-weight="${k ? 400 : 700}">${t}</text>`));
+      continue;
+    }
+    const off = offs[i], margin = base.marginMm + off, railX = sx + lead, railW = steps * stepMm;
+    cut.push(`<path d="M${sx + 4} ${sy} H${sx + L} V${sy + h} H${sx + 4} L${sx} ${sy + h - 4} V${sy + 4} Z"/>`);
+    labels.push(`<rect x="${railX}" y="${sy + 2}" width="${railW}" height="1.3" fill="#111"/><rect x="${railX}" y="${sy + h - 3.3}" width="${railW}" height="1.3" fill="#111"/>`);
+    base.midis.forEach((m, l) => {
+      const ly = sy + h - margin - l * base.pitchMm;
+      labels.push(`<path d="M${railX} ${ly.toFixed(2)}H${(railX + railW).toFixed(2)}" stroke="${m % 12 === 0 ? '#666' : '#bbb'}" stroke-width="${m % 12 === 0 ? '.2' : '.12'}" fill="none"/>`);
+    });
+    const cx0 = sx + lead / 2 + 1, cy0 = sy + h / 2;
+    labels.push(`<text x="${cx0}" y="${cy0}" font-size="3.6" font-weight="700" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 ${cx0} ${cy0})">${fmtOff(off)}</text>`);
+    labels.push(`<text x="${railX + railW}" y="${sy + h + 3.6}" font-size="2.2" text-anchor="end" font-weight="${off === 0 ? 700 : 400}">LANE OFFSET ${fmtOff(off)}${off === 0 ? ' · STANDARD' : ''}</text>`);
+    for (const [st, l] of holes) {
+      const cx = (railX + (st + .5) * stepMm).toFixed(2), cy = (sy + h - margin - l * base.pitchMm).toFixed(2);
+      punch.push(`<circle class="hole" cx="${cx}" cy="${cy}" r="0.9"/>`);
+      punch.push(`<path class="xhair" d="M${(+cx - .45).toFixed(2)} ${cy}H${(+cx + .45).toFixed(2)}M${cx} ${(+cy - .45).toFixed(2)}V${(+cy + .45).toFixed(2)}"/>`);
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${PW}mm" height="${PH}mm" viewBox="0 0 ${PW} ${PH}" role="img" aria-label="Sprocket test sheet: short strips at different lane offsets">`
+    + `<g id="cut" inkscape:groupmode="layer" inkscape:label="1 cut" fill="none" stroke="#111" stroke-width="0.25">${cut.join('')}</g>`
+    + `<g id="punch" inkscape:groupmode="layer" inkscape:label="2 punch" fill="none" stroke="#c2210b" stroke-width="0.22">${punch.join('')}</g>`
+    + `<g id="labels" inkscape:groupmode="layer" inkscape:label="3 labels" fill="#111" font-family="Space Mono, monospace">${labels.join('')}</g></svg>`;
+}
 function updatePrintSheet() {
   const [PW, PH] = PAPERS[state.paper];
   document.documentElement.style.setProperty('--sheet-w', PW + 'mm');
@@ -587,8 +649,9 @@ const reader = { cam: false, sim: false, mirror: false, threshold: 118, speed: 1
 
 function scanGeom() {
   const sc = SCALES[state.scale], N = sc.midis.length, W = 960, H = 540, scanX = 250, stripY = 66, stripH = 408, pxPerMm = stripH / sc.widthMm;
+  // Lanes follow the Lane offset (the printed holes move with it); the sprocket rails stay put.
   return { W, H, scanX, stripY, stripH, pxPerMm, N, sc,
-           laneY: i => stripY + stripH - (sc.marginMm + i * sc.pitchMm) * pxPerMm,
+           laneY: i => stripY + stripH - (sc.marginMm + state.offset + i * sc.pitchMm) * pxPerMm,
            railTop: stripY + 2.65 * pxPerMm, railBot: stripY + stripH - 2.65 * pxPerMm };
 }
 function drawSimPaper(dt) {
@@ -731,7 +794,7 @@ function setMode(m) {
 function syncUI() {
   $('scales').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.s === state.scale)));
   $('presets').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.p === state.title)));
-  $('steps').value = String(state.steps); $('paper').value = state.paper;
+  $('steps').value = String(state.steps); $('paper').value = state.paper; $('offset').value = String(state.offset);
   $('bpm').value = String(state.bpm); $('bpm-v').textContent = `${state.bpm} BPM`; $('guard').checked = state.guard;
 }
 function changed() {
@@ -756,6 +819,9 @@ $('svg').onclick = () => {
 };
 $('steps').onchange = e => { state.steps = +e.target.value; fitBar(); for (const k of [...state.holes]) if (parseKey(k)[0] >= state.steps) state.holes.delete(k); changed(); persist(); };
 $('paper').onchange = e => { state.paper = e.target.value; changed(); };
+$('offset').onchange = e => { state.offset = +e.target.value; changed(); persist(); setStatus(state.offset ? `Printed strips now shift every lane ${fmtOff(state.offset).toLowerCase()}.` : 'Lane offset cleared: standard lanes.'); };
+$('calib').onclick = () => { updatePrintSheet(); $('print-sheet').innerHTML = buildCalibSvg(); print(); };
+addEventListener('afterprint', () => updatePrintSheet());
 $('bpm').oninput = e => { state.bpm = +e.target.value; $('bpm-v').textContent = `${state.bpm} BPM`; changed(); persist(); };
 $('bpm').onchange = flushPersist;
 $('guard').onchange = e => { state.guard = e.target.checked; drawTape(); };
