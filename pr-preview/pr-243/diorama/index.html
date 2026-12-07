@@ -621,8 +621,11 @@ function buildKit() {
   let sh = null, x = 0, y = 0, rowH = 0;
   const newSheet = () => { sh = { items: [] }; sheets.push(sh); x = M; y = M + KIT.top; rowH = 0; };
   newSheet();
+  // Each layer's heading names its pieces (small ones carry no number), so the crop is at least as wide as its heading
+  const heading = it => it.k ? `LAYER ${it.k} · ${it.pieces} ${it.pieces === 1 ? 'PIECE' : 'PIECES'}` : 'BASE · LAYER 0';
   for (const it of items) {
-    const w = it.box.x1 - it.box.x0, h = it.box.y1 - it.box.y0 + head;
+    it.heading = heading(it);
+    const w = Math.max(it.box.x1 - it.box.x0, measureVectorText(it.heading, 2.6)), h = it.box.y1 - it.box.y0 + head;
     if (x + w > PW - M) { x = M; y += rowH + KIT.gap; rowH = 0; }
     if (y + h > PH - M) { if (sh.items.length) newSheet(); }
     sh.items.push({ ...it, ox: x - it.box.x0, oy: y + head - it.box.y0, lx: x, ly: y + 3.4, w });
@@ -639,7 +642,7 @@ function buildKit() {
     for (const it of s.items) {
       const f = ([px, py]) => [px + it.ox, py + it.oy];
       cut.push(...it.cut.map(l => l.map(f))); score.push(...it.score.map(l => l.map(f)), ...it.labels.map(l => l.map(f)));
-      notes.push(...vectorText(it.k ? `LAYER ${it.k} · ${it.pieces} ${it.pieces === 1 ? 'PIECE' : 'PIECES'}` : 'BASE · LAYER 0', it.lx, it.ly, 2.6, { maxWidth: Math.max(20, it.w) }));
+      notes.push(...vectorText(it.heading, it.lx, it.ly, 2.6, { maxWidth: it.w }));
     }
     const ks = s.items.map(it => it.k), range = ks.length > 1 ? `LAYERS ${ks[0]}–${ks.at(-1)}` : ks[0] ? `LAYER ${ks[0]}` : 'BASE';
     notes.push(...vectorText(`${title} · LAYER-CUT KIT`, M, M + 5, 5, { maxWidth: PW - 2 * M }));
