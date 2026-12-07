@@ -143,7 +143,7 @@
         </select>
       </fieldset>
       <div class="row actions">
-        <button type="button" id="kprint">Print kit</button>
+        <button type="button" id="kprint" disabled>Print kit</button>
       </div>
       <p class="note" id="kfacts" role="status"></p>
     </div>
@@ -630,6 +630,7 @@ function buildKit() {
   }
 
   const total = items.reduce((s, it) => s + (it.k ? it.pieces : 0), 0);
+  if (!total) { KIT.sheets = []; KIT.facts = 'No buildings are mapped in this block, so there is nothing to stack. Try a place with streets.'; renderKit([]); return; }
   const nameOk = [...state.name].every(c => /\s/.test(c) || _resolveGlyph(c));
   const title = nameOk && state.name.trim() ? state.name.toUpperCase() : `${Math.abs(state.lat).toFixed(4)}°${state.lat >= 0 ? 'N' : 'S'} ${Math.abs(state.lon).toFixed(4)}°${state.lon >= 0 ? 'E' : 'W'}`;
   const height = (top + 1) * t;
@@ -647,12 +648,12 @@ function buildKit() {
     const bx = PW - M - 50, by = M + 12;
     notes.push([[bx, by], [bx + 50, by]], [[bx, by - 1.5], [bx, by + 1.5]], [[bx + 50, by - 1.5], [bx + 50, by + 1.5]]);
     notes.push(...vectorText('50 MM', bx + 25, by - 2, 2.2, { align: 'center' }));
+    notes.push(...vectorText('MAP DATA FROM OPENSTREETMAP CONTRIBUTORS', M, PH - M + 4, 2.2, { maxWidth: PW - 2 * M }));
     const layer = (id, name, ink, lines, w) => `<g id="${id}" inkscape:groupmode="layer" inkscape:label="${name}" fill="none" stroke="${ink}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${optimizePaths(lines).map(l => `<path d="${d(l)}"/>`).join('')}</g>`;
     const pieces = s.items.reduce((n, it) => n + (it.k ? it.pieces : 1), 0);
     const label = esc(`Layer-cut kit for ${state.name}, sheet ${i + 1} of ${sheets.length}: ${range.toLowerCase().replace('–', ' to ')}, ${pieces} ${pieces === 1 ? 'piece' : 'pieces'} to cut`);
     s.range = range; s.pieces = pieces;
     s.svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${PW}mm" height="${PH}mm" viewBox="0 0 ${PW} ${PH}" role="img" aria-label="${label}">`
-      + `<rect width="${PW}" height="${PH}" fill="#fff"/>`
       + layer('cut', '1 cut', INK.cut, cut, .25) + layer('score', '2 score', INK.score, score, .2) + layer('notes', '3 notes (print only)', INK.note, notes, .22) + '</svg>';
   });
   KIT.sheets = sheets;
