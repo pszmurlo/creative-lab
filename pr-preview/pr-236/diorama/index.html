@@ -44,10 +44,33 @@
   canvas:active { cursor: grabbing; }
   .stagewrap .note { margin: 8px 0 0; }
 
+  /* Layer-cut kit: a full-width section under the diorama's grid (outside it, so the sticky stage stops above it) */
+  .kit { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 32px; align-items: start;
+         margin-top: 40px; padding-top: 24px; border-top: 3px solid var(--fg); }
+  .kit h2 { margin: 0 0 10px; }
+  .kit .note { text-wrap: pretty; }
+  .kit .keys { color: var(--dim); font-size: var(--fs-sm); padding-left: 18px; margin: 0 0 16px; }
+  .kit .keys b { color: var(--fg); }
+  .sheets { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 16px; }
+  .sheets figure { margin: 0; display: grid; gap: 8px; align-content: start; }
+  .sheets figcaption { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: var(--fs-sm); }
+  .sheet { background: var(--paper); color-scheme: light; padding: 6px; }
+  .sheet svg { display: block; width: 100%; height: auto; }
+  @media (max-width: 860px) { .kit { grid-template-columns: minmax(0, 1fr); gap: 16px; } }
+  #kitprint { display: none; }
+  @media print {
+    body { background: #fff; }
+    .wrap { display: none !important; }
+    #kitprint { display: block; }
+    #kitprint svg { display: block; break-after: page; }
+    #kitprint svg:last-child { break-after: auto; }
+  }
 </style>
+<style id="pagesize">@page { size: 210mm 297mm; margin: 0; }</style>
 </head>
 <body>
-<main class="wrap stage-first">
+<main class="wrap">
+<div class="stage-first">
   <header class="intro">
     <a class="back" href="../">← Creative Lab</a>
     <h1>Street<br>Diorama<span>.</span></h1>
@@ -99,9 +122,38 @@
     </div>
     <p class="credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Tiles from <a href="https://openfreemap.org">OpenFreeMap</a>, search by <a href="https://nominatim.org">Nominatim</a>.</p>
   </div>
+</div>
+
+  <section class="kit" aria-labelledby="kit-h">
+    <div>
+      <h2 class="lbl" id="kit-h">Layer-cut kit</h2>
+      <p class="note">Build this block out of card. Every building is sliced into floors one sheet thick, at true scale. Cut each layer, glue it on the red outline of the layer below, and the city stacks back up.</p>
+      <ul class="keys">
+        <li><b>Black</b>: cut through.</li>
+        <li><b>Red</b>: score or draw. It shows where the next layer sits.</li>
+        <li>The number in a piece is its layer. The base is layer 0.</li>
+      </ul>
+      <fieldset>
+        <label class="lbl" for="thick">Card thickness</label>
+        <select id="thick">
+          <option value="1">1 mm · mount board</option>
+          <option value="1.5">1.5 mm · greyboard</option>
+          <option value="2" selected>2 mm · greyboard</option>
+          <option value="3">3 mm · foam board</option>
+        </select>
+      </fieldset>
+      <div class="row actions">
+        <button type="button" id="kprint" disabled>Print kit</button>
+      </div>
+      <p class="note" id="kfacts" role="status"></p>
+    </div>
+    <div class="sheets" id="sheets"></div>
+  </section>
 </main>
+<div id="kitprint" aria-hidden="true"></div>
 
 <script src="osm.js"></script>
+<script src="../parking/plot.js"></script>
 <script src="../shared/gif.js"></script>
 <script>
 /* ---------- Styles ---------- */
@@ -313,6 +365,7 @@ async function go(lat, lon, name, R = state.R) {
     history.replaceState(null, '', `#${lat.toFixed(5)},${lon.toFixed(5)},${R},${encodeURIComponent(name)}`);
     updateBridge();
     redraw();
+    kitSoon();
   } catch (e) { if (id === loadId) { $('radius').value = state.R; status(`Couldn’t load ${name}. ${why(e)}`, 'error', () => go(lat, lon, name, R)); } }
   finally { if (id === loadId) busy(false); }
 }
@@ -348,7 +401,7 @@ $('radius').onchange = e => { go(state.lat, state.lon, state.name, +e.target.val
 $('style').onchange = e => { state.style = e.target.value; redraw(); };
 const setRot = v => { state.rot = ((Math.round(v) % 360) + 360) % 360; $('rot').value = state.rot; $('rotv').textContent = `${state.rot}°`; redraw(); };
 $('rot').oninput = e => setRot(+e.target.value);
-const setHx = v => { state.hx = v; $('hxv').textContent = `×${v.toFixed(1)}`; redraw(); };
+const setHx = v => { state.hx = v; $('hxv').textContent = `×${v.toFixed(1)}`; redraw(); if (state.data) kitSoon(); };
 $('hx').oninput = e => setHx(+e.target.value);
 
 // Drag to rotate (horizontal), keyboard arrows on the focused canvas
@@ -400,6 +453,241 @@ $('gif').onclick = async () => {
   } catch { status('Couldn’t make the turntable GIF. Try again, or a smaller size.', 'warn'); }
   finally { $('gif').disabled = $('save').disabled = false; }
 };
+
+/* ---------- Layer-cut kit: the block sliced into card layers at true scale ----------
+   One layer of card is one slice of height: thickness × scale ÷ the height slider. Each layer is rasterised at 0.25 mm and
+   traced back into outlines (marching squares), which merges buildings that touch and heals the tile seams osm.js clips
+   along, so every piece is one closed cut. Pieces keep their place on the map, so each layer can carry the outline of the
+   one above it, in red, as its glue guide. Strokes are ordered for a cutter or plotter with parking/plot.js. */
+const KIT = { PX: 4, pad: 3, page: [210, 297], m: 12, top: 26, gap: 6, scales: [1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000],
+              maxLayers: 80, minArea: 2, eps: .3, sheets: [], timer: 0 };
+const INK = { cut: '#111', score: '#e8341c', note: '#8a8780' };
+const kitScale = R => KIT.scales.find(s => 2 * R * 1000 / s <= 165) || KIT.scales.at(-1);
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const slug = s => (s || 'place').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'place';
+
+// A layer's footprints as a 0/1 mask, one cell per 0.25 mm, with an empty border so every outline closes
+function kitMask(g, N, list, toPx) {
+  g.clearRect(0, 0, N, N); g.fillStyle = '#000';
+  for (const b of list) {
+    g.beginPath();
+    for (const r of b.rings) r.forEach((p, i) => { const [x, y] = toPx(p); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.fill('evenodd');
+  }
+  const a = g.getImageData(0, 0, N, N).data, m = new Uint8Array(N * N);
+  for (let i = 0; i < m.length; i++) m[i] = a[i * 4 + 3] >= 128 ? 1 : 0;
+  return m;
+}
+// Marching squares: closed rings in cell-centre units. Saddles always join the filled corners, so every point has two neighbours
+function kitTrace(m, N) {
+  const K = 8192, key = (x, y) => x * K + y, adj = new Map();
+  const link = (a, b) => { (adj.get(a) || adj.set(a, []).get(a)).push(b); (adj.get(b) || adj.set(b, []).get(b)).push(a); };
+  for (let y = 0; y < N - 1; y++) for (let x = 0; x < N - 1; x++) {
+    const c = m[y * N + x] * 8 + m[y * N + x + 1] * 4 + m[(y + 1) * N + x + 1] * 2 + m[(y + 1) * N + x];
+    if (c === 0 || c === 15) continue;
+    const T = key(2 * x + 1, 2 * y), R = key(2 * x + 2, 2 * y + 1), B = key(2 * x + 1, 2 * y + 2), L = key(2 * x, 2 * y + 1);
+    switch (c) {
+      case 1: case 14: link(L, B); break;
+      case 2: case 13: link(B, R); break;
+      case 3: case 12: link(L, R); break;
+      case 4: case 11: link(T, R); break;
+      case 6: case 9: link(T, B); break;
+      case 7: case 8: link(L, T); break;
+      case 5: link(L, T); link(B, R); break;
+      case 10: link(T, R); link(L, B); break;
+    }
+  }
+  const seen = new Set(), rings = [];
+  for (const start of adj.keys()) {
+    if (seen.has(start)) continue;
+    const ring = []; let prev = -1, cur = start;
+    while (!seen.has(cur)) { seen.add(cur); ring.push([Math.floor(cur / K) / 2, (cur % K) / 2]); const [a, b] = adj.get(cur); const nx = a !== prev ? a : b; prev = cur; cur = nx; }
+    rings.push(ring);
+  }
+  return rings;
+}
+// Douglas–Peucker, so the 0.25 mm staircase becomes straight walls
+function rdp(pts, eps) {
+  if (pts.length < 3) return pts;
+  const a = pts[0], b = pts.at(-1), dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+  let iMax = 0, dMax = 0;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p = pts[i], dd = L ? Math.abs(dy * (p[0] - a[0]) - dx * (p[1] - a[1])) / L : Math.hypot(p[0] - a[0], p[1] - a[1]);
+    if (dd > dMax) { dMax = dd; iMax = i; }
+  }
+  if (dMax <= eps) return [a, b];
+  return [...rdp(pts.slice(0, iMax + 1), eps).slice(0, -1), ...rdp(pts.slice(iMax), eps)];
+}
+function simplifyRing(r, eps) {
+  let far = 0, fd = 0;
+  for (let i = 1; i < r.length; i++) { const dd = Math.hypot(r[i][0] - r[0][0], r[i][1] - r[0][1]); if (dd > fd) { fd = dd; far = i; } }
+  return [...rdp(r.slice(0, far + 1), eps).slice(0, -1), ...rdp([...r.slice(far), r[0]], eps).slice(0, -1)];
+}
+const ringArea = r => { let s = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) s += (r[j][0] - r[i][0]) * (r[j][1] + r[i][1]); return Math.abs(s / 2); };
+const ringBox = r => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of r) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } return { x0, y0, x1, y1 }; };
+const inRing = (r, x, y) => { let s = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) s = !s; } return s; };
+
+// A layer's outlines in mm: simplified, slivers dropped, each marked outer piece or hole (a hole sits inside an odd number of rings)
+function kitRings(m, N) {
+  const rings = kitTrace(m, N).map(r => simplifyRing(r.map(([x, y]) => [(x + .5 - KIT.pad) / KIT.PX, (y + .5 - KIT.pad) / KIT.PX]), KIT.eps))
+    .filter(r => r.length >= 3 && ringArea(r) >= KIT.minArea).map(r => ({ r, box: ringBox(r) }));
+  for (const a of rings) {
+    const [x, y] = a.r[0]; let n = 0;
+    for (const b of rings) if (b !== a && x >= b.box.x0 && x <= b.box.x1 && y >= b.box.y0 && y <= b.box.y1 && inRing(b.r, x, y)) n++;
+    a.hole = n % 2 === 1;
+  }
+  return rings;
+}
+// The red glue guide is only needed inside a piece: where the next layer's outline runs along this layer's own cut, drop it,
+// so a cutter doesn't score along a cut and a printed edge stays black
+function trimGuides(rings, m, N) {
+  const OFF = [[0, 0], [.6, 0], [-.6, 0], [0, .6], [0, -.6], [.42, .42], [-.42, .42], [.42, -.42], [-.42, -.42]];
+  const ok = (x, y) => OFF.every(([dx, dy]) => { const i = Math.floor((y + dy) * KIT.PX + KIT.pad), j = Math.floor((x + dx) * KIT.PX + KIT.pad); return i >= 0 && j >= 0 && i < N && j < N && m[i * N + j]; });
+  const out = [];
+  for (const { r } of rings) {
+    const pts = [], ring = [...r, r[0]];
+    for (let i = 1; i < ring.length; i++) {
+      const [ax, ay] = ring[i - 1], [bx, by] = ring[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / .4));
+      for (let k = 0; k < n; k++) pts.push([ax + (bx - ax) * k / n, ay + (by - ay) * k / n]);
+    }
+    pts.push(ring.at(-1));
+    let run = [];
+    for (const p of pts) { if (ok(...p)) run.push(p); else { if (run.length > 1) out.push(rdp(run, KIT.eps)); run = []; } }
+    if (run.length > 1) out.push(rdp(run, KIT.eps));
+  }
+  return out;
+}
+// Somewhere inside a piece for its layer number: on card of this layer, clear of the red guide lines of the next
+function labelSpot(ring, m, next, N, w, h) {
+  const filled = (X, Y) => { const i = Math.floor(Y * KIT.PX + KIT.pad), j = Math.floor(X * KIT.PX + KIT.pad); return i >= 0 && j >= 0 && i < N && j < N ? i * N + j : -1; };
+  const fits = (cx, cy) => {
+    let up = -1;
+    for (let Y = cy - h / 2 - .5; Y <= cy + h / 2 + .5; Y += .25) for (let X = cx - w / 2 - .5; X <= cx + w / 2 + .5; X += .25) {
+      const i = filled(X, Y); if (i < 0 || !m[i]) return false;
+      const u = next ? next[i] : 0; if (up < 0) up = u; else if (u !== up) return false;
+    }
+    return true;
+  };
+  const { x0, y0, x1, y1 } = ringBox(ring);
+  if (x1 - x0 < w + 1 || y1 - y0 < h + 1) return null;
+  let cx = 0, cy = 0; for (const [x, y] of ring) { cx += x; cy += y; } cx /= ring.length; cy /= ring.length;
+  if (fits(cx, cy)) return [cx, cy];
+  for (let y = y0 + h / 2 + .5; y <= y1 - h / 2 - .5; y += 1) for (let x = x0 + w / 2 + .5; x <= x1 - w / 2 - .5; x += 1) if (inRing(ring, x, y) && fits(x, y)) return [x, y];
+  return null;
+}
+
+function buildKit() {
+  const data = state.data; KIT.sheets = [];
+  if (!data) { renderKit(null); return; }
+  const t = +$('thick').value, R = data.R, scale = kitScale(R), F = 2 * R * 1000 / scale, step = t * scale / 1000 / state.hx;
+  const N = Math.ceil(F * KIT.PX) + 2 * KIT.pad;
+  const toMm = ([x, y]) => [(x + R) * F / (2 * R), (R - y) * F / (2 * R)];
+  const toPx = p => { const [x, y] = toMm(p); return [x * KIT.PX + KIT.pad, y * KIT.PX + KIT.pad]; };
+  const cv2 = document.createElement('canvas'); cv2.width = cv2.height = N;
+  const g = cv2.getContext('2d', { willReadFrequently: true });
+
+  // Which layers each building fills: from its base to its top, at least one
+  const span = data.buildings.map(b => { const lo = Math.round(b.mh / step), hi = Math.min(KIT.maxLayers, Math.max(lo + 1, Math.round(b.h / step))); return { b, lo, hi }; });
+  const top = Math.max(1, ...span.map(s => s.hi)), capped = data.buildings.some(b => Math.round(b.h / step) > KIT.maxLayers);
+  g.clearRect(0, 0, N, N); g.fillRect(KIT.pad, KIT.pad, F * KIT.PX, F * KIT.PX);
+  const base = g.getImageData(0, 0, N, N).data, masks = [new Uint8Array(N * N).map((_, i) => base[i * 4 + 3] >= 128 ? 1 : 0)];
+  for (let k = 1; k <= top; k++) masks.push(kitMask(g, N, span.filter(s => s.lo < k && k <= s.hi).map(s => s.b), toPx));
+
+  // Layer 0 is the base: the square of the block, scored with the streets and the footprints of layer 1
+  const items = [];
+  const numW = n => measureVectorText(String(n), 3);
+  for (let k = 0; k <= top; k++) {
+    const own = k ? kitRings(masks[k], N) : [{ r: [[0, 0], [F, 0], [F, F], [0, F]], box: { x0: 0, y0: 0, x1: F, y1: F }, hole: false }];
+    if (!own.length) continue;
+    const guide = k < top ? kitRings(masks[k + 1], N) : [];
+    const cut = own.map(o => [...o.r, o.r[0]]), score = trimGuides(guide, masks[k], N), labels = [];
+    if (k === 0) for (const r of data.roads) if ((Object.hasOwn(ROAD_W, r.cls) ? ROAD_W[r.cls] : 5) >= 5) score.push([toMm(r.a), toMm(r.b)]);
+    let pieces = 0;
+    for (const o of own) {
+      if (o.hole) continue;
+      pieces++;
+      if (k === 0) continue;
+      const w = numW(k), at = labelSpot(o.r, masks[k], masks[k + 1], N, w, 2.2);
+      if (at) labels.push(...vectorText(String(k), at[0], at[1] + 1.1, 3, { align: 'center' }));
+    }
+    if (k === 0) labels.push(...vectorText('0', 2.5, F - 2.5, 3));
+    let b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    for (const o of own) b = { x0: Math.min(b.x0, o.box.x0), y0: Math.min(b.y0, o.box.y0), x1: Math.max(b.x1, o.box.x1), y1: Math.max(b.y1, o.box.y1) };
+    items.push({ k, cut, score, labels, pieces, box: { x0: b.x0 - 1, y0: b.y0 - 1, x1: b.x1 + 1, y1: b.y1 + 1 } });
+  }
+
+  // Shelf-pack the layers onto A4 sheets in layer order, each at its map position inside its own crop, with a label above it
+  const [PW, PH] = KIT.page, M = KIT.m, head = 5, sheets = [];
+  let sh = null, x = 0, y = 0, rowH = 0;
+  const newSheet = () => { sh = { items: [] }; sheets.push(sh); x = M; y = M + KIT.top; rowH = 0; };
+  newSheet();
+  // Each layer's heading names its pieces (small ones carry no number), so the crop is at least as wide as its heading
+  const heading = it => it.k ? `LAYER ${it.k} · ${it.pieces} ${it.pieces === 1 ? 'PIECE' : 'PIECES'}` : 'BASE · LAYER 0';
+  for (const it of items) {
+    it.heading = heading(it);
+    const w = Math.max(it.box.x1 - it.box.x0, measureVectorText(it.heading, 2.6)), h = it.box.y1 - it.box.y0 + head;
+    if (x + w > PW - M) { x = M; y += rowH + KIT.gap; rowH = 0; }
+    if (y + h > PH - M) { if (sh.items.length) newSheet(); }
+    sh.items.push({ ...it, ox: x - it.box.x0, oy: y + head - it.box.y0, lx: x, ly: y + 3.4, w });
+    x += w + KIT.gap; rowH = Math.max(rowH, h);
+  }
+
+  const total = items.reduce((s, it) => s + (it.k ? it.pieces : 0), 0);
+  if (!total) { KIT.sheets = []; KIT.facts = 'No buildings are mapped in this block, so there is nothing to stack. Try a place with streets.'; renderKit([]); return; }
+  const nameOk = [...state.name].every(c => /\s/.test(c) || _resolveGlyph(c));
+  const title = nameOk && state.name.trim() ? state.name.toUpperCase() : `${Math.abs(state.lat).toFixed(4)}°${state.lat >= 0 ? 'N' : 'S'} ${Math.abs(state.lon).toFixed(4)}°${state.lon >= 0 ? 'E' : 'W'}`;
+  const height = (top + 1) * t;
+  sheets.forEach((s, i) => {
+    const cut = [], score = [], notes = [];
+    for (const it of s.items) {
+      const f = ([px, py]) => [px + it.ox, py + it.oy];
+      cut.push(...it.cut.map(l => l.map(f))); score.push(...it.score.map(l => l.map(f)), ...it.labels.map(l => l.map(f)));
+      notes.push(...vectorText(it.heading, it.lx, it.ly, 2.6, { maxWidth: it.w }));
+    }
+    const ks = s.items.map(it => it.k), range = ks.length > 1 ? `LAYERS ${ks[0]}–${ks.at(-1)}` : ks[0] ? `LAYER ${ks[0]}` : 'BASE';
+    notes.push(...vectorText(`${title} · LAYER-CUT KIT`, M, M + 5, 5, { maxWidth: PW - 2 * M }));
+    notes.push(...vectorText(`SHEET ${i + 1} OF ${sheets.length} · ${range} · 1:${scale} · ${t} MM CARD`, M, M + 12, 2.6, { maxWidth: PW - 2 * M - 60 }));
+    // A 50 mm bar to check the print came out at true size
+    const bx = PW - M - 50, by = M + 12;
+    notes.push([[bx, by], [bx + 50, by]], [[bx, by - 1.5], [bx, by + 1.5]], [[bx + 50, by - 1.5], [bx + 50, by + 1.5]]);
+    notes.push(...vectorText('50 MM', bx + 25, by - 2, 2.2, { align: 'center' }));
+    notes.push(...vectorText('MAP DATA FROM OPENSTREETMAP CONTRIBUTORS', M, PH - M + 4, 2.2, { maxWidth: PW - 2 * M }));
+    const layer = (id, name, ink, lines, w) => `<g id="${id}" inkscape:groupmode="layer" inkscape:label="${name}" fill="none" stroke="${ink}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${optimizePaths(lines).map(l => `<path d="${d(l)}"/>`).join('')}</g>`;
+    const pieces = s.items.reduce((n, it) => n + (it.k ? it.pieces : 1), 0);
+    const label = esc(`Layer-cut kit for ${state.name}, sheet ${i + 1} of ${sheets.length}: ${range.toLowerCase().replace('–', ' to ')}, ${pieces} ${pieces === 1 ? 'piece' : 'pieces'} to cut`);
+    s.range = range; s.pieces = pieces;
+    s.svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${PW}mm" height="${PH}mm" viewBox="0 0 ${PW} ${PH}" role="img" aria-label="${label}">`
+      + layer('cut', '1 cut', INK.cut, cut, .25) + layer('score', '2 score', INK.score, score, .2) + layer('notes', '3 notes (print only)', INK.note, notes, .22) + '</svg>';
+  });
+  KIT.sheets = sheets;
+  KIT.facts = `1:${scale}, so the block is ${F.toFixed(0)} mm across. One ${t} mm layer is ${step.toFixed(1)} m of building (heights ×${state.hx.toFixed(1)}). ${top} ${top === 1 ? 'layer' : 'layers'}, ${total} pieces on ${sheets.length} A4 ${sheets.length === 1 ? 'sheet' : 'sheets'}; the model stands ${height.toFixed(0)} mm tall.${capped ? ` Towers taller than ${(KIT.maxLayers * step).toFixed(0)} m stop at layer ${KIT.maxLayers}; thicker card or a lower height setting keeps them whole.` : ''}`;
+  renderKit(sheets);
+}
+function renderKit(sheets) {
+  const box = $('sheets'); box.replaceChildren();
+  $('kprint').disabled = !sheets?.length;
+  if (!sheets) { $('kfacts').textContent = 'The kit appears once a place has loaded.'; return; }
+  $('kfacts').textContent = KIT.facts;
+  sheets.forEach((s, i) => {
+    const fig = document.createElement('figure'), paper = document.createElement('div'), cap = document.createElement('figcaption');
+    paper.className = 'sheet frame'; paper.innerHTML = s.svg;
+    const txt = document.createElement('span'); txt.textContent = `Sheet ${i + 1} · ${s.range.toLowerCase().replace(/^./, c => c.toUpperCase())}`;
+    const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'Save SVG';
+    btn.setAttribute('aria-label', `Save sheet ${i + 1} as SVG`);
+    btn.onclick = () => {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([s.svg], { type: 'image/svg+xml' }));
+      a.download = `diorama-kit-${slug(state.name)}-sheet-${i + 1}.svg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    };
+    cap.append(txt, btn); fig.append(paper, cap); box.append(fig);
+  });
+}
+// Rebuild after the place, height or card changes settle; tracing a tall block takes a moment
+const kitSoon = () => { clearTimeout(KIT.timer); KIT.timer = setTimeout(buildKit, 250); };
+$('thick').onchange = kitSoon;
+const preparePrint = () => { $('kitprint').innerHTML = KIT.sheets.map(s => s.svg).join(''); };
+addEventListener('beforeprint', preparePrint);
+addEventListener('afterprint', () => $('kitprint').replaceChildren());
+$('kprint').onclick = () => { preparePrint(); print(); };
 
 // Start: place from the URL hash if valid (supports both #lat,lon,R,name and #lat=&lon=&r=&n=), otherwise the first preset
 function applyHash(fallback) {
