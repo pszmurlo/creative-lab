@@ -643,8 +643,10 @@ function rdp(pts, eps) {
 function buildPlot() {
   const dta = state.data, sc = current?.sc;
   if (!dta || !sc) { PLOT.svg = ''; $('plotprev').replaceChildren(); $('psave').disabled = $('pprint').disabled = true; $('pfacts').textContent = 'The plot appears once the block has its score.'; return; }
-  const [PW, PH] = PLOT.papers[PLOT.paper], M = PW * .085, R = dta.R, Wm = PW - 2 * M;
-  const ox = M, oy = M + PW * .1, k = Wm / (2 * R), scale = Math.round(2 * R * 1000 / Wm / 50) * 50;
+  // A round map scale that fits the sheet, so the scale printed on it is the true one
+  const [PW, PH] = PLOT.papers[PLOT.paper], M = PW * .085, R = dta.R;
+  const scale = [500, 750, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000].find(v => 2 * R * 1000 / v <= PW - 2 * M) || 5000, Wm = 2 * R * 1000 / scale;
+  const ox = (PW - Wm) / 2, oy = M + PW * .1, k = Wm / (2 * R);
   const P = ([x, y]) => [ox + (x + R) * k, oy + (R - y) * k];
   const pen1 = [], pen2 = [], notes = [];
 
@@ -718,21 +720,22 @@ function buildPlot() {
   // Title and the facts, in single-stroke letters; names the lettering can't draw fall back to coordinates
   const nameOk = state.name.trim() && [...state.name].every(c => /\s/.test(c) || _resolveGlyph(c));
   const where = `${Math.abs(state.lat).toFixed(4)}°${state.lat >= 0 ? 'N' : 'S'} ${Math.abs(state.lon).toFixed(4)}°${state.lon >= 0 ? 'E' : 'W'}`;
-  notes.push(...vectorText(nameOk ? state.name.toUpperCase() : where, M, M + PW * .055, PW * .04, { maxWidth: Wm }));
-  notes.push(...vectorText(`CITY SCORE · ${SWEEP_TITLES[state.sweep].toUpperCase()} · ${SCALES[state.scale].label.toUpperCase()} · ${state.len} S`, M, M + PW * .078, 2.6, { maxWidth: Wm }));
+  notes.push(...vectorText(nameOk ? state.name.toUpperCase() : where, ox, M + PW * .055, PW * .04, { maxWidth: Wm }));
+  notes.push(...vectorText(`CITY SCORE · ${SWEEP_TITLES[state.sweep].toUpperCase()} · ${SCALES[state.scale].label.toUpperCase()} · ${state.len} S`, ox, M + PW * .078, 2.6, { maxWidth: Wm }));
   const foot = `${nameOk ? where + ' · ' : ''}${R * 2} M ACROSS · 1:${scale} · ${ring.size} BUILDINGS RING · ${sc.ticks.length} ROAD TICKS`;
-  notes.push(...vectorText(foot, M, ay + 14, 2.4, { maxWidth: Wm }));
-  notes.push(...vectorText('MAP DATA FROM OPENSTREETMAP CONTRIBUTORS', M, PH - M, 2.2, { maxWidth: Wm }));
+  notes.push(...vectorText(foot, ox, ay + 14, 2.4, { maxWidth: Wm }));
+  notes.push(...vectorText('MAP DATA FROM OPENSTREETMAP CONTRIBUTORS', ox, PH - M, 2.2, { maxWidth: Wm }));
 
   const layer = (id, name, ink, lines, w) => `<g id="${id}" inkscape:groupmode="layer" inkscape:label="${name}" fill="none" stroke="${ink}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${optimizePaths(lines).map(l => `<path d="${d(l)}"/>`).join('')}</g>`;
   const label = escXml(`Plotted score of ${state.name}: ${GRID + 1} playhead lines ${state.sweep === 'ripple' ? 'in rings from the centre' : SWEEP_TITLES[state.sweep].toLowerCase()}, trembling over ${ring.size} buildings that ring, over a ${state.len} second timeline`);
   const head = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" `;
-  const body = `viewBox="0 0 ${PW} ${PH}" role="img" aria-label="${label}"><rect width="${PW}" height="${PH}" fill="#fff"/>`
+  const body = `viewBox="0 0 ${PW} ${PH}" role="img" aria-label="${label}">`
     + layer('pen1', '1 block', '#111', pen1, .2) + layer('pen2', '2 sweep', '#e8341c', pen2, .3) + layer('pen3', '3 lettering', '#111', notes, .22) + '</svg>';
   PLOT.svg = `${head}width="${PW}mm" height="${PH}mm" ${body}`;
   $('plotprev').innerHTML = `${head}${body}`;
   $('psave').disabled = $('pprint').disabled = false;
-  $('pfacts').textContent = `${PLOT.paper} portrait at 1:${scale}: ${GRID + 1} sweep lines tremble over the ${ring.size} buildings that ring. Pen 1 black for the block and lettering, pen 2 red for the sweep.`;
+  $('pfacts').textContent = (ring.size ? `${PLOT.paper} portrait at 1:${scale}: ${GRID + 1} sweep lines tremble over the ${ring.size} buildings that ring.`
+    : `${PLOT.paper} portrait at 1:${scale}. No building rings here, so the ${GRID + 1} sweep lines stay straight.`) + ' Pen 1 black for the block and lettering, pen 2 red for the sweep.';
 }
 $('ppaper').onchange = e => { PLOT.paper = e.target.value; buildPlot(); };
 $('psave').onclick = () => {
