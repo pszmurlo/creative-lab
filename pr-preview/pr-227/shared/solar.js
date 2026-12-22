@@ -1,4 +1,4 @@
-// Sun position for pages that draw the sun: Paper Sundial and Morning Slip.
+// Sun position for pages that draw the sun: Paper Sundial, Morning Slip and The Bench (shared/bench.js, which also loads it in Node tests).
 // Spencer (1971) declination and equation of time, accurate to a minute or so, which is all paper can show.
 (() => {
   const RAD = Math.PI / 180, DEG = 180 / Math.PI;
@@ -31,5 +31,7 @@
     const half = Math.acos(cosH) * DEG * 4;
     return { rise: noon - half, set: noon + half, noon, noonAlt, length: 2 * half, polar: null };
   }
-  window.Solar = { ephemeris, solarPos, sunTimes };
+  const api = { ephemeris, solarPos, sunTimes };
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else window.Solar = api;
 })();

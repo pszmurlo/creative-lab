@@ -126,6 +126,11 @@
   .inv { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3mm 2.5mm; align-content: start; }
   .inv .part img { width: 20mm; height: 20mm; }
   .inv-note { font-size: 9pt; color: #57544f; margin: auto 0 6mm; }
+  /* 1:1 footprint: the SVG is sized in mm, so it prints at true stud pitch */
+  .fp-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 6mm; margin-bottom: 2mm; }
+  .fp-head h2 { margin: 0; }
+  .fp-note { font-size: 8.5pt; line-height: 1.35; color: #3a3833; margin: 0 0 3mm; }
+  .fp-map { display: block; margin: 0 auto; }
 
   @page { size: A4 portrait; margin: 0; }
   @media print {
@@ -1081,6 +1086,77 @@
     return out;
   }
 
+  /* ---------- 1:1 footprint: the base layer and building outlines at true 8 mm stud pitch ---------- */
+  const STUD_MM = 8, FP_MAX_COLS = 22, FP_MAX_ROWS = 27;
+  const rowName = i => i < 26 ? String.fromCharCode(65 + i) : String.fromCharCode(64 + Math.floor(i / 26)) + String.fromCharCode(65 + i % 26);
+  function footprintPages(m) {
+    const W = m.w, D = m.d;
+    // Height in bricks per stud, from the tallest wall brick standing on it
+    const H = Array.from({ length: D }, () => new Uint8Array(W)), base = [];
+    for (const b of m.bricks) {
+      if (b.z === 0) { base.push(b); continue; }
+      if (b.kind !== 'brick') continue;
+      const courses = Math.floor((b.z - 1) / 3) + 1;
+      for (let y = b.y; y < b.y + b.d; y++) for (let x = b.x; x < b.x + b.w; x++) if (y < D && x < W && courses > H[y][x]) H[y][x] = courses;
+    }
+    // Trees are 1×1 tree-coloured bricks on park plates, not buildings
+    const pal = PALETTES[state.palette], baseC = Array.from({ length: D }, () => Array(W).fill(null));
+    for (const b of base) for (let y = b.y; y < b.y + b.d; y++) for (let x = b.x; x < b.x + b.w; x++) if (y < D && x < W) baseC[y][x] = b.c;
+    for (const b of m.bricks) if (pal && b.z === 1 && b.w === 1 && b.d === 1 && b.kind === 'brick' && b.c === pal.tree && baseC[b.y]?.[b.x] === pal.green && H[b.y][b.x] === 1) H[b.y][b.x] = 0;
+    // One height label per connected area of equal height, at its cell nearest the area's centre
+    const seen = Array.from({ length: D }, () => new Uint8Array(W)), labels = [];
+    for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) {
+      if (!H[y][x] || seen[y][x]) continue;
+      const h = H[y][x], cells = [], q = [[x, y]]; seen[y][x] = 1;
+      while (q.length) {
+        const [cx, cy] = q.pop(); cells.push([cx, cy]);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = cx + dx, ny = cy + dy;
+          if (nx >= 0 && ny >= 0 && nx < W && ny < D && !seen[ny][nx] && H[ny][nx] === h) { seen[ny][nx] = 1; q.push([nx, ny]); }
+        }
+      }
+      const mx = cells.reduce((a, c) => a + c[0], 0) / cells.length, my = cells.reduce((a, c) => a + c[1], 0) / cells.length;
+      const [lx, ly] = cells.reduce((best, c) => Math.hypot(c[0] - mx, c[1] - my) < Math.hypot(best[0] - mx, best[1] - my) ? c : best);
+      labels.push({ x: lx, y: ly, h });
+    }
+    const nc = Math.ceil(W / FP_MAX_COLS), nr = Math.ceil(D / FP_MAX_ROWS), cw = Math.ceil(W / nc), rh = Math.ceil(D / nr);
+    const pages = [], S = STUD_MM, G = 7; // G: gutter for the column numbers and row letters
+    const bar = `<svg width="56mm" height="7mm" viewBox="0 0 56 7" aria-label="50 millimetre check bar"><path d="M1 3.5h50M1 1v5M11 2v3M21 2v3M31 2v3M41 2v3M51 1v5" stroke="#111" stroke-width=".35" fill="none"/><text x="53" y="4.6" font-size="2.6" font-family="Space Mono, monospace" font-weight="700">50</text></svg>`;
+    for (let tr = 0; tr < nr; tr++) for (let tc = 0; tc < nc; tc++) {
+      const x0 = tc * cw, y0 = tr * rh, x1 = Math.min(W, x0 + cw), y1 = Math.min(D, y0 + rh), tw = (x1 - x0) * S, th = (y1 - y0) * S;
+      const X = x => G + (x - x0) * S, Y = y => G + (y - y0) * S;
+      let body = '';
+      for (const b of base) {
+        const bx0 = Math.max(b.x, x0), by0 = Math.max(b.y, y0), bx1 = Math.min(b.x + b.w, x1), by1 = Math.min(b.y + b.d, y1);
+        if (bx0 >= bx1 || by0 >= by1) continue;
+        body += `<rect x="${X(bx0)}" y="${Y(by0)}" width="${(bx1 - bx0) * S}" height="${(by1 - by0) * S}" fill="${COLORS[b.c][1]}" fill-opacity=".42" stroke="#57544f" stroke-width=".25"/>`;
+        if (b.kind === 'plate') for (let y = by0; y < by1; y++) for (let x = bx0; x < bx1; x++) body += `<circle cx="${X(x) + S / 2}" cy="${Y(y) + S / 2}" r="2.4" fill="none" stroke="#111" stroke-opacity=".35" stroke-width=".18"/>`;
+      }
+      // Building outlines: every stud edge with a different height on either side
+      let d = '';
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+        const h = H[y][x];
+        if (x === x0 ? h : h !== H[y][x - 1]) d += `M${X(x)} ${Y(y)}v${S}`;
+        if (x === x1 - 1 && h) d += `M${X(x1)} ${Y(y)}v${S}`;
+        if (y === y0 ? h : h !== H[y - 1][x]) d += `M${X(x)} ${Y(y)}h${S}`;
+        if (y === y1 - 1 && h) d += `M${X(x)} ${Y(y1)}h${S}`;
+      }
+      body += `<path d="${d}" fill="none" stroke="#111" stroke-width=".7" stroke-linecap="square"/>`;
+      for (const l of labels) if (l.x >= x0 && l.x < x1 && l.y >= y0 && l.y < y1)
+        body += `<text x="${X(l.x) + S / 2}" y="${Y(l.y) + S / 2 + 1.2}" text-anchor="middle" font-size="3.4" font-weight="700" font-family="Space Mono, monospace" fill="#111" stroke="#fff" stroke-width=".9" paint-order="stroke">${l.h}</text>`;
+      // Rulers: column numbers along the top, row letters down the left, so neighbouring sheets line up
+      let ruler = '';
+      for (let x = x0; x < x1; x++) ruler += `<text x="${X(x) + S / 2}" y="${G - 2}" text-anchor="middle" font-size="2.6" font-family="Space Mono, monospace" fill="#57544f">${x + 1}</text>`;
+      for (let y = y0; y < y1; y++) ruler += `<text x="${G - 1.5}" y="${Y(y) + S / 2 + .9}" text-anchor="end" font-size="2.6" font-family="Space Mono, monospace" fill="#57544f">${rowName(y)}</text>`;
+      const north = `<path d="M${G / 2 - 1.6} ${G - 1.6}l1.6 -3.6l1.6 3.6" fill="none" stroke="#ff3b1f" stroke-width=".5"><title>North</title></path>`;
+      const svg = `<svg class="fp-map" width="${tw + G + 1}mm" height="${th + G + 1}mm" viewBox="0 0 ${tw + G + 1} ${th + G + 1}" role="img" aria-label="Footprint at actual size, columns ${x0 + 1} to ${x1}, rows ${rowName(y0)} to ${rowName(y1 - 1)}, north up">${body}${ruler}${north}<rect x="${G}" y="${G}" width="${tw}" height="${th}" fill="none" stroke="#111" stroke-width=".4"/></svg>`;
+      const next = [tc < nc - 1 && `column ${x1 + 1} to the right`, tr < nr - 1 && `row ${rowName(y1)} below`].filter(Boolean);
+      pages.push({ svg, bar, join: next.length ? `it against the sheets with ${next.join(' and ')}` : 'it against the sheets before it', n: pages.length + 1 });
+    }
+    pages.forEach(p => { p.of = pages.length; });
+    return pages;
+  }
+
   function ensureBooklet() {
     if (!state.model || !state.bookletDirty || rooms()) return; // Rooms use brick-room/booklet.html
     const m = state.model;
@@ -1124,7 +1200,17 @@
       </section>`);
     }
 
-    // 3. Step-by-step build pages
+    // 3. 1:1 footprint baseplate, tiled over as many pages as it needs
+    for (const pg of footprintPages(m)) {
+      html.push(`<section class="page">
+        <div class="fp-head"><h2>Footprint 1:1${pg.of > 1 ? ` (${pg.n}/${pg.of})` : ''}</h2>${pg.bar}</div>
+        <p class="fp-note">Print at 100% (actual size): each square is one stud, 8 mm. Colours show the base layer and its parts; bold outlines are buildings, with their height in bricks. Lay the base parts straight onto it${pg.of > 1 ? `, after trimming each sheet on its outer line and butting ${pg.join}` : ''}.</p>
+        ${pg.svg}
+        ${foot(`${m.name} · Footprint 1:1${pg.of > 1 ? ` · sheet ${pg.n}/${pg.of}` : ''}`, pageNo++)}
+      </section>`);
+    }
+
+    // 4. Step-by-step build pages
     const before = new Set();
     bSteps.forEach(st => {
       const now = new Set(st.parts);

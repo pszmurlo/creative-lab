@@ -21,6 +21,8 @@
   .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   label { display: grid; gap: 5px; font-size: 12px; }
   input { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; }
+  /* lab.css leaves date and time fields to the browser; these match its text fields */
+  input:is([type=date], [type=time]) { font: var(--fs-md) var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); border-radius: 0; padding: 8px 10px; }
   button { min-height: 44px; }
   .controls p { margin: 0; }
   .controls h2 { margin: 8px 0 0; }
@@ -45,7 +47,7 @@
   <div class="layout">
     <div>
       <div class="frame"><div class="sheet"><svg id="preview" viewBox="-88 -88 176 176" role="img" aria-labelledby="preview-title preview-desc"><title id="preview-title">Assembled star wheel</title><desc id="preview-desc"></desc><g id="art"></g></svg></div></div>
-      <p class="note">The dots are real bright stars; larger dots are brighter. The bridge holds the pivot and hides a narrow strip of sky.</p>
+      <p class="note">The dots are real stars, larger when brighter, and the lines join them into constellations. The wheel is shown as you hold it to face the midday side of the sky. The bridge holds the pivot and hides a narrow strip of sky.</p>
     </div>
     <div class="controls">
       <h2 class="lbl">Your sky</h2>
@@ -65,12 +67,13 @@
       <p>Print both pages at 100%, without “fit to page”. Check the 50 mm line. Cut out the disc, mask and both window halves; leave the bridge intact. Pierce the centres and join with a loose paper fastener, mask on top.</p>
       <p>Turn the date on the disc to your local clock time on the mask. Long ticks mark the first of each month; month names sit halfway between. Hold the wheel overhead and turn it until the direction you face is at the bottom. The window shows the sky above you; the rim of the window is the horizon.</p>
       <p class="note">Approximate naked-eye sky, not a navigation instrument. The annual date scale is within about a day; the J2000 positions omit precession and proper motion. Refraction, planets and the Sun are not shown.</p>
-      <p class="credit">Stars: Hoffleit &amp; Warren, <a href="https://cdsarc.cds.unistra.fr/viz-bin/cat/V/50">Bright Star Catalogue, fifth revised edition</a> (1991), J2000 positions, magnitude 4.5 or brighter. NASA/HEASARC archive data are <a href="https://heasarc.gsfc.nasa.gov/docs/heasarc/data_policy.html">freely available for use</a>.</p>
+      <p class="credit">Stars: Hoffleit &amp; Warren, <a href="https://cdsarc.cds.unistra.fr/viz-bin/cat/V/50">Bright Star Catalogue, fifth revised edition</a> (1991), J2000 positions, magnitude 4.5 or brighter. NASA/HEASARC archive data are <a href="https://heasarc.gsfc.nasa.gov/docs/heasarc/data_policy.html">freely available for use</a>. Constellation figures: <a href="https://github.com/ofrohn/d3-celestial">d3-celestial</a>, © 2015 Olaf Frohn, BSD 3-Clause.</p>
     </div>
   </div>
 </main>
 <div id="print-sheet"></div>
 <script src="stars.js"></script>
+<script src="figures.js"></script>
 <script src="sky.js"></script>
 </body>
 </html>

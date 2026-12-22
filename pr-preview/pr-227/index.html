@@ -6,6 +6,7 @@
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
 <title>Creative Lab</title>
+<link rel="preload" href="fonts/anton-400-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="lab.css">
 <style>
@@ -48,11 +49,61 @@
   .count { font-size: 12px; color: var(--dim); margin: 0; flex-basis: 100%; }
   .empty { color: var(--dim); margin: 0; padding: 18px 0; border-bottom: 1px solid var(--line); }
 
+  /* The table: every piece's output in 3D under Szczecin's sun (table/table.js). Shown only where WebGL2 works; the list is the gallery either way */
+  #table, .hour, .credit { display: none; }
+  .has-table { --deep: min(56vw, max(560px, 100svh - 130px)); }
+  .has-table #table { display: block; position: relative; content-visibility: auto; contain-intrinsic-size: auto none auto var(--deep); }
+  #table canvas { display: block; width: 100%; height: var(--deep); opacity: 0; }
+  .table-ready #table canvas { opacity: 1; transition: opacity .6s; }
+  #table nav { position: absolute; inset: 0; }
+  #table a { position: absolute; color: inherit; text-decoration: none; }
+  #table a:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; z-index: 2; }
+  #table a span { position: absolute; left: 50%; bottom: calc(100% + 4px); translate: -50% 0; padding: 6px 10px; background: var(--fg); color: var(--bg);
+         font: 12px/1.2 var(--mono); white-space: nowrap; opacity: 0; pointer-events: none; }
+  #table a.start span { left: 0; translate: 0 0; }
+  #table a.end span { left: auto; right: 0; translate: 0 0; }
+  #table a:focus-visible span { opacity: 1; }
+  @media (hover: hover) and (pointer: fine) { #table a:hover { z-index: 2; } #table a:hover span { opacity: 1; } }
+  .has-table .wrap { padding-top: 0; }
+  /* The printed title holds the place until the card letters stand on it, and stays for everyone who can't see the picture */
+  .has-table h1 { position: absolute; top: calc(var(--deep) * .07); left: calc(50% - var(--deep) * .81); font-size: calc(var(--deep) * .307); line-height: 1; margin: 0; white-space: nowrap; pointer-events: none; }
+  .has-table h1 br { display: none; }
+  .table-ready h1 { opacity: 0; transition: opacity .6s; }
+  .has-table .hour { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; margin: 0 0 24px; }
+  .hour input { flex: 1 1 120px; min-width: 0; min-block-size: 44px; accent-color: var(--acc); }
+  .hour p { flex-basis: 100%; min-height: 1lh; margin: 0; color: var(--dim); font-size: 13px; }
+  .hour b { color: var(--fg); }
+  .has-table .credit { display: block; font-size: 11px; color: var(--dim); margin: 24px 0 0; }
+  @media (max-width: 860px) { .hour p { min-height: 3lh; } } /* the sentence changes length with the hour; the list below shouldn't move */
+  @media (max-width: 699px) {
+    .has-table { --deep: 250vw; }
+    .has-table h1 { top: 16vw; left: 13.7vw; font-size: 21.6vw; line-height: .85; }
+    .has-table h1 br { display: inline; }
+  }
 </style>
+<script>
+  // Decide before first paint, so the page never jumps: the table needs a real WebGL2 GPU, and stays out of the way of people saving data
+  (function () {
+    var gl = !(navigator.connection && navigator.connection.saveData) && document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true });
+    if (!gl) return;
+    var lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+    document.documentElement.classList.add('has-table');
+  })();
+</script>
 </head>
 <body>
+<div id="table">
+  <canvas aria-hidden="true"></canvas>
+  <nav aria-label="Pieces on the table"></nav>
+</div>
 <main class="wrap">
-  <h1>Creative<br>Lab<span>.</span></h1>
+  <h1>Creative <br>Lab<span>.</span></h1>
+  <div class="hour">
+    <label for="hour">Time of day</label>
+    <input id="hour" type="range" min="0" max="1439" step="1" value="720">
+    <button id="hour-now" type="button">Now</button>
+    <p id="sun-says"></p>
+  </div>
   <p class="lede">Small and bigger experiments for the fun of making things. Ideas start from posts I bookmark on X.</p>
 <!-- hidden until the script below wires it up: without JS the page is just the gallery -->
 <div class="lab-tools" role="search" hidden>
@@ -67,10 +118,20 @@
 </div>
   <ol>
     <li><a href="night-sky/index.html">
-      <span class="no">32</span>
+      <span class="no">34</span>
       <img class="thumb" src="thumbs/night-sky.webp" width="256" height="160" alt="" loading="lazy" decoding="async">
       <span><span class="name">Night-Sky Planisphere</span><span class="desc">Print a star wheel for your latitude, turn the date to the hour, and hold the sky in your hands.</span></span>
       <span class="tag">stars · paper</span></a></li>
+    <li><a href="bent-light/index.html">
+      <span class="no">33</span>
+      <img class="thumb" src="thumbs/bent-light.webp" width="256" height="160" alt="" loading="lazy" decoding="async">
+      <span><span class="name">Bent Light</span><span class="desc">Turn a photo into a clear lens for a 3D printer. There is no picture in it, until the sun shines through.</span></span>
+      <span class="tag">optics · 3D print</span></a></li>
+    <li><a href="paper-automaton/index.html">
+      <span class="no">32</span>
+      <img class="thumb" src="thumbs/paper-automaton.webp" width="256" height="160" alt="" loading="lazy" decoding="async">
+      <span><span class="name">Paper Automaton</span><span class="desc">Pick a motion and shape the cam, then print one sheet that builds a crank-turned paper figure that waves, nods or flaps.</span></span>
+      <span class="tag">paper · mechanism</span></a></li>
     <li><a href="morphogenesis/index.html">
       <span class="no">31</span>
       <img class="thumb" src="thumbs/morphogenesis.webp" width="256" height="160" alt="" loading="lazy" decoding="async">
@@ -144,12 +205,12 @@
     <li><a href="zine/index.html">
       <span class="no">16</span>
       <img class="thumb" src="thumbs/zine.webp" width="256" height="160" alt="" loading="lazy" decoding="async">
-      <span><span class="name">Bookmark Zine</span><span class="desc">Six X bookmarks as an eight-page zine: one sheet, one cut, folded by hand. Pages set by the Poster Machine.</span></span>
+      <span><span class="name">Bookmark Zine</span><span class="desc">Six X bookmarks as an eight-page zine: one sheet, one cut, folded by hand. Pages set by the Poster Machine, with an optional scanimated cover that counts through the issue under a striped mask.</span></span>
       <span class="tag">print · zine</span></a></li>
     <li><a href="light-brush/index.html">
       <span class="no">15</span>
       <img class="thumb" src="thumbs/light-brush.webp" width="256" height="160" alt="" loading="lazy" decoding="async">
-      <span><span class="name">Light Brush</span><span class="desc">Paint text, parking arcs or images in the air: the phone plays them slice by slice during a long exposure.</span></span>
+      <span><span class="name">Light Brush</span><span class="desc">Paint text, parking arcs or images in the air: the phone plays them slice by slice during a long exposure, and a companion pen plot draws the same sweep in ink.</span></span>
       <span class="tag">light · photo</span></a></li>
     <li><a href="morning-slip/index.html">
       <span class="no">13</span>
@@ -159,7 +220,7 @@
     <li><a href="city-score/index.html">
       <span class="no">11</span>
       <img class="thumb" src="thumbs/city-score.webp" width="256" height="160" alt="" loading="lazy" decoding="async">
-      <span><span class="name">City Score</span><span class="desc">A city block played as music: buildings ring as a playhead sweeps the map. Loops live, saves WAV or MIDI.</span></span>
+      <span><span class="name">City Score</span><span class="desc">A city block played as music: buildings ring as a playhead sweeps the map. Loops live, saves WAV or MIDI, and plots the score.</span></span>
       <span class="tag">maps · audio</span></a></li>
     <li><a href="moodboard/index.html">
       <span class="no">10</span>
@@ -174,22 +235,22 @@
     <li><a href="parking/index.html">
       <span class="no">08</span>
       <img class="thumb" src="thumbs/parking.webp" width="256" height="160" alt="" loading="lazy" decoding="async">
-      <span><span class="name">Perfect Parking</span><span class="desc">Simulated parallel-parking sweeps as pen-plotter drawings, three layouts, layered SVG in millimetres.</span></span>
+      <span><span class="name">Perfect Parking</span><span class="desc">Simulated parallel-parking sweeps as pen-plotter drawings, plus a toy-scale stencil to park a die-cast car on, layered SVG in millimetres.</span></span>
       <span class="tag">plotter · svg</span></a></li>
     <li><a href="tap/index.html">
       <span class="no">07</span>
       <img class="thumb" src="thumbs/tap.webp" width="256" height="160" alt="" loading="lazy" decoding="async">
-      <span><span class="name">Tap Log</span><span class="desc">NFC stickers around the house: tap to log a habit and open a playlist. Streaks, heatmaps, QR fallback.</span></span>
+      <span><span class="name">Tap Log</span><span class="desc">NFC stickers around the house: tap to log a habit and open a playlist. Streaks, heatmaps, and a printable sheet of 40 mm round stickers that cover the tag.</span></span>
       <span class="tag">nfc · habits</span></a></li>
     <li><a href="paintings/index.html">
       <span class="no">06</span>
       <img class="thumb" src="thumbs/paintings.webp" width="256" height="160" alt="" loading="lazy" decoding="async">
-      <span><span class="name">Painted Twin</span><span class="desc">Your photos matched to 650 public-domain paintings by composition, in the browser.</span></span>
+      <span><span class="name">Painted Twin</span><span class="desc">Your photos matched to 650 public-domain paintings by composition, in the browser, or take a commission: a sealed painting to find with your camera.</span></span>
       <span class="tag">images · matching</span></a></li>
     <li><a href="diorama/index.html">
       <span class="no">04</span>
       <img class="thumb" src="thumbs/diorama.webp" width="256" height="160" alt="" loading="lazy" decoding="async">
-      <span><span class="name">Street Diorama</span><span class="desc">Any place on Earth as an isometric block at real building heights, four print styles.</span></span>
+      <span><span class="name">Street Diorama</span><span class="desc">Any place on Earth as an isometric block at real building heights, four print styles, and a layer-cut card kit to build it.</span></span>
       <span class="tag">maps · canvas</span></a></li>
     <li><a href="poster-machine/index.html">
       <span class="no">02</span>
@@ -203,6 +264,7 @@
       <span class="tag">webcam · receipt</span></a></li>
   </ol>
   <p id="empty" class="empty" hidden>No experiments match.</p>
+  <p class="credit">On the table: city geometry © OpenStreetMap contributors (ODbL), paintings from The Met’s open-access collection, everything at true size.</p>
 </main>
 <script>
 (function () {
@@ -290,6 +352,9 @@
   apply();
   q.closest('.lab-tools').hidden = false;
 })();
+</script>
+<script type="module">
+  if (document.documentElement.classList.contains('has-table')) import('./table/table.js').catch(function (e) { console.warn(e); document.documentElement.classList.remove('has-table'); });
 </script>
 </body>
 </html>
