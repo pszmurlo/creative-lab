@@ -68,3 +68,15 @@ test('pickRadioVoice stays bounded and uses the chosen musical scale', () => {
   assert.ok(v.pan >= -1 && v.pan <= 1);
   assert.ok(v.cutoffHz >= 700);
 });
+
+test('building and road gates follow density and the street, step by step', () => {
+  const street = Radio.sampleSpatialScene(SAMPLE_BLOCK, 2, 0, new Map());
+  const park = Radio.sampleSpatialScene(SAMPLE_BLOCK, 115, 0, new Map());
+  assert.equal(Radio.roadTicks(street, 0), true);
+  assert.equal(Radio.roadTicks(street, 1), false);
+  assert.equal(Radio.roadTicks(park, 0), false);
+  const built = Radio.sampleSpatialScene(SAMPLE_BLOCK, -95, 5, new Map());
+  const count = density => Array.from({ length: 100 }, (_, i) => Radio.buildingRings(built, density, i)).filter(Boolean).length;
+  assert.deepEqual([count('calm'), count('balanced'), count('lively')], [55, 75, 92]);
+  assert.equal(Radio.buildingRings(park, 'lively', 0), false);
+});

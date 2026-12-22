@@ -100,6 +100,7 @@
       </div>
     </div>
     <p class="note" id="hint">Click or tap a building to pluck it. Drag along the sweep<span class="kbd-hint"> or use ← →</span> to scrub<span class="kbd-hint">; Enter plucks at the playhead</span>.</p>
+    <p class="note" id="radioHint" hidden>Drag or tap the map to move the listener<span class="kbd-hint">, or use the arrow keys (Shift for larger steps)</span>. Press Play to hear the block from where you stand.</p>
   </div>
 
   <div class="controls">
@@ -428,12 +429,19 @@ let plucks = [], playheadTime = -1, visRaf = 0;
 // The picture doubles as the playhead slider: its value is the playhead position in seconds
 let sliderText = '';
 function syncSlider(time) {
+  if (state.mode === 'radio') { // the same slider then reports where the listener stands
+    const x = Math.round(radio.x), y = Math.round(radio.y);
+    sliderText = `${Math.abs(x)} metres ${x < 0 ? 'west' : 'east'}, ${Math.abs(y)} metres ${y < 0 ? 'south' : 'north'} of the centre`;
+    cv.setAttribute('aria-valuemin', -state.R); cv.setAttribute('aria-valuemax', state.R);
+    cv.setAttribute('aria-valuenow', x); cv.setAttribute('aria-valuetext', sliderText);
+    return;
+  }
   const v = Math.max(0, Math.min(state.len, time));
   // Whole seconds while playing so a focused screen reader isn't flooded; tenths when scrubbing by hand
   const now = src && !ptr?.scrubbing ? String(Math.floor(v)) : v.toFixed(1), text = `${now} of ${state.len} seconds`;
   if (text === sliderText) return;
   sliderText = text;
-  cv.setAttribute('aria-valuemax', state.len); cv.setAttribute('aria-valuenow', now); cv.setAttribute('aria-valuetext', text);
+  cv.setAttribute('aria-valuemin', 0); cv.setAttribute('aria-valuemax', state.len); cv.setAttribute('aria-valuenow', now); cv.setAttribute('aria-valuetext', text);
 }
 function draw(time = playheadTime) {
   syncSlider(time);
@@ -534,7 +542,8 @@ function pluckNote(n, gainScale = 1) {
   } catch {}
 }
 async function rebuild() {
-  stop(); current = null; plucks = []; $('play').disabled = $('wav').disabled = $('mid').disabled = true;
+  stop(); current = null; plucks = []; $('wav').disabled = $('mid').disabled = true;
+  $('play').disabled = !radio.playing; // the radio plays on through a new scale or length, so it must stay stoppable
   buildPlot();
   if (!state.data) return;
   const id = ++buildId; status('Composing…', 'loading');
@@ -572,7 +581,7 @@ function startFrom(offset = 0) {
 function play() { startFrom(playheadTime >= 0 ? playheadTime : 0); }
 function stop() {
   if (src) { try { src.stop(); } catch {} src.disconnect(); src = null; }
-  cancelAnimationFrame(raf); $('play').setAttribute('aria-pressed', 'false');
+  cancelAnimationFrame(raf); $('play').setAttribute('aria-pressed', String(radio.playing));
   playheadTime = -1; lastScrubStep = -1; draw();
 }
 function currentScene() {
@@ -599,8 +608,7 @@ function triggerRadioStep() {
   const stepIdx = radio.step++;
 
   // Bounded pitched building voice
-  const prob = radio.density === 'calm' ? 0.55 : radio.density === 'lively' ? 0.92 : 0.75;
-  if (scene.buildingCount > 0 && ((stepIdx * 37) % 100) / 100 < prob) {
+  if (Radio.buildingRings(scene, radio.density, stepIdx)) {
     const v = Radio.pickRadioVoice(scene, sc, stepIdx);
     const t = actx.currentTime;
     const g = actx.createGain(), p = actx.createStereoPanner(), lp = actx.createBiquadFilter();
@@ -619,19 +627,26 @@ function triggerRadioStep() {
   }
 
   // Bounded road pulse tick
-  if (scene.roadProximity > 0.25 && stepIdx % 2 === 0 && radio.nodes.tickBuf) {
+  if (Radio.roadTicks(scene, stepIdx) && radio.nodes.tickBuf) {
     const t = actx.currentTime;
     const srcTick = actx.createBufferSource();
     srcTick.buffer = radio.nodes.tickBuf;
     const hp = actx.createBiquadFilter();
     hp.type = 'highpass';
-    hp.frequency.value = 3200 + scene.roadProximity * 3500;
+    hp.frequency.value = Radio.roadTickHz(scene);
     const g = actx.createGain();
     g.gain.value = 0.1 * scene.roadProximity * radio.gain;
     srcTick.connect(hp).connect(g).connect(liveBus);
     srcTick.onended = () => { try { srcTick.disconnect(); hp.disconnect(); g.disconnect(); } catch {} };
     srcTick.start(t);
   }
+}
+
+function roadTickBuffer(ac) {
+  const buf = ac.createBuffer(1, Math.ceil(ac.sampleRate * 0.04), ac.sampleRate), d = buf.getChannelData(0);
+  let seed = 11;
+  for (let i = 0; i < d.length; i++) d[i] = (((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1) * (1 - i / d.length) ** 3;
+  return buf;
 }
 
 function startRadio() {
@@ -658,10 +673,7 @@ function startRadio() {
   const wOsc2 = ac.createOscillator(); wOsc2.type = 'sine'; wOsc2.frequency.value = hz(rootMidi + 7); wOsc2.detune.value = -4;
   wOsc1.connect(waterBp); wOsc2.connect(waterBp);
 
-  const tickBuf = ac.createBuffer(1, Math.ceil(ac.sampleRate * 0.04), ac.sampleRate);
-  const td = tickBuf.getChannelData(0);
-  let seed = 11;
-  for (let i = 0; i < td.length; i++) td[i] = (((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1) * (1 - i / td.length) ** 3;
+  const tickBuf = roadTickBuffer(ac);
 
   for (const o of [pOsc1, pOsc2, wOsc1, wOsc2]) o.start();
   radio.nodes = { master, panner, parkGain, parkLp, waterGain, waterBp, oscs: [pOsc1, pOsc2, wOsc1, wOsc2], tickBuf };
@@ -716,13 +728,21 @@ async function renderRadioRoute(lenSec) {
     o.connect(waterBp); o.start(0); o.stop(lenSec + 0.8);
   }
 
+  // Same gates as the live mix, so the file keeps the density and the streets of the walk
+  const tickBuf = roadTickBuffer(ctx);
   for (let i = 0; i < steps; i++) {
     const t = i * stepSec;
     const [rx, ry] = Radio.interpolateRoute(radio.route, i / Math.max(1, steps - 1));
     const scene = Radio.sampleSpatialScene(state.data, rx, ry, radio.cache);
     parkGain.gain.linearRampToValueAtTime(0.08 * Math.min(1, scene.greenCoverage * 1.6 + 0.04), t + 0.04);
     waterGain.gain.linearRampToValueAtTime(0.07 * Math.min(1, scene.waterCoverage * 1.7 + 0.03), t + 0.04);
-    if (scene.buildingCount > 0) {
+    if (Radio.roadTicks(scene, i)) {
+      const tick = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), g = ctx.createGain();
+      tick.buffer = tickBuf; hp.type = 'highpass'; hp.frequency.value = Radio.roadTickHz(scene);
+      g.gain.value = 0.11 * scene.roadProximity; // live is 0.1 against 0.18 voices; here voices are 0.2
+      tick.connect(hp).connect(g).connect(bus); tick.start(t);
+    }
+    if (Radio.buildingRings(scene, radio.density, i)) {
       const v = Radio.pickRadioVoice(scene, sc, i);
       const g = ctx.createGain(), p = ctx.createStereoPanner(), lp = ctx.createBiquadFilter();
       p.pan.value = v.pan; lp.type = 'lowpass'; lp.frequency.value = v.cutoffHz;
@@ -769,12 +789,8 @@ function setMode(nextMode) {
     if (m === 'radio') {
       const scene = currentScene();
       $('cmeta').textContent = `World Radio · ${Radio.describeScene(scene)} · ${radio.route.length} route pts`;
-      $('hint').textContent = 'Drag or click the map, use arrow keys (Shift for larger steps), or the directional buttons to move the listener. Press Play to hear the live spatial mix.';
-      cv.setAttribute('aria-label', 'World Radio listener map');
     } else if (current) {
       $('cmeta').textContent = `${current.sc.notes.length} notes · ${current.sc.ticks.length} road ticks · ${state.len} s · ${SCALES[state.scale].label}`;
-      $('hint').innerHTML = 'Click or tap a building to pluck it. Drag along the sweep<span class="kbd-hint"> or use ← →</span> to scrub<span class="kbd-hint">; Enter plucks at the playhead</span>.';
-      cv.setAttribute('aria-label', 'Playhead');
     }
   }
   draw();
@@ -1098,7 +1114,7 @@ function parseHash(hashStr) {
       sweep: Object.hasOwn(SWEEPS, p.get('s')) ? p.get('s') : null,
       scale: Object.hasOwn(SCALES, p.get('k')) ? p.get('k') : null,
       len: LENGTHS.includes(l) ? l : null,
-      mode: p.get('m') === 'radio' ? 'radio' : null,
+      mode: p.get('m') === 'radio' ? 'radio' : 'score', // a Score link carries no m
     };
   }
   const parts = raw.split(',');
@@ -1109,7 +1125,7 @@ function parseHash(hashStr) {
   const rawName = parts.slice(3).join(',');
   const decoded = rawName ? safeDecode(rawName) : '';
   if (decoded === null) return null;
-  return { lat, lon, R: RADII.includes(r) ? r : 200, name: decoded.trim() || 'Somewhere', sweep: null, scale: null, len: null };
+  return { lat, lon, R: RADII.includes(r) ? r : 200, name: decoded.trim() || 'Somewhere', sweep: null, scale: null, len: null, mode: 'score' };
 }
 function updateBridge() {
   $('see3d').href = `../diorama/index.html#${state.lat.toFixed(5)},${state.lon.toFixed(5)},${state.R},${encodeURIComponent(state.name)}`;
@@ -1156,6 +1172,9 @@ function syncControls() {
   $('scale').value = state.scale; $('length').value = state.len; $('radius').value = state.R;
   cv.classList.toggle('sweep-sn', state.mode === 'score' && state.sweep === 'sn');
   cv.classList.toggle('radio-mode', state.mode === 'radio');
+  $('hint').hidden = state.mode === 'radio'; $('radioHint').hidden = state.mode !== 'radio';
+  cv.setAttribute('aria-describedby', state.mode === 'radio' ? 'mapdesc radioHint' : 'mapdesc hint');
+  cv.setAttribute('aria-label', state.mode === 'radio' ? 'World Radio listener map' : 'Playhead');
 }
 function persist() {
   const q = { lat: state.lat.toFixed(5), lon: state.lon.toFixed(5), r: state.R, n: state.name, s: state.sweep, k: state.scale, l: state.len };
