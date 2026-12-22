@@ -27,6 +27,9 @@ const W = 256, H = 160;
 // focus ('center', 'top' or 'left') for the 8:5 crop, and hide: overlays to leave out of the shot.
 const RECIPES = {
   'night-sky': { el: '#preview' },
+  // The rise into focus takes a moment, longer on a software renderer
+  'bent-light': { el: '#view', focus: 'top', wait: 9000 },
+  'paper-automaton': { el: '#stage' },
   'morphogenesis': { el: '#canvas', wait: 6000 },
   'sunprint': { setup: p => p.click('#sample'), el: '.stagewrap .sheet' },
   'impossible-group-photo': { el: '.paper-demo' },

@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>The Bench — Creative Lab</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px max(16px, 4vw) 72px; }
+  .stage-first { --side: 370px; }
+  h1 { font: 400 var(--h1-tool)/.85 var(--display); text-transform: uppercase; margin: 6px 0 10px; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); margin: 0 0 22px; font-size: 13px; max-width: 44ch; }
+
+  fieldset { border: 0; padding: 0; margin: 0 0 16px; }
+  fieldset legend { margin-bottom: 6px; }
+  button, .btn, .back, input[type="search"], input[type="number"], input[type="date"], input[type="time"] {
+    min-block-size: 44px; box-sizing: border-box;
+  }
+
+  .search-row { display: flex; gap: 6px; margin-bottom: 8px; }
+  .search-row input[type="search"] { flex: 1; min-width: 0; }
+  .results { display: grid; gap: 4px; margin: 0 0 10px; }
+  .results button { text-align: left; justify-content: flex-start; font-size: 11px; text-transform: none; letter-spacing: 0; }
+
+  .coords { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+  .zone-row { display: grid; gap: 4px; margin: 0 0 10px; }
+  .zone-row input { width: 100%; box-sizing: border-box; min-block-size: 44px; }
+  .zone-note { margin: 0 0 10px; font-size: 11px; color: var(--dim); }
+  .coords label { display: grid; gap: 4px; }
+  .coords input { width: 100%; }
+
+  .dt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .dt-grid label { display: grid; gap: 4px; }
+  .dt-grid input { width: 100%; font: var(--fs-md) var(--mono); color: var(--fg); background: var(--field); border: 2px solid var(--line); border-radius: 0; padding: 8px 10px; }
+
+  .slider-row { margin-bottom: 10px; }
+  .slider-row label { display: grid; gap: 4px; }
+  .slider-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .slider-head output { font-weight: 700; color: var(--fg); font-size: 11px; }
+  input[type="range"] { width: 100%; min-block-size: 44px; accent-color: var(--primary); cursor: pointer; }
+
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 8px; }
+  .status { margin: 8px 0 0; }
+
+  .dial-frame { background: var(--paper); color: #111; padding: 14px; }
+  .dial-frame svg { display: block; width: 100%; height: auto; }
+
+  .open-in { margin-top: 18px; }
+  .open-in h2 { margin: 0 0 8px; }
+  .piece-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
+  .piece-link {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    min-block-size: 44px; padding: 8px 12px; border: 2px solid var(--line);
+    text-decoration: none; font: 700 12px var(--mono); text-transform: uppercase; letter-spacing: .06em;
+  }
+  @media (hover: hover) and (pointer: fine) { .piece-link:hover { background: var(--fg); color: var(--bg); } }
+  .piece-badge { font-size: 10px; color: var(--dim); font-weight: 400; letter-spacing: .08em; }
+  @media (hover: hover) and (pointer: fine) { .piece-link:hover .piece-badge { color: var(--bg); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap stage-first">
+  <header class="intro">
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>The Bench<span>.</span></h1>
+    <p class="lede">One place, one time, one output. Set it here, or in Paper Sundial or Shadow Plotter, and the other open tabs follow. Pin a tab in its Bench bar to keep it as it is while you change the rest.</p>
+  </header>
+
+  <div class="stagewrap">
+    <div class="frame dial-frame" id="dialWrap"></div>
+
+    <section class="open-in" aria-labelledby="open-h">
+      <h2 class="lbl" id="open-h">Open in…</h2>
+      <div class="piece-links" id="pieceLinks">
+        <a class="piece-link" id="link-sundial" href="../paper-sundial/"><span>Paper Sundial</span><span class="piece-badge">live sync</span></a>
+        <a class="piece-link" id="link-shadow" href="../shadow-plotter/"><span>Shadow Plotter</span><span class="piece-badge">live sync</span></a>
+        <a class="piece-link" id="link-diorama" href="../diorama/"><span>Street Diorama</span><span class="piece-badge">place</span></a>
+        <a class="piece-link" id="link-city" href="../city-score/"><span>City Score</span><span class="piece-badge">place</span></a>
+        <a class="piece-link" id="link-brick" href="../brick-block/"><span>Brick Block</span><span class="piece-badge">place</span></a>
+      </div>
+    </section>
+
+    <p class="credit">Place search by <a href="https://nominatim.org">OpenStreetMap Nominatim</a>. Time zones and daylight saving from the IANA database built into your browser. Sun position from Spencer’s (1971) series. Context stays in your browser.</p>
+  </div>
+
+  <div class="controls">
+    <fieldset>
+      <legend class="lbl">Place</legend>
+      <form class="search-row" id="searchForm">
+        <label class="sr" for="q">Search city or landmark</label>
+        <input id="q" type="search" placeholder="Search city or landmark…" autocomplete="off">
+        <button type="submit">Search</button>
+      </form>
+      <div class="results" id="searchResults" hidden></div>
+      <div class="seg" id="cityPresets"></div>
+      <div class="coords">
+        <label class="lbl" for="lat">Lat °<input id="lat" type="number" min="-85" max="85" step="0.0001"></label>
+        <label class="lbl" for="lon">Lon °<input id="lon" type="number" min="-180" max="180" step="0.0001"></label>
+      </div>
+      <label class="lbl zone-row" for="tzIn">Time zone<input id="tzIn" list="zones" spellcheck="false" autocapitalize="none" autocorrect="off" aria-describedby="zoneNote"></label>
+      <p class="zone-note" id="zoneNote"></p>
+      <button type="button" id="geoBtn">My location</button>
+    </fieldset>
+
+    <fieldset>
+      <legend class="lbl">Date &amp; Time</legend>
+      <div class="dt-grid">
+        <label class="lbl" for="dateIn">Date<input id="dateIn" type="date"></label>
+        <label class="lbl" for="timeIn">Time<input id="timeIn" type="time"></label>
+      </div>
+      <div class="slider-row">
+        <label class="lbl" for="doySlider">
+          <span class="slider-head"><span>Day of year</span><output id="doyOut" for="doySlider"></output></span>
+          <input id="doySlider" type="range" min="1" max="365" step="1">
+        </label>
+      </div>
+      <div class="slider-row">
+        <label class="lbl" for="todSlider">
+          <span class="slider-head"><span>Time of day</span><output id="todOut" for="todSlider"></output></span>
+          <input id="todSlider" type="range" min="0" max="1439" step="1">
+        </label>
+      </div>
+      <div class="seg" id="timePresets"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend class="lbl">Output mode</legend>
+      <div class="seg" id="outputSeg"></div>
+    </fieldset>
+
+    <div class="actions">
+      <button type="button" class="primary" id="copyBtn">Copy link</button>
+      <button type="button" id="nowBtn">Reset to now</button>
+    </div>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+  </div>
+</main>
+
+<datalist id="zones"></datalist>
+<script src="../shared/solar.js"></script>
+<script src="../shared/bench.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const B = LabBench;
+  const ZONES = Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : [B.DEFAULTS.tz, 'UTC'];
+  $('zones').append(...ZONES.map(z => new Option(z.replace(/_/g, ' '), z)));
+
+  let activePreset = null;
+
+  function setStatus(msg, state) {
+    const el = $('status');
+    el.textContent = msg || '';
+    if (state) el.dataset.state = state;
+    else delete el.dataset.state;
+  }
+  const fmtCoord = (v, pos, neg) => `${Math.abs(v).toFixed(2)}°${v >= 0 ? pos : neg}`;
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pad = n => String(n).padStart(2, '0');
+  // Times and dates on the place's clock, from the browser's own formatter
+  const clockFmt = tz => new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const dateFmt = tz => new Intl.DateTimeFormat('en-GB', { timeZone: tz, month: 'short', day: 'numeric' });
+  const instant = () => B.resolveDate(B.get()).getTime();
+  const setAt = (ms, meta) => B.set({ at: new Date(ms).toISOString() }, meta);
+
+  function buildDialSVG(ctx, ms) {
+    const p = B.zonedParts(ms, ctx.tz);
+    const sun = B.sunAt(ctx, ms);
+    const day = B.sunDay(ctx, ms);
+    const clock = clockFmt(ctx.tz);
+    const dateStr = dateFmt(ctx.tz).format(ms), timeStr = clock.format(ms);
+
+    const W = 720, H = 380;
+    const padL = 56, padR = 24, padT = 54, padB = 72;
+    const pw = W - padL - padR, ph = H - padT - padB;
+    const xOf = m => padL + (m / 1440) * pw;
+    const yOf = alt => padT + ((90 - alt) / 180) * ph;
+    const hy = yOf(0);
+
+    // The sun's altitude through the place's day, on its own clock
+    const pts = [];
+    for (let m = 0; m <= 1440; m += 15) {
+      const t = B.zonedToInstant({ year: p.year, month: p.month, day: p.day, hour: 0, minute: m }, ctx.tz);
+      pts.push([xOf(m), yOf(B.sunAt(ctx, t).alt)]);
+    }
+    const pathD = pts.map((q, i) => `${i === 0 ? 'M' : 'L'}${q[0].toFixed(1)},${q[1].toFixed(1)}`).join(' ');
+    const cx = xOf(p.mins), cy = yOf(sun.alt);
+
+    let grid = '';
+    for (const a of [-60, -30, 30, 60]) {
+      const y = yOf(a).toFixed(1);
+      grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#111" stroke-opacity=".12" stroke-dasharray="3 4"/>`;
+      grid += `<text x="${padL - 8}" y="${Number(y) + 4}" text-anchor="end" font-family="Space Mono, monospace" font-size="10" fill="#57544f">${a}°</text>`;
+    }
+    for (const h of [0, 6, 12, 18, 24]) {
+      const x = xOf(h * 60).toFixed(1);
+      grid += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + ph}" stroke="#111" stroke-opacity=".12"/>`;
+      grid += `<text x="${x}" y="${padT + ph + 16}" text-anchor="middle" font-family="Space Mono, monospace" font-size="10" fill="#57544f">${pad(h)}:00</text>`;
+    }
+
+    const eotStr = `${sun.eot >= 0 ? '+' : '−'}${Math.abs(sun.eot).toFixed(1)}m`;
+    const riseStr = day.rise === null ? '—' : clock.format(day.rise);
+    const setStr = day.set === null ? '—' : clock.format(day.set);
+    const zoneStr = B.fmtOffset(p.offset);
+    const liveBadge = ctx.at ? 'SET TIME' : 'LIVE NOW';
+    const aria = `Sun over ${ctx.place} (${fmtCoord(ctx.lat, 'N', 'S')}, ${fmtCoord(ctx.lon, 'E', 'W')}) on ${dateStr} at ${timeStr} ${zoneStr}: altitude ${sun.alt.toFixed(1)} degrees, azimuth ${sun.az.toFixed(0)} degrees, daylight ${(day.length / 60).toFixed(1)} hours, sunrise ${riseStr}, sunset ${setStr}. Output ${ctx.output}.`;
+
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(aria)}">
+      <rect x="0" y="0" width="${W}" height="${H}" fill="#fbfaf6"/>
+      <text x="${padL}" y="26" font-family="Space Mono, monospace" font-size="12" font-weight="700" fill="#111">${esc(ctx.place.toUpperCase())} · ${fmtCoord(ctx.lat, 'N', 'S')} ${fmtCoord(ctx.lon, 'E', 'W')}</text>
+      <text x="${W - padR}" y="26" text-anchor="end" font-family="Space Mono, monospace" font-size="11" font-weight="700" fill="#c2210b">${liveBadge} · ${esc(ctx.output.toUpperCase())}</text>
+      <rect x="${padL}" y="${hy.toFixed(1)}" width="${pw}" height="${(padT + ph - hy).toFixed(1)}" fill="#111" fill-opacity=".05"/>
+      ${grid}
+      <line x1="${padL}" y1="${hy.toFixed(1)}" x2="${W - padR}" y2="${hy.toFixed(1)}" stroke="#111" stroke-width="1.5"/>
+      <text x="${padL - 8}" y="${(hy + 4).toFixed(1)}" text-anchor="end" font-family="Space Mono, monospace" font-size="10" font-weight="700" fill="#111">0°</text>
+      <path d="${pathD}" fill="none" stroke="#111" stroke-width="2.5"/>
+      <line x1="${cx.toFixed(1)}" y1="${padT}" x2="${cx.toFixed(1)}" y2="${padT + ph}" stroke="#c2210b" stroke-width="1.2" stroke-dasharray="4 3"/>
+      <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="7" fill="#c2210b" stroke="#fbfaf6" stroke-width="2"/>
+      <text x="${padL}" y="${H - 26}" font-family="Space Mono, monospace" font-size="11" fill="#111">${esc(dateStr)} · ${esc(timeStr)} ${esc(zoneStr)} · Alt ${sun.alt.toFixed(1)}° · Az ${sun.az.toFixed(0)}°</text>
+      <text x="${W - padR}" y="${H - 26}" text-anchor="end" font-family="Space Mono, monospace" font-size="11" fill="#57544f">Day ${(day.length / 60).toFixed(1)}h · Rise ${esc(riseStr)} · Set ${esc(setStr)} · EoT ${eotStr}</text>
+    </svg>`;
+  }
+
+  function updateLinks(ctx) {
+    $('link-sundial').href = B.toURL('../paper-sundial/', ctx);
+    $('link-shadow').href = B.toURL('../shadow-plotter/', ctx);
+    const latS = ctx.lat.toFixed(5), lonS = ctx.lon.toFixed(5);
+    $('link-diorama').href = '../diorama/#' + new URLSearchParams({ lat: latS, lon: lonS, r: 200, n: ctx.place });
+    $('link-city').href = '../city-score/#' + new URLSearchParams({ lat: latS, lon: lonS, r: 200, n: ctx.place });
+    $('link-brick').href = `../brick-block/#${ctx.lat.toFixed(4)},${ctx.lon.toFixed(4)},24,architectural`;
+  }
+
+  function render() {
+    const ctx = B.get(), ms = instant(), p = B.zonedParts(ms, ctx.tz);
+    $('lat').value = ctx.lat;
+    $('lon').value = ctx.lon;
+    if (document.activeElement !== $('tzIn')) $('tzIn').value = ctx.tz;
+    $('zoneNote').textContent = B.isFixedZone(ctx.tz)
+      ? `Clock: ${B.zoneLabel(ctx.tz, ms)}. Pick the place's own zone above if you know it.`
+      : `Clock: ${B.zoneLabel(ctx.tz, ms)}${p.offset > B.standardOffset(ctx.tz, ms) ? ', daylight saving' : ''}.`;
+    $('dateIn').value = `${p.year}-${pad(p.month)}-${pad(p.day)}`;
+    $('timeIn').value = `${pad(p.hour)}:${pad(p.minute)}`;
+    $('doySlider').max = new Date(Date.UTC(p.year, 1, 29)).getUTCDate() === 29 ? 366 : 365;
+    $('doySlider').value = p.doy;
+    $('todSlider').value = Math.floor(p.mins);
+    $('doyOut').textContent = `${dateFmt(ctx.tz).format(ms)} (#${p.doy})`;
+    $('todOut').textContent = clockFmt(ctx.tz).format(ms);
+    $('doySlider').setAttribute('aria-valuetext', $('doyOut').textContent);
+    $('todSlider').setAttribute('aria-valuetext', $('todOut').textContent);
+
+    $('cityPresets').querySelectorAll('button').forEach(b => {
+      const same = b.textContent === ctx.place && Math.abs(Number(b.dataset.lat) - ctx.lat) < 0.01 && Math.abs(Number(b.dataset.lon) - ctx.lon) < 0.01;
+      b.setAttribute('aria-pressed', String(same));
+    });
+    $('outputSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === ctx.output)));
+    $('timePresets').querySelectorAll('button').forEach(b => {
+      b.setAttribute('aria-pressed', String(b.dataset.id === 'now' ? !ctx.at : b.dataset.id === activePreset));
+    });
+
+    $('dialWrap').innerHTML = buildDialSVG(ctx, ms);
+    updateLinks(ctx);
+  }
+
+  // Places with a known zone
+  for (const c of B.PLACES) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = c.place;
+    b.dataset.lat = c.lat;
+    b.dataset.lon = c.lon;
+    b.onclick = () => {
+      $('searchResults').hidden = true;
+      B.set({ place: c.place, lat: c.lat, lon: c.lon, tz: c.tz });
+      setStatus(`Place set to ${c.place}.`);
+    };
+    $('cityPresets').append(b);
+  }
+
+  for (const p of B.PRESETS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = p.label;
+    b.dataset.id = p.id;
+    b.onclick = () => {
+      const ctx = B.get();
+      const at = B.computePreset(p.id, ctx);
+      if (at === undefined) {
+        setStatus(`The sun doesn't sink to blue hour in ${ctx.place} that day.`, 'warn');
+        return;
+      }
+      activePreset = p.id === 'now' ? null : p.id;
+      B.set({ at });
+      render();
+      setStatus(at ? `${p.label}: ${B.fmtDateShort(new Date(at), ctx.tz)}.` : 'Live now.');
+    };
+    $('timePresets').append(b);
+  }
+
+  for (const mode of B.OUTPUT_MODES) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = mode[0].toUpperCase() + mode.slice(1);
+    b.dataset.v = mode;
+    b.onclick = () => {
+      B.set({ output: mode });
+      setStatus(`Output mode: ${mode}.`);
+    };
+    $('outputSeg').append(b);
+  }
+
+  // Typed coordinates: a place moved far gets a zone from its longitude
+  const applyCoords = () => {
+    const lat = parseFloat($('lat').value), lon = parseFloat($('lon').value);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+    const ctx = B.set({ lat, lon, place: 'Custom' });
+    setStatus(`Place set to ${fmtCoord(ctx.lat, 'N', 'S')}, ${fmtCoord(ctx.lon, 'E', 'W')}. Clock: ${B.zoneLabel(ctx.tz, instant())}.`);
+  };
+  $('lat').onchange = applyCoords;
+  $('lon').onchange = applyCoords;
+
+  // A new zone corrects the place's clock: a set time keeps its reading on the clock
+  $('tzIn').onchange = () => {
+    const ctx = B.get(), tz = B.validTz($('tzIn').value);
+    if (!tz) {
+      setStatus(`“${$('tzIn').value}” is not a time zone this browser knows. Try one from the list, like Europe/Warsaw.`, 'warn');
+      $('tzIn').value = ctx.tz;
+      return;
+    }
+    if (tz === ctx.tz) return;
+    const patch = { tz };
+    if (ctx.at) patch.at = new Date(B.zonedToInstant(B.zonedParts(instant(), ctx.tz), tz)).toISOString();
+    B.set(patch);
+    setStatus(`Time zone set to ${B.zoneLabel(tz, instant())}.`);
+  };
+
+  // Date and time inputs read the place's clock
+  function applyDateTimeInputs() {
+    const dv = $('dateIn').value, tv = $('timeIn').value || '12:00';
+    if (!dv) return;
+    const [year, month, day] = dv.split('-').map(Number);
+    const [hour, minute] = tv.split(':').map(Number);
+    if (![year, month, day, hour, minute].every(Number.isFinite)) return;
+    activePreset = null;
+    setAt(B.zonedToInstant({ year, month, day, hour, minute }, B.get().tz));
+  }
+  $('dateIn').onchange = applyDateTimeInputs;
+  $('timeIn').onchange = applyDateTimeInputs;
+
+  function applySliders() {
+    const ctx = B.get(), p = B.zonedParts(instant(), ctx.tz);
+    const d = new Date(Date.UTC(p.year, 0, Number($('doySlider').value)));
+    const mins = Number($('todSlider').value);
+    activePreset = null;
+    setAt(B.zonedToInstant({ year: p.year, month: d.getUTCMonth() + 1, day: d.getUTCDate(), hour: Math.floor(mins / 60), minute: mins % 60 }, ctx.tz));
+  }
+  $('doySlider').oninput = applySliders;
+  $('todSlider').oninput = applySliders;
+
+  // Nominatim place search; the country names the zone where the browser can list a country's zones
+  $('searchForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const q = $('q').value.trim();
+    if (!q) return;
+    setStatus('Searching OpenStreetMap…');
+    $('searchResults').hidden = true;
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&addressdetails=1&q=${encodeURIComponent(q)}`;
+      const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const rows = await res.json();
+      if (!Array.isArray(rows) || !rows.length) {
+        setStatus(`No places found for “${q}”.`, 'warn');
+        return;
+      }
+      const box = $('searchResults');
+      box.replaceChildren();
+      for (const r of rows) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        const shortName = (r.name || r.display_name || q).split(',')[0].trim();
+        b.textContent = r.display_name || shortName;
+        b.onclick = () => {
+          const lat = Number(r.lat), lon = Number(r.lon);
+          const tz = B.zoneForCountry(r.address && r.address.country_code, lon, instant()) || B.guessZone(lat, lon, B.get());
+          const ctx = B.set({ place: shortName, lat, lon, tz });
+          box.hidden = true;
+          setStatus(`Place set to ${shortName}. Clock: ${B.zoneLabel(ctx.tz, instant())}.`);
+        };
+        box.append(b);
+      }
+      box.hidden = false;
+      setStatus(`Found ${rows.length} place${rows.length === 1 ? '' : 's'}. Pick one above.`);
+    } catch {
+      setStatus('Place search is unavailable. Use a city preset or enter coordinates.', 'error');
+    }
+  });
+
+  // Your own location keeps your own clock
+  $('geoBtn').onclick = () => {
+    if (!navigator.geolocation) {
+      setStatus('Geolocation is not supported in this browser.', 'warn');
+      return;
+    }
+    setStatus('Requesting location…');
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        B.set({ place: 'My location', lat: pos.coords.latitude, lon: pos.coords.longitude, tz: B.browserTz() || undefined });
+        setStatus('Place set to your current location.');
+      },
+      () => setStatus('Location permission denied. Pick a preset or enter coordinates.', 'warn'),
+      { timeout: 8000 }
+    );
+  };
+
+  $('copyBtn').onclick = async () => {
+    const ctx = B.get();
+    const shareUrl = B.toURL(location.href.split('?')[0].split('#')[0], ctx);
+    const what = ctx.at ? 'Copied a link to this place and time.' : 'Copied a link to this place, live now.';
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+        setStatus(what);
+        return;
+      }
+    } catch {}
+    setStatus(`Share link: ${shareUrl}`);
+  };
+
+  $('nowBtn').onclick = () => {
+    activePreset = null;
+    B.set({ at: null });
+    setStatus('Live now.');
+  };
+
+  B.subscribe((_ctx, meta) => {
+    if (meta.source === 'remote' || meta.source === 'unpin') activePreset = null;
+    render();
+  });
+
+  // Live now keeps moving
+  setInterval(() => { if (!B.get().at && document.visibilityState !== 'hidden') render(); }, 30000);
+
+  render();
+})();
+</script>
+</body>
+</html>

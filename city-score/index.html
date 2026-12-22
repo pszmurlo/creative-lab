@@ -47,10 +47,30 @@
   .caption .row { flex-wrap: wrap; }
   .stagewrap .note { margin: 8px 0 0; }
   .legend { color: var(--dim); font-size: var(--fs-sm); margin: 0 0 16px; padding-left: 18px; }
+
+  /* Plotted score: a full-width section under the score's grid (outside it, so the sticky map stops above it) */
+  .plot { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 32px; align-items: start;
+          margin-top: 40px; padding-top: 24px; border-top: 3px solid var(--fg); }
+  .plot h2 { margin: 0 0 10px; }
+  .plot .note { text-wrap: pretty; }
+  .plot .keys { color: var(--dim); font-size: var(--fs-sm); padding-left: 18px; margin: 0 0 16px; }
+  .plot .keys b { color: var(--fg); }
+  .sheet { background: var(--paper); color-scheme: light; padding: 8px; max-width: 640px; }
+  .sheet svg { display: block; width: 100%; height: auto; }
+  @media (max-width: 860px) { .plot { grid-template-columns: minmax(0, 1fr); gap: 16px; } .plot .sheet { order: -1; } }
+  #plotprint { display: none; }
+  @media print {
+    body { background: #fff; }
+    .wrap { display: none !important; }
+    #plotprint { display: block; }
+    #plotprint svg { display: block; }
+  }
 </style>
+<style id="pagesize">@page { size: 210mm 297mm; margin: 0; }</style>
 </head>
 <body>
-<main class="wrap stage-first">
+<main class="wrap">
+<div class="stage-first">
   <header class="intro">
     <a class="back" href="../">← Creative Lab</a>
     <h1>City<br>score<span>.</span></h1>
@@ -115,9 +135,34 @@
     </div>
     <p class="credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, tiles from <a href="https://openfreemap.org">OpenFreeMap</a>, search by <a href="https://nominatim.org">Nominatim</a>. Same map loader as <a href="../diorama/">Street Diorama</a>.</p>
   </div>
+</div>
+
+  <section class="plot" aria-labelledby="plot-h">
+    <div>
+      <h2 class="lbl" id="plot-h">Plotted score</h2>
+      <p class="note">The score as a pen plot. Every step of the playhead is drawn as one red line across the block, and the line trembles while it crosses a building that rings, so the paper holds the same notes you hear.</p>
+      <ul class="keys">
+        <li><b>Tighter waves</b>: higher notes.</li>
+        <li><b>Wider swings</b>: louder notes.</li>
+        <li><b>Under the map</b>: the seconds, with a tick for each road.</li>
+      </ul>
+      <fieldset>
+        <label class="lbl" for="ppaper">Paper</label>
+        <select id="ppaper"><option value="A4">A4 portrait</option><option value="A3">A3 portrait</option></select>
+      </fieldset>
+      <div class="row">
+        <button type="button" id="psave" disabled>Save plot SVG</button>
+        <button type="button" id="pprint" disabled>Print plot</button>
+      </div>
+      <p class="note" id="pfacts" role="status"></p>
+    </div>
+    <div class="sheet frame" id="plotprev"></div>
+  </section>
 </main>
+<div id="plotprint" aria-hidden="true"></div>
 
 <script src="../diorama/osm.js"></script>
+<script src="../parking/plot.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const state = { lat: 53.4329, lon: 14.5480, name: 'Szczecin', R: 200, sweep: 'we', scale: 'penta', len: 20, data: null };
@@ -435,6 +480,7 @@ function pluckNote(n, gainScale = 1) {
 }
 async function rebuild() {
   stop(); current = null; plucks = []; $('play').disabled = $('wav').disabled = $('mid').disabled = true;
+  buildPlot();
   if (!state.data) return;
   const id = ++buildId; status('Composing…', 'loading');
   const sc = score(state.data, state), buf = await render(sc, state);
@@ -444,6 +490,7 @@ async function rebuild() {
   $('cmeta').textContent = `${sc.notes.length} notes · ${sc.ticks.length} road ticks · ${state.len} s · ${SCALES[state.scale].label}`;
   status(`${sc.notes.length} buildings ring, ${state.data.buildings.length} pieces mapped.`);
   draw();
+  buildPlot();
 }
 function startFrom(offset = 0) {
   if (!current) return;
@@ -574,6 +621,131 @@ cv.addEventListener('keydown', e => {
     if (!hits.length && !$('msg').dataset.state) $('status').textContent = 'No building on this step.';
   }
 });
+
+/* ---------- Plotted score: the playhead's sweep as pen lines over the block ----------
+   One red line per playhead step, in the sweep's own shape (a column, a row or a ring). Where a line crosses a building
+   that rings at that step it trembles: the wave's length follows the note's pitch and its swing the note's loudness.
+   It reads current.sc, the same score the WAV and MIDI come from, so the paper and the sound agree.
+   Lettering and stroke order come from Perfect Parking's plotter (parking/plot.js). */
+const PLOT = { paper: 'A4', papers: { A4: [210, 297], A3: [297, 420] }, svg: '' };
+const escXml = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+function rdp(pts, eps) {
+  if (pts.length < 3) return pts;
+  const a = pts[0], b = pts.at(-1), dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+  let iMax = 0, dMax = 0;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p = pts[i], dd = L ? Math.abs(dy * (p[0] - a[0]) - dx * (p[1] - a[1])) / L : Math.hypot(p[0] - a[0], p[1] - a[1]);
+    if (dd > dMax) { dMax = dd; iMax = i; }
+  }
+  if (dMax <= eps) return [a, b];
+  return [...rdp(pts.slice(0, iMax + 1), eps).slice(0, -1), ...rdp(pts.slice(iMax), eps)];
+}
+function buildPlot() {
+  const dta = state.data, sc = current?.sc;
+  if (!dta || !sc) { PLOT.svg = ''; $('plotprev').replaceChildren(); $('psave').disabled = $('pprint').disabled = true; $('pfacts').textContent = 'The plot appears once the block has its score.'; return; }
+  // A round map scale that fits the sheet, so the scale printed on it is the true one
+  const [PW, PH] = PLOT.papers[PLOT.paper], M = PW * .085, R = dta.R;
+  const scale = [500, 750, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000].find(v => 2 * R * 1000 / v <= PW - 2 * M) || 5000, Wm = 2 * R * 1000 / scale;
+  const ox = (PW - Wm) / 2, oy = M + PW * .1, k = Wm / (2 * R);
+  const P = ([x, y]) => [ox + (x + R) * k, oy + (R - y) * k];
+  const pen1 = [], pen2 = [], notes = [];
+
+  // Pen 1: the block's buildings, every edge except the tile seams osm.js clips along, and the frame
+  for (const b of dta.buildings) for (const r of b.rings) {
+    let run = [];
+    for (let i = 0; i < r.length; i++) {
+      const p = r[i], q = r[(i + 1) % r.length];
+      const seam = b.seams.x.some(x => Math.abs(p[0] - x) < .01 && Math.abs(q[0] - x) < .01) || b.seams.y.some(y => Math.abs(p[1] - y) < .01 && Math.abs(q[1] - y) < .01);
+      if (seam) { if (run.length > 1) pen1.push(run); run = []; continue; }
+      if (!run.length) run.push(P(p));
+      run.push(P(q));
+    }
+    if (run.length > 1) pen1.push(run);
+  }
+  pen1.push([P([-R, R]), P([R, R]), P([R, -R]), P([-R, -R]), P([-R, R])]);
+
+  // Pen 2: one line per step. Sample it every 0.1 mm, find the loudest ringing building under each sample, and
+  // swing the sample along the line's normal, easing in and out over 1 mm at a building's edge
+  const gap = Wm / GRID, amp = gap * .4, ring = new Set();
+  const boxes = new Map(sc.notes.map(n => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of n.b.rings[0]) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } return [n, { x0, y0, x1, y1 }]; }));
+  for (let s = 0; s <= GRID; s++) {
+    const t = s / GRID, time = t * state.len;
+    const live = sc.notes.filter(n => time >= n.t && time - n.t < n.dur + .4);
+    // The line in metres: a point and its normal (unit, in metres) for a position u along it
+    let samples = [];
+    if (state.sweep === 'ripple') {
+      const rad = t * R * Math.SQRT2, n = Math.max(2, Math.ceil(2 * Math.PI * rad * k / .1));
+      for (let i = 0; i <= n; i++) { const a = i / n * 2 * Math.PI, c = Math.cos(a), si = Math.sin(a); samples.push({ x: rad * c, y: rad * si, nx: c, ny: si }); }
+    } else {
+      const n = Math.ceil(Wm / .1);
+      for (let i = 0; i <= n; i++) { const u = -R + i / n * 2 * R; samples.push(state.sweep === 'we' ? { x: -R + t * 2 * R, y: u, nx: 1, ny: 0 } : { x: u, y: -R + t * 2 * R, nx: 0, ny: 1 }); }
+    }
+    for (const p of samples) {
+      p.in = Math.abs(p.x) <= R + 1e-9 && Math.abs(p.y) <= R + 1e-9;
+      p.note = null;
+      if (!p.in) continue;
+      for (const n of live) { const bx = boxes.get(n); if (p.x < bx.x0 || p.x > bx.x1 || p.y < bx.y0 || p.y > bx.y1) continue; if ((!p.note || n.vel > p.note.vel) && pip(n.b.rings, p.x, p.y)) p.note = n; }
+      if (p.note) ring.add(p.note);
+    }
+    // Distance (in samples) to the nearest sample without a note, both ways, for the easing
+    const step = .1, ease = Math.round(1 / step), dist = new Array(samples.length).fill(0);
+    for (let i = 0, run = 0; i < samples.length; i++) { run = samples[i].note ? run + 1 : 0; dist[i] = run; }
+    for (let i = samples.length - 1, run = 0; i >= 0; i--) { run = samples[i].note ? run + 1 : 0; dist[i] = Math.min(dist[i], run); }
+    let line = [], phase = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const p = samples[i];
+      if (!p.in) { if (line.length > 1) pen2.push(rdp(line, .03)); line = []; continue; }
+      let [X, Y] = P([p.x, p.y]);
+      if (p.note) {
+        const lambda = gap * 1.2 * 2 ** (-(p.note.midi - 45) / 24);
+        phase += 2 * Math.PI * step / lambda;
+        const e = Math.min(1, dist[i] / ease), off = amp * p.note.vel * Math.sin(phase) * Math.sin(e * Math.PI / 2) ** 2;
+        X += off * p.nx; Y -= off * p.ny;
+      } else phase = 0;
+      line.push([X, Y]);
+    }
+    if (line.length > 1) pen2.push(rdp(line, .03));
+  }
+
+  // Under the map: a time axis with every whole second numbered at an even interval, and a tick for each road on the score
+  const ay = oy + Wm + 8, axisLen = Wm, every = state.len <= 12 ? 2 : 4;
+  pen1.push([[ox, ay], [ox + axisLen, ay]]);
+  for (let sec = 0; sec <= state.len; sec++) {
+    const x = ox + sec / state.len * axisLen, major = sec % every === 0;
+    pen1.push([[x, ay], [x, ay + (major ? 2.4 : 1.2)]]);
+    if (major) notes.push(...vectorText(`${sec} S`, x, ay + 6.4, 2.6, { align: sec === 0 ? 'left' : sec === state.len ? 'right' : 'center' }));
+  }
+  for (const s of sc.ticks) { const x = ox + s / GRID * axisLen; pen2.push([[x, ay], [x, ay - 2.2]]); }
+
+  // Title and the facts, in single-stroke letters; names the lettering can't draw fall back to coordinates
+  const nameOk = state.name.trim() && [...state.name].every(c => /\s/.test(c) || _resolveGlyph(c));
+  const where = `${Math.abs(state.lat).toFixed(4)}°${state.lat >= 0 ? 'N' : 'S'} ${Math.abs(state.lon).toFixed(4)}°${state.lon >= 0 ? 'E' : 'W'}`;
+  notes.push(...vectorText(nameOk ? state.name.toUpperCase() : where, ox, M + PW * .055, PW * .04, { maxWidth: Wm }));
+  notes.push(...vectorText(`CITY SCORE · ${SWEEP_TITLES[state.sweep].toUpperCase()} · ${SCALES[state.scale].label.toUpperCase()} · ${state.len} S`, ox, M + PW * .078, 2.6, { maxWidth: Wm }));
+  const foot = `${nameOk ? where + ' · ' : ''}${R * 2} M ACROSS · 1:${scale} · ${ring.size} BUILDINGS RING · ${sc.ticks.length} ROAD TICKS`;
+  notes.push(...vectorText(foot, ox, ay + 14, 2.4, { maxWidth: Wm }));
+  notes.push(...vectorText('MAP DATA FROM OPENSTREETMAP CONTRIBUTORS', ox, PH - M, 2.2, { maxWidth: Wm }));
+
+  const layer = (id, name, ink, lines, w) => `<g id="${id}" inkscape:groupmode="layer" inkscape:label="${name}" fill="none" stroke="${ink}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${optimizePaths(lines).map(l => `<path d="${d(l)}"/>`).join('')}</g>`;
+  const label = escXml(`Plotted score of ${state.name}: ${GRID + 1} playhead lines ${state.sweep === 'ripple' ? 'in rings from the centre' : SWEEP_TITLES[state.sweep].toLowerCase()}, trembling over ${ring.size} buildings that ring, over a ${state.len} second timeline`);
+  const head = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" `;
+  const body = `viewBox="0 0 ${PW} ${PH}" role="img" aria-label="${label}">`
+    + layer('pen1', '1 block', '#111', pen1, .2) + layer('pen2', '2 sweep', '#e8341c', pen2, .3) + layer('pen3', '3 lettering', '#111', notes, .22) + '</svg>';
+  PLOT.svg = `${head}width="${PW}mm" height="${PH}mm" ${body}`;
+  $('plotprev').innerHTML = `${head}${body}`;
+  $('psave').disabled = $('pprint').disabled = false;
+  $('pfacts').textContent = (ring.size ? `${PLOT.paper} portrait at 1:${scale}: ${GRID + 1} sweep lines tremble over the ${ring.size} buildings that ring.`
+    : `${PLOT.paper} portrait at 1:${scale}. No building rings here, so the ${GRID + 1} sweep lines stay straight.`) + ' Pen 1 black for the block and lettering, pen 2 red for the sweep.';
+}
+$('ppaper').onchange = e => { PLOT.paper = e.target.value; buildPlot(); };
+$('psave').onclick = () => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([PLOT.svg], { type: 'image/svg+xml' }));
+  a.download = `city-score-${fileSlug()}-plot-${PLOT.paper}.svg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+// Printing the page prints the plot at true size; the page rule follows the paper
+const preparePrint = () => { const [PW, PH] = PLOT.papers[PLOT.paper]; $('pagesize').textContent = `@page { size: ${PW}mm ${PH}mm; margin: 0; }`; $('plotprint').innerHTML = PLOT.svg; };
+addEventListener('beforeprint', preparePrint);
+$('pprint').onclick = () => { preparePrint(); print(); };
 
 /* ---------- Place, controls, URL ---------- */
 // state: 'loading' (chip over the map), 'error' (panel over it, with Retry when there is something to retry),

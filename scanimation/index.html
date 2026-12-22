@@ -27,6 +27,8 @@
   .btn:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
   label output { font-weight: 400; color: var(--dim); }
   .seg button, .seg .btn { padding: 7px 10px; font-size: var(--fs-xs); }
+  .fitrow { margin-top: 14px; }
+  #calibBtn { justify-self: start; margin-top: 8px; }
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
   input[type=range] { width: 100%; accent-color: var(--acc); margin: 0; }
   .note, .status { margin: 8px 0 0; }
@@ -75,6 +77,9 @@
     .print-page { width: var(--pw); height: var(--ph); page-break-after: always; break-after: page; overflow: hidden; background: #fff; }
     .print-page:last-child { page-break-after: auto; break-after: auto; }
     .print-page svg { display: block; width: var(--pw); height: var(--ph); }
+    /* The calibration sheet prints on its own, from its own button */
+    #page3, body.calib-print #page1, body.calib-print #page2 { display: none; }
+    body.calib-print #page3 { display: block; }
   }
 </style>
 <style id="pagesize">@page { size: 210mm 297mm; margin: 0; }</style>
@@ -156,11 +161,15 @@
       <button type="button" id="pngGrat">Grating PNG</button>
     </div>
     <p class="note" id="printmeta"></p>
+    <label class="lbl fitrow" for="fit"><span>Printer fit <output id="fitv" for="fit"></output></span><input type="range" id="fit" min="-2" max="2" step="0.25" value="0" aria-describedby="fithelp"></label>
+    <button type="button" id="calibBtn">Print calibration sheet</button>
+    <p class="note" id="fithelp">Printers and film stretch a little, and over a 14 cm print half a percent is a whole slit. Print the calibration sheet on paper and Sheet 2 on film, lay the film on the corner marks, and find the row that is evenly dark from end to end. Set Printer fit to its number; it widens or narrows Sheet 1 only.</p>
 
     <h2 class="lbl">Make it on paper</h2>
     <ol class="how">
       <li>Print at <b>100% scale</b> (disable fit-to-page) and verify the 50 mm ruler on Sheet 1.</li>
       <li>Print Sheet 2 onto clear overhead transparency film, or cut the black bars from card on a plotter.</li>
+      <li>For a crisp loop across the whole width, check Printer fit with the calibration sheet before printing Sheet 1.</li>
       <li>Align the corner marks and glide Sheet 2 horizontally over Sheet 1.</li>
     </ol>
     <p class="credit">Barrier-grid animation, the trick behind Rufus Butler Seder's Scanimation books and the 1920s Ombro-cinéma toys. Frames you draw or film stay on your device.</p>
@@ -170,6 +179,7 @@
 <div id="print-sheets" aria-hidden="true">
   <div class="print-page" id="page1"></div>
   <div class="print-page" id="page2"></div>
+  <div class="print-page" id="page3"></div>
 </div>
 
 <script>
@@ -181,7 +191,7 @@ const PAPERS = { A4: [210, 297], Letter: [215.9, 279.4] };
 const dutyFor = n => +((n - 1) / n * 100).toFixed(2);
 const fmtDuty = d => d.toFixed(2).replace(/\.?0+$/, '');
 const state = {
-  preset: 'horse', n: 6, active: 0, slitMm: 0.8, duty: dutyFor(6), speed: 8, paper: 'A4',
+  preset: 'horse', n: 6, active: 0, slitMm: 0.8, duty: dutyFor(6), speed: 8, paper: 'A4', fit: 0,
   playing: !matchMedia('(prefers-reduced-motion: reduce)').matches,
   peek: false, onion: true, brush: 1, offsetMm: 0, frameMm: 0, frames: [], busy: false
 };
@@ -585,8 +595,9 @@ async function webcamBurst() {
 }
 
 /* ---------- Exact 1:1 mm SVG builders (2-page print & Inkscape layered plotter SVG) ---------- */
-function compositePathD(ox, oy, o) {
-  const sw = o.slit, rh = o.artH / GH, parts = [];
+function compositePathD(ox, oy, o, fit = state.fit) {
+  // Printer fit scales Sheet 1's columns only, so a printer that prints the film narrower or wider still lines up
+  const sw = o.slit * (1 + fit / 100), rh = o.artH / GH, parts = [];
   for (let col = 0; col < o.cols; col++) {
     const ink = stripInk(state.frames[col % o.n], Math.floor(col / o.n), o.periods), x = ox + col * sw;
     for (let y = 0; y < GH;) {
@@ -598,7 +609,7 @@ function compositePathD(ox, oy, o) {
   }
   return parts.join('');
 }
-function regMarksSvg(ox, oy, w, h, ry, label, o) {
+function regMarksSvg(ox, oy, w, h, ry, label, o, notes = ['Print Sheet 2 on clear transparency film (or cut black card on a plotter).', 'Align corner marks and slide Sheet 2 horizontally over Sheet 1 to animate.']) {
   const m = 6, gx = 12, gy = 5;
   const corners = [
     `M${ox - gx} ${oy - gy + m}V${oy - gy}H${ox - gx + m}`, `M${ox + w + gx - m} ${oy - gy}H${ox + w + gx}V${oy - gy + m}`,
@@ -607,7 +618,7 @@ function regMarksSvg(ox, oy, w, h, ry, label, o) {
   let ticks = `M${ox} ${ry}H${ox + 50}`;
   for (let mm = 0; mm <= 50; mm++) ticks += `M${ox + mm} ${ry}v${mm % 10 === 0 ? -4.5 : mm % 5 === 0 ? -3 : -1.6}`;
   const nums = [0, 10, 20, 30, 40, 50].map(mm => `<text x="${ox + mm}" y="${ry + 4}" text-anchor="middle" font-size="2.6">${mm}</text>`).join('');
-  const meta = `FRAMES ${o.n} · SLIT ${o.slit.toFixed(2)} MM · BAR ${o.bar.toFixed(2)} MM (${fmtDuty(state.duty)}%) · PITCH ${o.pitch.toFixed(2)} MM · ${state.paper}`;
+  const meta = `FRAMES ${o.n} · SLIT ${o.slit.toFixed(2)} MM · BAR ${o.bar.toFixed(2)} MM (${fmtDuty(state.duty)}%) · PITCH ${o.pitch.toFixed(2)} MM · ${state.paper}${state.fit && label.includes('COMPOSITE') ? ` · FIT ${fmtFit(state.fit)}` : ''}`;
   return `<g id="registration" inkscape:groupmode="layer" inkscape:label="3 registration" fill="#000" font-family="Space Mono, monospace">
     <path d="${corners}" fill="none" stroke="#000" stroke-width="0.35"/>
     <rect x="${ox}" y="${oy}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" fill="none" stroke="#000" stroke-width="0.25"/>
@@ -616,8 +627,8 @@ function regMarksSvg(ox, oy, w, h, ry, label, o) {
     <path d="${ticks}" fill="none" stroke="#000" stroke-width="0.25"/>${nums}
     <text x="${ox + 54}" y="${ry - .5}" font-size="2.6">50 MM SCALE CHECK (PRINT AT 100%)</text>
     <text x="${ox}" y="${ry + 12}" font-size="2.6">${meta}</text>
-    <text x="${ox}" y="${ry + 17}" font-size="2.5">Print Sheet 2 on clear transparency film (or cut black card on a plotter).</text>
-    <text x="${ox}" y="${ry + 21}" font-size="2.5">Align corner marks and slide Sheet 2 horizontally over Sheet 1 to animate.</text></g>`;
+    <text x="${ox}" y="${ry + 17}" font-size="2.5">${notes[0]}</text>
+    <text x="${ox}" y="${ry + 21}" font-size="2.5">${notes[1]}</text></g>`;
 }
 function buildSvg(mode) {
   const [PW, PH] = PAPERS[state.paper], o = optics(), ox = (PW - o.artW) / 2, oy = 46, ry = oy + o.artH + 22;
@@ -632,11 +643,37 @@ function buildSvg(mode) {
   const body = mode === 'composite' ? compLayer : mode === 'grating' ? gratLayer : compLayer + gratLayer;
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${PW}mm" height="${PH}mm" viewBox="0 0 ${PW} ${PH}"><rect width="${PW}" height="${PH}" fill="#fff"/>${body}${regMarksSvg(ox, oy, o.artW, o.artH, ry, `SCANIMATION · ${label}`, o)}</svg>`;
 }
+const fmtFit = f => `${f > 0 ? '+' : f < 0 ? '−' : '±'}${Math.abs(f).toFixed(2)}%`;
+/* Calibration sheet: 17 rows of stripes, one per printer fit from −2% to +2%, inside the same frame as the grating.
+   Each row has a black stripe one slit wide every pitch × (1 + fit), centred on the frame. Under the film, the
+   row that matches the film's real pitch shows black through every gap: evenly dark end to end, and evenly white
+   after a one-slit slide. A mismatched row drifts out of step towards its ends and shows light bands. */
+const FITS = Array.from({ length: 17 }, (_, i) => -2 + i * .25);
+function buildCalibSvg() {
+  const [PW, PH] = PAPERS[state.paper], o = optics(), ox = (PW - o.artW) / 2, oy = 46, ry = oy + o.artH + 22;
+  const rowH = o.artH / FITS.length, band = rowH * .72, cx = ox + Math.floor(o.periods / 2) * o.pitch;
+  let rows = '', labels = '';
+  FITS.forEach((f, i) => {
+    const k = 1 + f / 100, p = o.pitch * k, w = o.slit * k, y = oy + i * rowH + (rowH - band) / 2;
+    let d = '';
+    for (let j = Math.ceil((ox - cx) / p); cx + j * p < ox + o.artW - .01; j++) {
+      const x0 = Math.max(ox, cx + j * p), x1 = Math.min(ox + o.artW, cx + j * p + w);
+      if (x1 > x0) d += `M${x0.toFixed(3)} ${y.toFixed(3)}h${(x1 - x0).toFixed(3)}v${band.toFixed(3)}h${(x0 - x1).toFixed(3)}Z`;
+    }
+    rows += `<path d="${d}"/>`;
+    const t = fmtFit(f), ty = (y + band / 2 + .9).toFixed(2), weight = f === 0 ? ' font-weight="700"' : '';
+    labels += `<text x="${ox - 3}" y="${ty}" text-anchor="end" font-size="2.4"${weight}>${t}</text><text x="${ox + o.artW + 3}" y="${ty}" font-size="2.4"${weight}>${t}</text>`;
+  });
+  const centre = `<path d="M${cx} ${oy - 3}v2.2M${cx} ${oy + o.artH + .8}v2.2" stroke="#000" stroke-width="0.3"/>`;
+  const notes = ['Lay Sheet 2 (film) on the corner marks. The evenly dark row is your printer fit: set it, then print Sheet 1.',
+    'Check: slide the film one slit and that row turns evenly white. Between two rows, pick the halfway value.'];
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${PW}mm" height="${PH}mm" viewBox="0 0 ${PW} ${PH}"><rect width="${PW}" height="${PH}" fill="#fff"/><g fill="#000" font-family="Space Mono, monospace">${rows}${labels}${centre}</g>${regMarksSvg(ox, oy, o.artW, o.artH, ry, 'SCANIMATION · PRINTER FIT CALIBRATION', o, notes)}</svg>`;
+}
 function updatePrintSheets() {
   const [PW, PH] = PAPERS[state.paper];
   document.documentElement.style.setProperty('--pw', PW + 'mm'); document.documentElement.style.setProperty('--ph', PH + 'mm');
   $('pagesize').textContent = `@page { size: ${PW}mm ${PH}mm; margin: 0; }`;
-  $('page1').innerHTML = buildSvg('composite'); $('page2').innerHTML = buildSvg('grating');
+  $('page1').innerHTML = buildSvg('composite'); $('page2').innerHTML = buildSvg('grating'); $('page3').innerHTML = buildCalibSvg();
 }
 function downloadBlob(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 const downloadSvg = (mode, name) => downloadBlob(new Blob([buildSvg(mode)], { type: 'image/svg+xml' }), name);
@@ -674,6 +711,7 @@ function syncAll() {
   $('slit').value = state.slitMm; $('slitv').textContent = `${o.slit.toFixed(2)} mm (pitch ${o.pitch.toFixed(2)} mm)`;
   $('duty').value = state.duty; $('dutyv').textContent = `${fmtDuty(state.duty)}% (${o.bar.toFixed(2)} mm bar)`;
   $('speed').value = state.speed; $('speedv').textContent = `${state.speed} fps`;
+  $('fit').value = state.fit; $('fitv').textContent = state.fit ? `${fmtFit(state.fit)} (Sheet 1 columns ${(o.slit * (1 + state.fit / 100)).toFixed(3)} mm)` : 'none';
   $('optmeta').innerHTML = `<b>${o.periods}</b> cycles · <b>${o.artW.toFixed(1)}×${o.artH}</b> mm`;
   $('printmeta').textContent = `2 pages (${state.paper}): Sheet 1 composite + Sheet 2 matching ${o.pitch.toFixed(2)} mm grating.`;
   renderFrameStrip(); drawEditor(); rebuildCompositeCache(); drawStage(); updatePrintSheets();
@@ -727,6 +765,9 @@ $('clearFrame').onclick = () => { pushUndo(); state.frames[state.active].fill(0)
 $('undo').onclick = undo; $('redo').onclick = redo;
 $('webcam').onclick = webcamBurst;
 $('printBtn').onclick = () => { updatePrintSheets(); print(); };
+$('fit').oninput = e => { state.fit = +e.target.value; syncAll(); };
+$('calibBtn').onclick = () => { updatePrintSheets(); document.body.classList.add('calib-print'); print(); };
+addEventListener('afterprint', () => document.body.classList.remove('calib-print'));
 $('svgLayered').onclick = () => downloadSvg('layered', `scanimation-${state.preset || 'custom'}-layered.svg`);
 $('svgComp').onclick = () => downloadSvg('composite', 'scanimation-composite.svg');
 $('svgGrat').onclick = () => downloadSvg('grating', 'scanimation-grating.svg');
