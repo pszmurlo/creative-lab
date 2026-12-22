@@ -203,7 +203,7 @@
 const $ = id => document.getElementById(id);
 const Radio = window.CityScoreRadio;
 const state = { lat: 53.4329, lon: 14.5480, name: 'Szczecin', R: 200, sweep: 'we', scale: 'penta', len: 20, mode: 'score', data: null };
-const radio = { x: 0, y: 0, route: [[0, 0]], cache: new Map(), density: 'balanced', gain: 0.75, playing: false, nodes: null, timer: 0, step: 0, lastNarrateAt: 0 };
+const radio = { x: 0, y: 0, route: [[0, 0]], cache: new Map(), density: 'balanced', gain: 0.75, playing: false, nodes: null, timer: 0, step: 0, lastNarrateAt: 0, narrate: 0 };
 
 /* ---------- Turning the map into a score ---------- */
 const SCALES = {
@@ -759,6 +759,14 @@ async function renderRadioRoute(lenSec) {
   return ctx.startRendering();
 }
 
+function narrate() {
+  if (state.mode !== 'radio' || !state.data) return;
+  radio.lastNarrateAt = performance.now();
+  const desc = Radio.describeScene(currentScene());
+  $('cmeta').textContent = `World Radio · ${desc} · ${radio.route.length} route pts`;
+  if (!$('msg').dataset.state) $('status').textContent = `Listener at (${Math.round(radio.x)} m, ${Math.round(radio.y)} m): ${desc}.`;
+}
+
 function moveListener(nx, ny, announce = true) {
   if (!state.data) return;
   const R = state.data.R;
@@ -767,13 +775,10 @@ function moveListener(nx, ny, announce = true) {
   Radio.appendRoutePoint(radio.route, radio.x, radio.y, 120);
   const scene = currentScene();
   syncRadioAudioParams(scene);
-  const now = performance.now();
-  if (announce && now - radio.lastNarrateAt > 280) {
-    radio.lastNarrateAt = now;
-    const desc = Radio.describeScene(scene);
-    $('cmeta').textContent = `World Radio · ${desc} · ${radio.route.length} route pts`;
-    if (!$('msg').dataset.state) $('status').textContent = `Listener at (${Math.round(radio.x)} m, ${Math.round(radio.y)} m): ${desc}.`;
-  }
+  // At most one line every 280 ms, and always the last position
+  clearTimeout(radio.narrate);
+  const wait = 280 - (performance.now() - radio.lastNarrateAt);
+  if (announce) { if (wait <= 0) narrate(); else radio.narrate = setTimeout(narrate, wait); }
   draw();
 }
 
