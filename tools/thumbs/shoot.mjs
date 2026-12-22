@@ -26,6 +26,7 @@ const W = 256, H = 160;
 // Each recipe: hash or query for the URL, optional setup(page), the artwork selector,
 // focus ('center', 'top' or 'left') for the 8:5 crop, and hide: overlays to leave out of the shot.
 const RECIPES = {
+  'solar-canticle': { el: '.score-frame' },
   // The rise into focus takes a moment, longer on a software renderer
   'bent-light': { el: '#view', focus: 'top', wait: 9000 },
   'paper-automaton': { el: '#stage' },

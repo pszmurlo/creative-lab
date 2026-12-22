@@ -65,7 +65,7 @@
     }
   }
   function compose(ctx, p, offset = 0) {
-    const master = ctx.createGain(); master.gain.value = 1.4; master.connect(ctx.destination);
+    const master = ctx.createGain(); master.gain.value = 4.2; master.connect(ctx.destination);
     const t = p.times;
     // The soft chord is shaped by the actual altitude at 10-minute intervals.
     const pad = ctx.createGain(); pad.connect(master);
