@@ -190,6 +190,18 @@
     return { midi, vel, pan, cutoffHz, dur: 0.45 + (1 - scene.buildingDensity) * 0.7 };
   }
 
+  // Which steps sound, shared by the live mix and the WAV
+  const RING_CHANCE = { calm: 0.55, balanced: 0.75, lively: 0.92 };
+  function buildingRings(scene, density, stepIdx) {
+    return scene.buildingCount > 0 && ((stepIdx * 37) % 100) / 100 < (RING_CHANCE[density] ?? RING_CHANCE.balanced);
+  }
+  function roadTicks(scene, stepIdx) {
+    return scene.roadProximity > 0.25 && stepIdx % 2 === 0;
+  }
+  function roadTickHz(scene) {
+    return 3200 + scene.roadProximity * 3500;
+  }
+
   function describeScene(scene) {
     const parts = [];
     if (scene.buildingCount > 0) {
@@ -208,6 +220,9 @@
     appendRoutePoint,
     interpolateRoute,
     pickRadioVoice,
+    buildingRings,
+    roadTicks,
+    roadTickHz,
     describeScene,
   };
 }));
