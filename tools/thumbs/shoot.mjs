@@ -26,6 +26,7 @@ const W = 256, H = 160;
 // Each recipe: hash or query for the URL, optional setup(page), the artwork selector,
 // focus ('center', 'top' or 'left') for the 8:5 crop, and hide: overlays to leave out of the shot.
 const RECIPES = {
+  'phonograph-card': { setup: p => p.click('[data-id=slide]'), el: '#card' },
   'flipbook': { setup: p => p.fill('#flick', '15'), el: '#stage' },
   'solar-canticle': { el: '.score-frame' },
   'night-sky': { el: '#preview' },
