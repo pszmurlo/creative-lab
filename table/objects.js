@@ -2,17 +2,18 @@
 // Units are millimetres. Each object is modelled round its own centre: x east, y north, z up off the table.
 // atlas.webp holds the print art, captured from the pieces themselves. scene.json holds where each print sits in it
 // (atlas.rects, in pixels), the title's letters (Anton), the layers of Street Diorama's card kit and Brick Block's bricks.
-// To put a new piece on the table: add its print to the atlas, an entry to PIECES and a place in both LAYOUTS.
+// To put a new piece on the table: add its print with tools/table/bake.mjs, an entry to PIECES and a place in both LAYOUTS.
 // A gallery row without an entry here still works; it is just not on the table.
+import { CAST } from './light.js';
 import { layers as shadowLayers, rise as shadowRise, size as shadowSize } from '../double-shadow/model.mjs';
 
 const TAU = Math.PI * 2;
-export const MAT = { solid: 0, sheet: 1, scan: 2, screen: 3, mask: 4, table: 5, ink: 6 };
+export const MAT = { solid: 0, sheet: 1, scan: 2, screen: 3, mask: 4, table: 5, ink: 6, cast: 7, glass: 8 };
 
 // sRGB hex to the linear 0–1 triple the shader works in
 const lin = c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const hex = h => [1, 3, 5].map(i => lin(parseInt(h.slice(i, i + 2), 16) / 255));
-const INK = hex('#161616'), RED = hex('#e2331a'), CARD = hex('#f1eee6'), PAPER = hex('#f7f5ef'), WOOD = hex('#d8b98a');
+const INK = hex('#161616'), RED = hex('#e2331a'), CARD = hex('#f1eee6'), PAPER = hex('#f7f5ef'), WOOD = hex('#d8b98a'), BRASS = hex('#c9a24a');
 
 /* ---------- Mesh builder ---------- */
 export class Mesh {
@@ -85,12 +86,12 @@ export class Mesh {
       this.tri(a, b, b + 1); this.tri(a, b + 1, a + 1);
     }
   }
-  disc(art, r, z, rArt = r, seg = 56) { // rArt: the radius at the edge of the artwork
+  disc(art, r, z, rArt = r, seg = 56, m = MAT.sheet) { // rArt: the radius at the edge of the artwork
     const f = this.uv(art), first = this.n;
-    this.vert([0, 0, z], [0, 0, 1], f(0.5, 0.5), [1, 1, 1], MAT.sheet);
+    this.vert([0, 0, z], [0, 0, 1], f(0.5, 0.5), [1, 1, 1], m);
     for (let k = 0; k <= seg; k++) {
       const x = Math.cos(k / seg * TAU) * r, y = Math.sin(k / seg * TAU) * r;
-      this.vert([x, y, z], [0, 0, 1], f(0.5 + x / rArt / 2, 0.5 - y / rArt / 2), [1, 1, 1], MAT.sheet);
+      this.vert([x, y, z], [0, 0, 1], f(0.5 + x / rArt / 2, 0.5 - y / rArt / 2), [1, 1, 1], m);
       if (k) this.tri(first, first + k, first + k + 1);
     }
   }
@@ -102,6 +103,8 @@ const norm = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); }
 /* ---------- Small matrices for moving parts (column-major) ---------- */
 export const rotZ = (a, x = 0, y = 0, z = 0) => [Math.cos(a), Math.sin(a), 0, 0, -Math.sin(a), Math.cos(a), 0, 0, 0, 0, 1, 0, x, y, z, 1];
 export const move = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
+// Any turn, given where the x, y and z axes end up
+const axes = (x, y, z, at) => [...x, 0, ...y, 0, ...z, 0, ...at, 1];
 // Turn about the y axis through (x, z): the plane the automaton's crank and arm move in. Positive lifts +x
 const rotY = (a, x, y, z) => [Math.cos(a), 0, Math.sin(a), 0, 0, 1, 0, 0, -Math.sin(a), 0, Math.cos(a), 0, x, y, z, 1];
 
@@ -131,6 +134,7 @@ function booklet(M, front, back, w, h, open, inner = PAPER) {
 
 /* ---------- The pieces ---------- */
 // size: the footprint in mm (w, d) and the height, for hit areas and the light's frustum
+// clock: it moves with the time of day, so the light round it has to be worked out again when the hour changes
 export const PIECES = {
   'paper-sundial': {
     size: [186, 132, 56],
@@ -220,7 +224,7 @@ export const PIECES = {
     },
   },
   'shared-hour': {
-    size: [140, 140, 8],
+    size: [140, 140, 8], clock: true,
     build(M) {
       M.part(); M.cylinder(0, 0, 70, 0, 1.2, CARD, CARD, 56); M.disc('dial0', 70, 1.4);
       M.part(s => rotZ(-s.mins / 1440 * TAU)); // the window turns to the hour in Szczecin
@@ -310,6 +314,95 @@ export const PIECES = {
   'shadow-plotter': flat('shadow', 210, 297, plus(corner(12, 0, 0.4), corner(6, 2, 0.35))),
   'sunprint': flat('sun', 100, 150, (u, v) => 5 * (2 * v - 1) ** 2),
   'morphogenesis': flat('morpho', 210, 149, plus(corner(9, 1, 0.45), corner(5, 3, 0.4))),
+  'phonograph-card': flat('phono', 148, 105, plus(corner(6, 1, 0.5), corner(9, 3, 0.45))),
+  'night-sky': {
+    size: [164, 164, 5], clock: true,
+    build(M, scene, env) {
+      M.part(s => rotZ(env.starTurn(s.mins))); // the star disc turns under the mask to the sky over Szczecin at that hour
+      M.cylinder(0, 0, 82, 0, 0.6, CARD, CARD, 72); M.disc('stardisc', 82, 0.8, 82, 72);
+      // The mask is cut for the zone's current offset. South is towards the reader, as you hold it facing the midday sun
+      M.part(() => rotZ(Math.PI)); M.sheet(env.dst ? 'starmask1' : 'starmask0', 142.4, 142.4, { z: 2.4, nx: 1, ny: 1 });
+      M.cylinder(0, 0, 3.4, 2.4, 3.6, BRASS, hex('#dcb75c'), 16);
+    },
+  },
+  'solar-canticle': {
+    size: [146, 62, 44], clock: true,
+    build(M, scene, env) {
+      // A phone on a stand, playing today: the score's own axes, with the sun's path over Szczecin drawn in for this date
+      const tilt = 36 * Math.PI / 180, on = [[1, 0, 0], [0, Math.cos(tilt), Math.sin(tilt)], [0, -Math.sin(tilt), Math.cos(tilt)]];
+      const lean = (x = 0, y = 0, z = 0) => axes(...on, [x, -31 + (36.5 + y) * on[1][1] + z * on[2][1], (36.5 + y) * on[1][2] + z * on[2][2]]);
+      M.part(() => lean()); M.box(-73, -36.5, 0, 73, 36.5, 8, hex('#2b2b2d'), hex('#0b0b0c'), true);
+      M.sheet('canticle', 130, 65, { z: 8.2, nx: 1, ny: 1, m: MAT.screen });
+      M.quad([[-20, 20, 0], [20, 20, 0], [20, -10, -42], [-20, -10, -42]], hex('#3a3a3d')); M.quad([[20, 20, 0], [-20, 20, 0], [-20, -10, -42], [20, -10, -42]], hex('#3a3a3d'));
+      const [bx, by, bw] = scene.atlas.rects.canticle, [sx, sy, sw, sh] = scene.atlas.rects.score, k = 130 / bw;
+      const X = m => ((sx - bx) + (60 + m / 1440 * 880) / 1000 * sw) * k - 65, Y = y => 32.5 - ((sy - by) + y / 380 * sh) * k, high = alt => Y(180 - alt / 90 * 120);
+      const paint = (p, art) => M.quad(p, [1, 1, 1], art, MAT.screen), pt = Array.from({ length: 97 }, (_, i) => [X(i * 15), high(env.sunHeight(i * 15))]);
+      for (let i = 1; i < pt.length; i++) {
+        const [a, b] = [pt[i - 1], pt[i]], zero = Y(180), l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l * 0.5, ny = (b[0] - a[0]) / l * 0.5;
+        if (a[1] > zero || b[1] > zero) paint([[a[0], Math.max(a[1], zero), 8.4], [b[0], Math.max(b[1], zero), 8.4], [b[0], zero, 8.4], [a[0], zero, 8.4]], 'score-day');
+        paint([[a[0] + nx, a[1] + ny, 8.6], [b[0] + nx, b[1] + ny, 8.6], [b[0] - nx, b[1] - ny, 8.6], [a[0] - nx, a[1] - ny, 8.6]], 'score-line');
+      }
+      const at = s => env.sunClock(s.mins);
+      M.part(s => lean(X(at(s)))); paint([[-0.4, Y(60), 8.8], [0.4, Y(60), 8.8], [0.4, Y(300), 8.8], [-0.4, Y(300), 8.8]], 'score-now');
+      M.part(s => lean(X(at(s)), high(env.sunHeight(at(s))), 0)); M.disc('score-now', 2, 9, 60, 16, MAT.screen);
+    },
+  },
+  'flipbook': {
+    size: [116, 50, 78],
+    build(M) {
+      // Twenty leaves of 95 × 50 mm in a binder clip, caught mid-flick: leaves already gone stand up in a fan
+      const left = -37, hinge = -23, n = 20, thick = 0.25;
+      const strip = (art, a, b, z, nx, lift = () => 0) => { // the part of a leaf between a and b, measured from the hinge
+        const f = M.uv(art), first = M.n;
+        for (let k = 0; k <= nx; k++) for (const v of [0, 1]) { const x = a + (b - a) * k / nx, d = (lift(x + 0.1) - lift(x - 0.1)) / 0.2; M.vert([x, 25 - v * 50, z + lift(x)], norm([-d, 0, 1]), f((x + hinge - left) / 95, v), [1, 1, 1], MAT.sheet); }
+        for (let k = 0; k < nx; k++) { const q = first + k * 2; M.tri(q, q + 1, q + 3); M.tri(q, q + 3, q + 2); }
+      };
+      M.part(() => move(hinge, 0, 0));
+      M.box(left - hinge, -25, 0, 0, 25, n * thick, PAPER); strip('leaf0', left - hinge, 0, n * thick + 0.05, 1);
+      // The clip: a black steel wedge and its two wire arms, folded back
+      const [x0, x1, w] = [-24, -8, 16], top = n * thick + 0.4, back = 13;
+      M.quad([[x0, w, back], [x1, w, top], [x1, -w, top], [x0, -w, back]], INK); M.quad([[x0, w, back], [x0, -w, back], [x0, -w, 0], [x0, w, 0]], INK);
+      for (const s of [-1, 1]) M.quad(s < 0 ? [[x0, -w, back], [x1, -w, top], [x1, -w, 0], [x0, -w, 0]] : [[x1, w, top], [x0, w, back], [x0, w, 0], [x1, w, 0]], INK);
+      const wire = hex('#b9bcc0');
+      for (const y of [-9, 7.6]) M.box(-35, y, 3, x0, y + 1.4, 4.4, wire, wire, true); M.box(-36.4, -9, 3, -35, 9, 4.4, wire, wire, true);
+      for (let k = 0; k < n; k++) {
+        const z = (n - 1 - k) * thick;
+        M.part(s => { const t = Math.min(1, Math.max(0, (s.flick - k) / 3)); return rotY(t * t * (3 - 2 * t) * (112 - 2.4 * k) * Math.PI / 180, hinge, 0, z); });
+        strip(`leaf${k}`, 0, 95 + left - hinge, 0.2, 8, x => 3.5 * (x / 81) ** 2);
+      }
+    },
+  },
+  'bent-light': {
+    size: [120, 120, 131], clock: true,
+    build(M) {
+      // The glass and the grey card it draws on, on a mount that follows the sun. The picture is only light: it is worked out
+      // from the rays traced through the glass, wherever they land, so it blurs with the sun's disc (or the lamp's)
+      const H = 69, R = 47, half = CAST.throwMm / 2, w = CAST.size / 2, dark = hex('#26262a'), steel = hex('#8d9196');
+      const across = s => { const [x, y] = s.light, l = Math.hypot(x, y) || 1; return y > 0 ? [y / l, -x / l, 0] : [-y / l, x / l, 0]; };
+      M.part(); M.cylinder(0, 0, 36, 0, 3, INK, INK, 40);
+      M.part(s => { const a = across(s); return rotZ(Math.atan2(a[1], a[0])); });
+      M.box(-56, -6, 3, 56, 6, 6, steel, steel);
+      for (const s of [-1, 1]) { const [a, b] = [s * 51, s * 56].sort((p, q) => p - q); M.box(a, -5, 6, b, 5, H + 5, steel, steel); const [c, d] = [s * 56, s * 60].sort((p, q) => p - q); M.box(c, -6, H - 6, d, 6, H + 6, RED, RED, true); }
+      M.part(s => { const a = across(s); return axes(a, cross(s.light, a), s.light, [0, 0, H]); });
+      for (const s of [-1, 1]) { const [a, b] = [s * 47, s * 49].sort((p, q) => p - q); M.box(a, -4, -half - 2, b, 4, half + 1, BRASS, BRASS, true); const [c, d] = [s * 49, s * 51].sort((p, q) => p - q); M.box(c, -2, -2, d, 2, 2, steel, steel, true); }
+      // Glass and picture are turned in the mount so that the picture stands upright for you
+      const up = [0, 0.883, 0.469];
+      M.part(s => { const x = norm(cross(up, s.light)); return axes(x, cross(s.light, x), s.light, [0, 0, H]); });
+      M.cylinder(0, 0, R, -half - 2, -half - 0.1, CARD, CARD, 48);
+      const o = M.vert([0, 0, -half], [0, 0, 1], [0, 0], hex('#b4b4b2'), MAT.cast);
+      for (let k = 0; k <= 48; k++) { const x = R * Math.cos(k / 48 * TAU), y = R * Math.sin(k / 48 * TAU), v = M.vert([x, y, -half], [0, 0, 1], [x, y], hex('#b4b4b2'), MAT.cast); if (k) M.tri(o, v - 1, v); }
+      M.quad([[-R, R, -half - 2.1], [R, R, -half - 2.1], [R, -R, -half - 2.1], [-R, -R, -half - 2.1]].map(([x, y, z]) => [x * 0.7, y * 0.7, z]).reverse(), CARD);
+      // The dark card: a round one with a square window
+      const rim = Array.from({ length: 49 }, (_, k) => { const a = k / 48 * TAU, c = Math.cos(a), s = Math.sin(a), q = w / Math.max(Math.abs(c), Math.abs(s)); return [[R * c, R * s], [q * c, q * s]]; });
+      for (let k = 1; k < rim.length; k++) {
+        const [[a, b], [c, d]] = [rim[k - 1], rim[k]], z = half;
+        M.quad([[...a, z], [...c, z], [...d, z], [...b, z]], dark); M.quad([[...c, z - 1.4], [...a, z - 1.4], [...b, z - 1.4], [...d, z - 1.4]], dark); M.quad([[...c, z], [...a, z], [...a, z - 1.4], [...c, z - 1.4]], dark);
+      }
+      const clear = hex('#dfeef2'), g = (z, f) => { const p = [[-w, w, z], [w, w, z], [w, -w, z], [-w, -w, z]]; M.quad(f ? p : p.reverse(), clear, null, MAT.glass); };
+      g(half, true); g(half - 5, false);
+      [[[-w, w], [w, w]], [[w, w], [w, -w]], [[w, -w], [-w, -w]], [[-w, -w], [-w, w]]].forEach(([a, b]) => M.quad([[...a, half], [...b, half], [...b, half - 5], [...a, half - 5]], clear, null, MAT.glass));
+    },
+  },
 };
 
 function flat(art, w, h, lift) { return { size: [w, h, 10], build(M) { M.part(); M.sheet(art, w, h, { lift }); } }; }
@@ -383,22 +476,23 @@ export const LAYOUTS = {
       'parking': [262, 20], 'life-almanac': [262, 250], 'scanimation': [262, 482], 'tap': [500, 488],
       'poster-machine': [582, 20], 'brick-block': [586, 278], 'diorama': [602, 488],
       'moodboard': [806, 20], 'acoustic-postcard': [806, 250], 'sunprint': [806, 372], 'morning-slip': [920, 390], 'light-brush': [806, 546],
-      'city-score': [992, 20], 'zine': [1000, 337], 'pocket-wilderness': [1012, 500],
-      'ascii-mirror': [1230, 20], 'overhead-receipt': [1306, 20], 'dither': [1394, 20], 'shared-hour': [1210, 300], 'paintings': [1210, 480],
-      'double-shadow': [1410, 316], 'paper-sundial': [1500, 40], 'paper-automaton': [1634, 700],
+      'city-score': [992, 20], 'zine': [1000, 337], 'bent-light': [984, 528], 'flipbook': [1080, 462],
+      'ascii-mirror': [1230, 20], 'overhead-receipt': [1306, 20], 'dither': [1394, 20], 'shared-hour': [1206, 300], 'paintings': [1206, 480], 'pocket-wilderness': [1236, 584],
+      'double-shadow': [1374, 308], 'phonograph-card': [1548, 196], 'night-sky': [1544, 322], 'solar-canticle': [1552, 512], 'paper-sundial': [1500, 40], 'paper-automaton': [1634, 700],
     },
   },
   tall: {
-    w: 640, d: 1890,
-    title: [{ text: 'CREATIVE', x: 24, y: 1716, cap: 150 }, { text: 'LAB.', x: 24, y: 1545, cap: 150 }],
+    w: 640, d: 2076,
+    title: [{ text: 'CREATIVE', x: 24, y: 1902, cap: 150 }, { text: 'LAB.', x: 24, y: 1731, cap: 150 }],
     at: {
       'shared-hour': [34, 24], 'paper-sundial': [222, 24], 'sunprint': [488, 18],
-      'city-score': [20, 190], 'shadow-plotter': [246, 190], 'ascii-mirror': [474, 190], 'overhead-receipt': [548, 190],
-      'parking': [20, 506], 'moodboard': [336, 506], 'morning-slip': [498, 506], 'dither': [566, 474],
-      'life-almanac': [20, 734], 'poster-machine': [330, 734], 'tap': [566, 700], 'pocket-wilderness': [526, 870],
-      'brick-block': [20, 994], 'diorama': [230, 994], 'scanimation': [410, 994],
-      'morphogenesis': [20, 1206], 'acoustic-postcard': [248, 1180], 'zine': [246, 1300], 'double-shadow': [452, 1182],
-      'punch-card': [18, 1374], 'impossible-group-photo': [18, 1448], 'light-brush': [250, 1430], 'paintings': [462, 1562], 'paper-automaton': [366, 1562],
+      'night-sky': [16, 200], 'phonograph-card': [190, 232], 'flipbook': [362, 206], 'solar-canticle': [350, 290], 'bent-light': [508, 218],
+      'city-score': [20, 376], 'shadow-plotter': [246, 376], 'ascii-mirror': [474, 376], 'overhead-receipt': [548, 376],
+      'parking': [20, 692], 'moodboard': [336, 692], 'morning-slip': [498, 692], 'dither': [566, 660],
+      'life-almanac': [20, 920], 'poster-machine': [330, 920], 'tap': [566, 886], 'pocket-wilderness': [526, 1056],
+      'brick-block': [20, 1180], 'diorama': [230, 1180], 'scanimation': [410, 1180],
+      'morphogenesis': [20, 1392], 'acoustic-postcard': [248, 1366], 'zine': [246, 1486], 'double-shadow': [452, 1368],
+      'punch-card': [18, 1560], 'impossible-group-photo': [18, 1634], 'light-brush': [250, 1616], 'paintings': [462, 1748], 'paper-automaton': [366, 1748],
     },
   },
 };
