@@ -12,14 +12,14 @@ const url = f => new URL(f, import.meta.url);
 const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error(`Could not load ${src}`)); document.head.append(s); });
 const image = async src => createImageBitmap(await (await fetch(src)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
 
-const [scene, atlas] = await Promise.all([fetch(url('scene.json')).then(r => r.json()), image(url('atlas.webp')), script(url('../shared/solar.js')), script(url('../paper-automaton/cam.js'))]);
+const [[scene, pages]] = await Promise.all([fetch(url('scene.json')).then(r => r.json()).then(async s => [s, await Promise.all(s.atlas.pages.map(p => image(url(p.src))))]), script(url('../shared/solar.js')), script(url('../paper-automaton/cam.js'))]);
 const { Solar, PaperAutomatonCam: Cam } = window;
 
 /* ---------- The clock in Szczecin ---------- */
 function clock(ms = Date.now()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: PLACE.tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(ms).map(x => [x.type, +x.value]));
   const day = Date.UTC(p.year, p.month - 1, p.day), mins = p.hour * 60 + p.minute, offset = Math.round((day + mins * 6e4 - ms) / 6e4);
-  return { mins, mer: offset / 4, dst: offset > 60, doy: Math.round((day - Date.UTC(p.year, 0, 1)) / 864e5) + 1 };
+  return { mins, mer: offset / 4, dst: offset > 60, doy: Math.round((day - Date.UTC(p.year, 0, 1)) / 864e5) + 1, leap: Date.UTC(2024, p.month - 1, p.day) };
 }
 let today = clock(), live = true, mins = today.mins, shown = mins;
 const sunAt = m => Solar.solarPos(PLACE.lat, PLACE.lon, today.mer, today.doy, m);
@@ -52,13 +52,19 @@ function paper() {
 }
 
 /* ---------- The table ---------- */
-const light = new Light(canvas, atlas, scene.atlas);
-atlas.close?.();
+const light = new Light(canvas, pages, scene.atlas);
+pages.forEach(p => p.close?.());
 let layout, spot, parts, items, colors = paper(), view, scale;
 function build(name) {
   layout = LAYOUTS[name];
   spot = Object.fromEntries(Object.entries(layout.at).map(([slug, [x, y]]) => [slug, [x + PIECES[slug].size[0] / 2, y + PIECES[slug].size[1] / 2]]));
-  const M = new Mesh(scene.atlas), env = { Cam, lat: PLACE.lat, dst: today.dst };
+  const M = new Mesh(scene.atlas), env = {
+    Cam, lat: PLACE.lat, dst: today.dst,
+    // Solar Canticle's score runs on the sun's own mean time, not the zone's
+    sunClock: m => ((m + (PLACE.lon - today.mer) * 4) % 1440 + 1440) % 1440, sunHeight: m => Solar.solarPos(PLACE.lat, PLACE.lon, PLACE.lon, today.doy, m).alt,
+    // How far the planisphere's disc is turned: sidereal time, with the leap-year date ring from night-sky/sky.js
+    starTurn: m => Math.PI + (280.46061837 + 360.98564736629 * (today.leap / 864e5 + 2440587.5 - 2451545) + (m / 60 - today.mer / 15) * 15 + PLACE.lon) % 360 * RAD,
+  };
   items = {}; parts = [];
   const add = (id, base, make) => {
     const from = M.parts.length; make(); M.end();
@@ -73,9 +79,9 @@ function build(name) {
 }
 
 // What each moving part should do right now
-const play = { crank: 0.12, slide: 0 };
+const play = { crank: 0.12, slide: 0, flick: 7 };
 function pose() {
-  const state = { ...play, mins: shown };
+  const state = { ...play, mins: shown, light: lighting(shown).sun.dir };
   for (const it of Object.values(items)) {
     const at = it.lift ? mul(it.base, move(0, 0, it.lift)) : it.base;
     for (const p of it.parts) p.matrix = p.pose ? mul(at, p.pose(state)) : new Float32Array(at);
@@ -150,6 +156,15 @@ function regionOf(slug) { // the object, its hover height, and room for its shad
   const [x, y, w, h] = bounds(slug, 24), r = canvas.width / scale.W, m = 90 + w * 0.3, x0 = Math.max(0, Math.floor((x - m) * r)), y0 = Math.max(0, Math.floor((scale.H - y - h - m) * r));
   return [x0, y0, Math.min(canvas.width, Math.ceil((x + w + m) * r)) - x0, Math.min(canvas.height, Math.ceil((scale.H - y + m) * r)) - y0];
 }
+// Round everything that turns with the clock, overlaps merged
+function clockwork() {
+  const out = [];
+  for (let r of Object.keys(spot).filter(s => PIECES[s].clock).map(regionOf)) {
+    for (let k; (k = out.findIndex(o => o[0] < r[0] + r[2] && r[0] < o[0] + o[2] && o[1] < r[1] + r[3] && r[1] < o[1] + o[3])) >= 0;) r = join(r, out.splice(k, 1)[0]);
+    out.push(r);
+  }
+  return out;
+}
 function tick(t) {
   raf = 0;
   const dt = last ? Math.min(t - last, 60) : 16;
@@ -157,12 +172,12 @@ function tick(t) {
   slow = last && t - last > 70 ? slow + 1 : Math.max(0, slow - 1);
   if (slow > 12 && dpr > 1) { slow = 0; dpr = Math.max(1, dpr * 0.75); fit(); return; }
   last = t;
-  let sun = 'hold', sky = 'hold', region = null, moving = false;
+  let sun = 'hold', sky = 'hold', region = null, patches = null, moving = false;
   if (Math.abs(shown - mins) > 0.01) {
     const step = (mins - shown) * (1 - Math.exp(-dt / drag)); shown = !drag || Math.abs(mins - shown) < 0.4 ? mins : shown + step;
-    if (!drag) light.sunN = 0;
-    sun = 'move'; moving = true; tail.sun = 12;
-  } else if (tail.sun) { sun = 'move'; tail.sun--; }
+    if (!drag) { light.sunN = 0; if (light.patches) light.skyN = 0; }
+    sun = 'move'; patches = clockwork(); moving = true; tail.sun = 12;
+  } else if (tail.sun) { sun = 'move'; patches = clockwork(); tail.sun--; }
   for (const [slug, it] of Object.entries(items)) {
     if (Math.abs(it.goal - it.lift) < 0.02 && !(slug === active && !calm.matches && PLAY[slug])) { it.lift = it.goal; continue; }
     it.lift = calm.matches ? it.goal : it.lift + (it.goal - it.lift) * (1 - Math.exp(-dt / 70));
@@ -174,12 +189,13 @@ function tick(t) {
   // A few more short averages after things stop, so nothing of the old picture lingers
   if (!region && tail.all) { tail.all--; sky = sun = 'move'; region = tail.region; }
   pose();
-  light.render({ view, ...lighting(shown), ...colors }, { sky, sun, region });
+  light.render({ view, ...lighting(shown), ...colors }, { sky, sun, region, patches });
   if (moving || tail.sun || tail.all || !light.settled) raf = requestAnimationFrame(tick);
 }
 const join = (a, b) => { const x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]); return [x, y, Math.max(a[0] + a[2], b[0] + b[2]) - x, Math.max(a[1] + a[3], b[1] + b[3]) - y]; };
 // Pieces with moving parts run while they are picked up
-const PLAY = { 'paper-automaton': dt => { play.crank += dt / 2600; }, 'scanimation': dt => { play.slide = (play.slide + dt * 0.0035) % 8.4; } };
+const PLAY = { 'paper-automaton': dt => { play.crank += dt / 2600; }, 'scanimation': dt => { play.slide = (play.slide + dt * 0.0035) % 8.4; }, 'flipbook': dt => { riffle += dt; const t = riffle % 3600; play.flick = t < 2800 ? t / 2800 * 23 : 23 * (1 - (t - 2800) / 800); } };
+let riffle = 850; // where in the flick the book lies open
 
 function fit() {
   const name = root.clientWidth < 700 ? 'tall' : 'wide';
@@ -201,7 +217,7 @@ function speak() {
 function setTime(m, isLive, glide) { mins = m; live = isLive; drag = calm.matches ? 0 : glide; slider.value = Math.round(m); speak(); wake(); }
 slider.addEventListener('input', () => setTime(+slider.value, false, 60));
 now.addEventListener('click', () => { today = clock(); setTime(today.mins, true, 420); });
-setInterval(() => { if (!live) return; const t = clock(); if (t.mins === mins) return; const rebuild = t.dst !== today.dst; today = t; if (rebuild) { build(layout === LAYOUTS.tall ? 'tall' : 'wide'); } setTime(t.mins, true, 200); }, 5000);
+setInterval(() => { if (!live) return; const t = clock(); if (t.mins === mins) return; const rebuild = t.dst !== today.dst || t.doy !== today.doy; today = t; if (rebuild) { build(layout === LAYOUTS.tall ? 'tall' : 'wide'); } setTime(t.mins, true, 200); }, 5000);
 
 function pick(slug) {
   if (slug === active) return;
