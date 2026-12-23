@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Sunprint Studio</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  /* Layout: title and controls on the left, the film (or the blue print it will make) on the right.
+     Narrow screens put the sheet under the title. Printing shows only the film at true size. */
+  *, *::before, *::after { box-sizing: border-box; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 32px max(16px, 3vw) 64px; }
+  .stage-first { --side: 360px; grid-template-rows: auto auto 1fr; grid-template-areas: "intro stage" "controls stage" "controls howto"; }
+  .stage-first > .howto { grid-area: howto; min-width: 0; }
+  @media (max-width: 860px) { .stage-first { grid-template-rows: none; grid-template-areas: "intro" "stage" "controls" "howto"; } }
+  h1 { font: 400 var(--h1-tool)/.85 var(--display); text-transform: uppercase; margin: 14px 0 12px; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); margin: 0 0 22px; }
+  fieldset { display: grid; gap: 8px; margin: 0 0 18px; border: 0; padding: 0; min-width: 0; }
+  legend { padding: 0; margin-bottom: 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+  .row > label { display: grid; gap: 4px; flex: 1 1 8ch; }
+  .seg button { padding: 7px 10px; font-size: 11px; }
+  .field-label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .field-label output { font-weight: 400; color: var(--dim); letter-spacing: .04em; text-transform: none; }
+  input[type=number], input[type=date] { width: 100%; font: var(--fs-md) var(--mono); color: var(--fg); background: var(--field);
+    border: 2px solid var(--line); padding: 8px 10px; border-radius: 0; min-block-size: 44px; }
+  input[type=range] { width: 100%; accent-color: var(--acc); margin: 2px 0 0; }
+  .stagewrap { min-width: 0; }
+  .sheet { background: var(--paper); padding: 10px; display: grid; place-items: center; }
+  #view { display: block; max-width: 100%; max-height: calc(100svh - 150px); width: auto; height: auto; }
+  @media (max-width: 860px) { #view { max-height: none; width: 100%; } }
+  .viewbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 10px; }
+  .readout { margin: 12px 0 0; font-size: var(--fs-sm); line-height: 1.6; }
+  .readout b { color: var(--acc-text); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  video { display: block; width: 100%; height: auto; background: #000; }
+  .steps { color: var(--dim); font-size: var(--fs-sm); padding-left: 18px; margin: 0; }
+  .steps li + li { margin-top: 4px; }
+  h2 { font: 700 var(--fs-xs) var(--mono); letter-spacing: .1em; text-transform: uppercase; margin: 22px 0 8px; }
+  .printsheet { display: none; }
+  @media print {
+    .wrap > :not(.printsheet), .stage-first { display: none !important; }
+    .wrap { padding: 0; max-width: none; }
+    .printsheet { display: block; }
+    .printsheet img { display: block; max-width: none; }  /* width/height set in mm from the sheet size */
+  }
+</style>
+<style id="pagesize">@page { size: A4 portrait; margin: 12mm; }</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="stage-first">
+    <div class="intro">
+      <a class="back" href="../">← Creative Lab</a>
+      <h1>Sunprint<br>Studio<span>.</span></h1>
+      <p class="lede">Turn a photo into film for sun-print paper. The page dithers it into a 1-bit negative sized to your
+      sheet, works out how long the sun at your place and date needs, and shows the blue print you should get back.</p>
+    </div>
+
+    <div class="controls">
+      <fieldset>
+        <legend class="lbl">Picture</legend>
+        <div class="row">
+          <button id="sample" type="button">Fern sample</button>
+          <button id="open" type="button">Open image…</button>
+          <button id="cam" type="button">Use camera</button>
+          <input id="file" type="file" accept="image/*" hidden>
+        </div>
+        <div id="camBox" class="frame" hidden>
+          <video id="video" playsinline muted aria-label="Camera preview"></video>
+        </div>
+        <div class="row" id="camBtns" hidden>
+          <button id="shot" class="primary" type="button">Capture</button>
+          <button id="camStop" type="button">Stop camera</button>
+        </div>
+        <p id="status" class="status" role="status">Everything stays on your device.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend class="lbl">Blue print shows</legend>
+        <div class="seg" id="tone" role="group" aria-label="Blue print shows">
+          <button type="button" data-v="photo" aria-pressed="true">The photo</button>
+          <button type="button" data-v="inverse" aria-pressed="false">Its inverse</button>
+        </div>
+        <p class="note">Sun turns the paper blue where the film is clear. For a print that looks like the photo, the film
+        is its negative: ink over the light parts.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend class="lbl">Dither</legend>
+        <div class="seg" id="algo" role="group" aria-label="Dither">
+          <button type="button" data-v="atkinson" aria-pressed="true">Atkinson</button>
+          <button type="button" data-v="floyd" aria-pressed="false">Floyd–Steinberg</button>
+          <button type="button" data-v="bayer" aria-pressed="false">Bayer</button>
+          <button type="button" data-v="threshold" aria-pressed="false">Silhouette</button>
+        </div>
+        <label class="field-label lbl" for="thresh">Threshold <output id="threshVal" for="thresh">128</output></label>
+        <input id="thresh" type="range" min="1" max="254" value="128">
+      </fieldset>
+
+      <fieldset>
+        <legend class="lbl">Sheet</legend>
+        <div class="seg" id="size" role="group" aria-label="Sheet size">
+          <button type="button" data-v="10x15" aria-pressed="true">10×15 cm</button>
+          <button type="button" data-v="13x18" aria-pressed="false">13×18 cm</button>
+          <button type="button" data-v="a5" aria-pressed="false">A5</button>
+        </div>
+        <p class="note">Match your paper. The sheet turns to fit the picture.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend class="lbl">Paper</legend>
+        <div class="seg" id="paper" role="group" aria-label="Paper">
+          <button type="button" data-v="sunprint" aria-pressed="true">Sun-print paper</button>
+          <button type="button" data-v="cyanotype" aria-pressed="false">Hand-coated cyanotype</button>
+        </div>
+        <p class="note">Ready-made sun-print paper needs a few minutes of clear high sun; paper you coat yourself needs about 15.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend class="lbl">Sun</legend>
+        <div class="row">
+          <label class="lbl">Latitude <input id="lat" type="number" step="0.01" min="-90" max="90" value="53.43" inputmode="decimal"></label>
+          <label class="lbl">Longitude <input id="lon" type="number" step="0.01" min="-180" max="180" value="14.55" inputmode="decimal"></label>
+        </div>
+        <div class="row">
+          <button id="geo" type="button">Use my location</button>
+          <label class="lbl">Date <input id="date" type="date"></label>
+        </div>
+        <label class="field-label lbl" for="cloud">Cloud cover <output id="cloudVal" for="cloud">0%</output></label>
+        <input id="cloud" type="range" min="0" max="100" value="0">
+        <div class="row"><button id="wx" type="button">Fetch forecast clouds</button></div>
+      </fieldset>
+    </div>
+
+    <div class="stagewrap">
+      <div class="viewbar">
+        <div class="seg" id="viewMode" role="group" aria-label="Preview">
+          <button type="button" data-v="film" aria-pressed="true">Film</button>
+          <button type="button" data-v="blue" aria-pressed="false">Blue print</button>
+        </div>
+        <span class="note" id="sheetNote"></span>
+      </div>
+      <div class="frame sheet">
+        <canvas id="view" width="10" height="10" role="img" aria-label="Film preview"></canvas>
+      </div>
+      <p class="readout" id="sun" aria-live="polite"></p>
+      <div class="actions">
+        <button id="print" class="primary" type="button">Print film</button>
+        <button id="png" type="button">Download PNG</button>
+      </div>
+    </div>
+
+    <div class="howto">
+      <h2>Make the print</h2>
+      <ol class="steps">
+        <li>Print the film at 100% (turn off “fit to page”) on transparency film. The PNG carries its size, 150 dpi.</li>
+        <li>In shade, lay the film on the paper printed side down, so the ink touches it and edges stay sharp. The film is mirrored for this, so it reads the right way round on the print. Cover with glass.</li>
+        <li>Put it in direct sun for the time above. The estimate is a starting point: run a test strip first.</li>
+        <li>Rinse in water until it runs clear. Clear film turned the paper blue, ink kept it white.</li>
+      </ol>
+      <p class="credit">The fern is a computed Barnsley fern, a nod to Anna Atkins, whose cyanotype photograms of algae (1843)
+      illustrated the first book of photographs. Sun position: Spencer (1971), as in Paper Sundial. Dithering from Dither Booth.
+      Forecast clouds from <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0).</p>
+    </div>
+  </div>
+
+  <div class="printsheet"><img id="printImg" alt="Sun-print film"></div>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const RAD = Math.PI / 180, DEG = 180 / Math.PI;
+const DPI = 150, MM = DPI / 25.4;                       // film pixels per millimetre
+const SIZES = { '10x15': [100, 150], '13x18': [130, 180], a5: [148, 210] };
+const MARGIN_MM = 7;                                     // clear border around the picture: it prints blue
+const INK = [0, 0, 0], CLEAR = [255, 255, 255];
+const BLUE = [22, 58, 112], PAPER = [244, 240, 228];     // Prussian blue and the unexposed paper
+const state = { paper: 'sunprint', tone: 'photo', algo: 'atkinson', size: '10x15', view: 'film', name: 'fern sample' };
+
+/* ---------- Sun: Spencer (1971), ported from Paper Sundial ---------- */
+function ephemeris(doy) {
+  const g = 2 * Math.PI * (doy - 1) / 365;
+  const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g)
+    + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const eot = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  return { decl, eot };
+}
+function dayOfYear(d) { return Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 1)) / 864e5) + 1; }
+function noonAltitude(latDeg, doy) {
+  const phi = latDeg * RAD, dec = ephemeris(doy).decl;
+  return Math.asin(Math.max(-1, Math.min(1, Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec)))) * DEG;
+}
+/* Solar noon in UTC hours: 12:00 local solar time, shifted by longitude and the equation of time */
+function solarNoonUTC(lonDeg, doy) { return 12 - lonDeg / 15 - ephemeris(doy).eot / 60; }
+/* Exposure at a clear high noon: ~3 min for ready-made sun-print paper, ~15 for hand-coated cyanotype;
+   longer through more air (1/sin alt) and cloud */
+const BASE_MIN = { sunprint: 3, cyanotype: 15 };
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+function exposureMinutes(altDeg, cloud) {
+  if (!(altDeg > 0)) return null;
+  return clamp(BASE_MIN[state.paper] / Math.max(Math.sin(altDeg * RAD), 0.08) / Math.max(1 - clamp(cloud, 0, 1), 0.15), 1, 120);
+}
+
+/* ---------- Dithering, ported from Dither Booth: grey (Float32, signed error) in, bits (1 = ink) out ---------- */
+function diffuse(g, w, h, kernel, div) {
+  const out = new Uint8Array(w * h), e = Float32Array.from(g);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, old = e[i], nw = old < 128 ? 0 : 255, err = (old - nw) / div;
+    out[i] = nw === 0 ? 1 : 0;
+    for (const [dx, dy, k] of kernel) { const xx = x + dx, yy = y + dy; if (xx >= 0 && xx < w && yy < h) e[yy * w + xx] += err * k; }
+  }
+  return out;
+}
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const ALGOS = {
+  atkinson: (g, w, h) => diffuse(g, w, h, [[1, 0, 1], [2, 0, 1], [-1, 1, 1], [0, 1, 1], [1, 1, 1], [0, 2, 1]], 8),
+  floyd: (g, w, h) => diffuse(g, w, h, [[1, 0, 7], [-1, 1, 3], [0, 1, 5], [1, 1, 1]], 16),
+  bayer: (g, w, h) => { const o = new Uint8Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) o[y * w + x] = g[y * w + x] < (BAYER4[(y & 3) * 4 + (x & 3)] + .5) * 16 ? 1 : 0; return o; },
+  threshold: g => Uint8Array.from(g, v => v < 128 ? 1 : 0),
+};
+
+/* ---------- Source picture ---------- */
+const source = document.createElement('canvas'), sctx = source.getContext('2d', { willReadFrequently: true });
+const view = $('view'), vctx = view.getContext('2d');
+const art = document.createElement('canvas'), actx = art.getContext('2d', { willReadFrequently: true });   // reads right way round
+const film = document.createElement('canvas'), fctx = film.getContext('2d');                                // mirrored: printed side down
+function setStatus(msg, kind) { const s = $('status'); s.textContent = msg; s.dataset.state = kind || ''; }
+function useSource(img, w, h, name) {
+  const k = Math.min(1, 1600 / Math.max(w, h));
+  source.width = Math.max(1, Math.round(w * k)); source.height = Math.max(1, Math.round(h * k));
+  sctx.fillStyle = '#fff'; sctx.fillRect(0, 0, source.width, source.height);
+  sctx.drawImage(img, 0, 0, source.width, source.height);
+  state.name = name; render();
+}
+/* A Barnsley fern drawn as light on dark: the film then carries a dark fern, like a leaf laid on the paper */
+function fernSample() {
+  const W = 600, H = 900, hits = new Uint32Array(W * H);
+  let x = 0, y = 0, seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let n = 0; n < 900000; n++) {
+    const r = rnd(); let nx, ny;
+    if (r < .01) { nx = 0; ny = .16 * y; }
+    else if (r < .86) { nx = .85 * x + .04 * y; ny = -.04 * x + .85 * y + 1.6; }
+    else if (r < .93) { nx = .2 * x - .26 * y; ny = .23 * x + .22 * y + 1.6; }
+    else { nx = -.15 * x + .28 * y; ny = .26 * x + .24 * y + .44; }
+    x = nx; y = ny;
+    const px = Math.round(290 + x * 95 + 18 * (y / 10) ** 2), py = Math.round(H - 30 - y * 84);   // a slight bow in the stem
+    if (n > 20 && px >= 0 && px < W && py >= 0 && py < H) hits[py * W + px]++;
+  }
+  let max = 0; for (const v of hits) if (v > max) max = v;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d'), im = ctx.createImageData(W, H), lmax = Math.log1p(max);
+  for (let i = 0; i < W * H; i++) {
+    const py = (i / W) | 0, bg = 6 + 22 * py / H;                      // a near-black backdrop, a touch lighter at the foot
+    const v = hits[i] ? Math.min(255, bg + 230 * (Math.log1p(hits[i]) / lmax) ** .45) : bg;
+    im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v; im.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(im, 0, 0);
+  ctx.filter = 'blur(1.2px)'; ctx.drawImage(c, 0, 0); ctx.filter = 'none';
+  return c;
+}
+
+/* ---------- Film: picture cropped to the window, dithered at 150 dpi, framed with registration marks ---------- */
+function sheetMM() {
+  const [a, b] = SIZES[state.size], landscape = source.width > source.height;
+  return landscape ? [b, a] : [a, b];
+}
+function sunInfo() {
+  const lat = num('lat', 53.43, -90, 90), lon = num('lon', 14.55, -180, 180), d = currentDate(), doy = dayOfYear(d), cloud = +$('cloud').value / 100;
+  const alt = noonAltitude(lat, doy);
+  return { lat, lon, d, doy, cloud, alt, mins: exposureMinutes(alt, cloud) };
+}
+function num(id, fallback, lo, hi) { const v = parseFloat($(id).value); return Number.isFinite(v) ? clamp(v, lo, hi) : fallback; }
+function currentDate() { const v = $('date').value; const d = v ? new Date(v + 'T12:00:00') : new Date(); return isNaN(d) ? new Date() : d; }
+function localISO(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+const fmtDate = d => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const fmtLat = v => `${Math.abs(v).toFixed(1)}°${v >= 0 ? 'N' : 'S'}`;
+
+let lastBits = null;
+function render() {
+  if (!source.width) return;
+  const [wmm, hmm] = sheetMM(), W = Math.round(wmm * MM), H = Math.round(hmm * MM), m = Math.round(MARGIN_MM * MM);
+  const iw = W - 2 * m, ih = H - 2 * m;
+  // cover-crop the picture into the window
+  const k = Math.max(iw / source.width, ih / source.height), sw = iw / k, sh = ih / k;
+  const crop = document.createElement('canvas'); crop.width = iw; crop.height = ih;
+  const cctx = crop.getContext('2d', { willReadFrequently: true });
+  cctx.fillStyle = '#fff'; cctx.fillRect(0, 0, iw, ih);
+  cctx.drawImage(source, (source.width - sw) / 2, (source.height - sh) / 2, sw, sh, 0, 0, iw, ih);
+  const d = cctx.getImageData(0, 0, iw, ih).data, g = new Float32Array(iw * ih), bias = 128 - +$('thresh').value;
+  for (let i = 0; i < g.length; i++) g[i] = .299 * d[i * 4] + .587 * d[i * 4 + 1] + .114 * d[i * 4 + 2] + bias;
+  const bits = ALGOS[state.algo](g, iw, ih);   // 1 = dark in the picture
+  // "The photo": the film is the negative, ink over the picture's light parts
+  if (state.tone === 'photo') for (let i = 0; i < bits.length; i++) bits[i] ^= 1;
+  lastBits = { bits, W, H, m, iw, ih };
+  drawFilm();
+  paintView();
+  updateText();
+}
+function drawFilm() {
+  const { bits, W, H, m, iw, ih } = lastBits;
+  art.width = film.width = W; art.height = film.height = H;
+  const im = actx.createImageData(iw, ih);
+  for (let i = 0; i < bits.length; i++) { const v = bits[i] ? 0 : 255; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v; im.data[i * 4 + 3] = 255; }
+  actx.fillStyle = '#fff'; actx.fillRect(0, 0, W, H);
+  actx.putImageData(im, m, m);
+  marks(actx, W, H, m);
+  // The film goes printed side down on the paper, so it is printed mirrored and the result reads right
+  fctx.setTransform(-1, 0, 0, 1, W, 0); fctx.drawImage(art, 0, 0); fctx.setTransform(1, 0, 0, 1, 0, 0);
+  updatePrint();
+}
+/* Corner targets and a caption sit in the clear border: they print white on the blue edge, never over the picture */
+function marks(ctx, W, H, m) {
+  const lw = Math.max(1, Math.round(.25 * MM));
+  ctx.strokeStyle = '#000'; ctx.fillStyle = '#000'; ctx.lineWidth = lw;
+  ctx.strokeRect(lw / 2, lw / 2, W - lw, H - lw);                          // cut line = paper edge
+  const r = m * .28;
+  for (const [x, y] of [[m / 2, m / 2], [W - m / 2, m / 2], [m / 2, H - m / 2], [W - m / 2, H - m / 2]]) {
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x - r * 1.6, y); ctx.lineTo(x + r * 1.6, y); ctx.moveTo(x, y - r * 1.6); ctx.lineTo(x, y + r * 1.6); ctx.stroke();
+  }
+  const s = sunInfo();
+  ctx.font = `700 ${Math.round(2.2 * MM)}px "Space Mono", monospace`; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+  ctx.fillText(`SUNPRINT · ${fmtLat(s.lat)} · ${fmtDate(s.d).toUpperCase()}${s.mins ? ` · ≈${Math.round(s.mins)} MIN` : ''}`, W / 2, H - m / 2);
+}
+function paintView() {
+  view.width = film.width; view.height = film.height;
+  if (state.view === 'film') { vctx.drawImage(film, 0, 0); return; }
+  const im = actx.getImageData(0, 0, art.width, art.height), p = im.data;
+  for (let i = 0; i < p.length; i += 4) {
+    const t = p[i] / 255;    // 1 = clear film → blue; 0 = ink → paper stays white
+    for (let c = 0; c < 3; c++) p[i + c] = PAPER[c] + (BLUE[c] - PAPER[c]) * t;
+  }
+  vctx.putImageData(im, 0, 0);
+}
+function updateText() {
+  const s = sunInfo(), [wmm, hmm] = sheetMM();
+  $('cloudVal').textContent = Math.round(s.cloud * 100) + '%';
+  $('sheetNote').textContent = state.view === 'film' ? `${wmm / 10}×${hmm / 10} cm, mirrored` : `${wmm / 10}×${hmm / 10} cm, as it comes out`;
+  const noon = solarNoonUTC(s.lon, s.doy), hh = Math.floor(((noon % 24) + 24) % 24), mm = Math.round((noon - Math.floor(noon)) * 60) % 60;
+  $('sun').innerHTML = s.mins
+    ? `On ${fmtDate(s.d)} at ${fmtLat(s.lat)} the sun peaks at <b>${s.alt.toFixed(1)}°</b> (solar noon ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')} UTC). With ${Math.round(s.cloud * 100)}% cloud, expose for about <b>${Math.round(s.mins)} min</b> around then.`
+    : `On ${fmtDate(s.d)} the sun stays below the horizon at ${fmtLat(s.lat)}. Pick a later date or a place nearer the equator.`;
+  const what = state.view === 'film' ? 'Mirrored film' : 'Expected blue print';
+  view.setAttribute('aria-label', `${what} of the ${state.name}, ${wmm / 10} by ${hmm / 10} cm, ${state.tone === 'photo' ? 'printing like the photo' : 'printing inverted'}${s.mins ? `, about ${Math.round(s.mins)} minutes in the sun` : ''}.`);
+}
+function refreshSun() { if (lastBits) { drawFilm(); paintView(); } updateText(); }
+
+/* ---------- Output: true-size print and a PNG that knows its size ---------- */
+let printUrl = null, printTimer = 0;
+function updatePrint() {
+  const [wmm, hmm] = sheetMM(), img = $('printImg');
+  img.style.width = wmm + 'mm'; img.style.height = hmm + 'mm';
+  $('pagesize').textContent = `@page { size: A4 ${wmm > hmm ? 'landscape' : 'portrait'}; margin: 12mm; }`;
+  clearTimeout(printTimer);
+  printTimer = setTimeout(() => film.toBlob(b => { if (!b) return; if (printUrl) URL.revokeObjectURL(printUrl); printUrl = URL.createObjectURL(b); img.src = printUrl; }), 120);
+}
+const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc32 = bytes => { let c = ~0; for (const b of bytes) c = CRC_TABLE[(c ^ b) & 255] ^ (c >>> 8); return ~c >>> 0; };
+/* Canvas PNGs carry no size, so add a pHYs chunk (pixels per metre) right after IHDR; ported from Scanimation Studio */
+async function withDpi(blob, dpi) {
+  const src = new Uint8Array(await blob.arrayBuffer()), ppm = Math.round(dpi / .0254), chunk = new Uint8Array(21), dv = new DataView(chunk.buffer);
+  dv.setUint32(0, 9); chunk.set([0x70, 0x48, 0x59, 0x73], 4); dv.setUint32(8, ppm); dv.setUint32(12, ppm); chunk[16] = 1;
+  dv.setUint32(17, crc32(chunk.subarray(4, 17)));
+  const at = 8 + 12 + new DataView(src.buffer).getUint32(8);
+  return new Blob([src.subarray(0, at), chunk, src.subarray(at)], { type: 'image/png' });
+}
+$('png').onclick = () => {
+  if (!lastBits) return;
+  const [wmm, hmm] = sheetMM();
+  film.toBlob(async b => {
+    if (!b) { setStatus('PNG export failed. Try Print film instead.', 'error'); return; }
+    const out = await withDpi(b, DPI).catch(() => b), a = document.createElement('a');
+    a.href = URL.createObjectURL(out); a.download = `sunprint-film-${wmm / 10}x${hmm / 10}cm.png`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }, 'image/png');
+};
+$('print').onclick = () => window.print();
+
+/* ---------- Inputs ---------- */
+function loadFern() { const c = fernSample(); useSource(c, c.width, c.height, 'fern sample'); }
+$('sample').onclick = () => { loadFern(); setStatus('Fern sample loaded.'); };
+$('open').onclick = () => $('file').click();
+$('file').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const url = URL.createObjectURL(f), img = new Image();
+  img.onload = () => { useSource(img, img.naturalWidth, img.naturalHeight, 'picture ' + f.name); URL.revokeObjectURL(url); setStatus(`Loaded ${f.name}.`); };
+  img.onerror = () => { URL.revokeObjectURL(url); setStatus(`Couldn’t read ${f.name} as an image.`, 'error'); };
+  img.src = url; e.target.value = '';
+};
+let stream = null;
+function stopCam() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; $('video').srcObject = null; $('camBox').hidden = $('camBtns').hidden = true; $('cam').hidden = false; }
+$('cam').onclick = async () => {
+  if (!navigator.mediaDevices?.getUserMedia) { setStatus('This browser has no camera access. Open an image instead.', 'warn'); return; }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    const v = $('video'); v.srcObject = stream; $('camBox').hidden = $('camBtns').hidden = false; $('cam').hidden = true; await v.play();
+    setStatus('Camera on. Frame your subject, then Capture.'); $('shot').focus();
+  } catch (err) {
+    stopCam();
+    setStatus(err?.name === 'NotAllowedError' ? 'Camera permission was denied. Open an image instead.' : 'No camera available. Open an image instead.', 'warn');
+  }
+};
+$('shot').onclick = () => { const v = $('video'); if (!v.videoWidth) return; useSource(v, v.videoWidth, v.videoHeight, 'camera shot'); stopCam(); setStatus('Captured.'); $('cam').focus(); };
+$('camStop').onclick = () => { stopCam(); $('cam').focus(); };
+addEventListener('pagehide', stopCam);
+
+$('geo').onclick = () => {
+  if (!navigator.geolocation) { setStatus('Location isn’t available here. Type your latitude and longitude.', 'warn'); return; }
+  setStatus('Finding you…');
+  navigator.geolocation.getCurrentPosition(
+    p => { $('lat').value = p.coords.latitude.toFixed(2); $('lon').value = p.coords.longitude.toFixed(2); refreshSun(); setStatus('Location set.'); },
+    () => setStatus('Location permission denied. Type your latitude and longitude.', 'warn'), { timeout: 15000 });
+};
+$('wx').onclick = async () => {
+  const s = sunInfo(), day = localISO(s.d), btn = $('wx');
+  btn.disabled = true; setStatus('Fetching the forecast…');
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${s.lat}&longitude=${s.lon}&hourly=cloud_cover&start_date=${day}&end_date=${day}&timezone=GMT`;
+    const res = await fetch(url), j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.reason || 'HTTP ' + res.status);
+    const cc = j.hourly?.cloud_cover || [], hour = clamp(Math.round(solarNoonUTC(s.lon, s.doy)), 0, cc.length - 1);
+    if (cc[hour] == null) throw new Error('no cloud data for that day');
+    $('cloud').value = String(Math.round(cc[hour])); refreshSun();
+    setStatus(`Forecast: ${Math.round(cc[hour])}% cloud near solar noon on ${fmtDate(s.d)}.`);
+  } catch (err) {
+    const far = /out of allowed range|range/i.test(err.message || '');
+    setStatus(far ? 'The forecast only covers about two weeks ahead. Set the clouds yourself.' : 'Couldn’t reach the forecast. Set the clouds yourself.', 'warn');
+  } finally { btn.disabled = false; }
+};
+
+function seg(id, key, after) {
+  $(id).addEventListener('click', e => {
+    const b = e.target.closest('button[data-v]'); if (!b) return;
+    state[key] = b.dataset.v;
+    for (const x of $(id).querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));
+    after();
+  });
+}
+seg('paper', 'paper', refreshSun); seg('tone', 'tone', render); seg('algo', 'algo', render); seg('size', 'size', render);
+seg('viewMode', 'view', () => { paintView(); updateText(); });
+let raf = 0;
+$('thresh').addEventListener('input', () => { $('threshVal').textContent = $('thresh').value; cancelAnimationFrame(raf); raf = requestAnimationFrame(render); });
+for (const id of ['lat', 'lon', 'date', 'cloud']) $(id).addEventListener('input', refreshSun);
+
+/* ---------- Boot ---------- */
+$('date').value = localISO(new Date());
+document.fonts.load('700 12px "Space Mono"').finally(loadFern);
+</script>
+</body>
+</html>
