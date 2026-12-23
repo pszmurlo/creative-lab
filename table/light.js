@@ -6,31 +6,34 @@ const K = 4;            // patches of sky per frame
 const SKY_MAP = 1024, SUN_MAP = 2048;
 const SETTLED = 72;     // frames until an average counts as finished
 const STRIDE = 12;      // floats per vertex: position, normal, uv, colour, material
+export const CAST = { size: 60, throwMm: 80, peak: 4 }; // Bent Light's glass, as tools/table/bake.mjs traced it
 
 const HEAD = '#version 300 es\nprecision highp float;precision highp sampler2DShadow;\n';
 const DEPTH_VS = HEAD + `layout(location=0) in vec3 p;layout(location=2) in vec2 uv;layout(location=3) in vec4 col;
 uniform mat4 model,view;out vec2 vUv;flat out int mat;
 void main(){vUv=uv;mat=int(col.a+.5);gl_Position=view*(model*vec4(p,1.));}`;
-// The scanimation's mask is striped and punch cards have holes, for light as well as for the eye
+// The scanimation's mask is striped and punch cards have holes, for light as well as for the eye.
+// Bent Light's glass (8) casts no shadow of its own: where its light goes is worked out where it lands (7)
 const HOLES = `const float SLIT=1.4;
 bool hole(int m,vec2 uv,float alpha){
   if(m==4)return uv.x>4.&&uv.x<206.&&uv.y>4.&&uv.y<140.&&mod(uv.x,SLIT*6.)<SLIT;
   return m==1&&alpha<.5;}`;
-const DEPTH_FS = HEAD + `in vec2 vUv;flat in int mat;uniform sampler2D art;${HOLES}void main(){if(hole(mat,vUv,texture(art,vUv).a))discard;}`;
+const DEPTH_FS = HEAD + `in vec2 vUv;flat in int mat;uniform sampler2D art;${HOLES}void main(){if(mat==8||hole(mat,vUv,texture(art,vUv).a))discard;}`;
 const DRAW_VS = HEAD + `layout(location=0) in vec3 p;layout(location=1) in vec3 n;layout(location=2) in vec2 uv;layout(location=3) in vec4 col;
-uniform mat4 model,view;uniform vec2 jitter;out vec3 P,N,C;out vec2 vUv;flat out int mat;
-void main(){vec4 w=model*vec4(p,1.);P=w.xyz;N=mat3(model)*n;vUv=uv;C=col.rgb;mat=int(col.a+.5);
+uniform mat4 model,view;uniform vec2 jitter;uniform vec3 sunD;out vec3 P,N,C;out vec2 vUv,slide;flat out int mat;
+void main(){vec3 l=transpose(mat3(model))*sunD;slide=l.xy/max(l.z,.2)*${CAST.throwMm}.; // how far light off the glass's axis lands from its place
+vec4 w=model*vec4(p,1.);P=w.xyz;N=mat3(model)*n;vUv=uv;C=col.rgb;mat=int(col.a+.5);
 gl_Position=view*w;gl_Position.xy+=jitter*gl_Position.w;}`;
-const DRAW_FS = HEAD + `in vec3 P,N,C;in vec2 vUv;flat in int mat;
+const DRAW_FS = HEAD + `in vec3 P,N,C;in vec2 vUv,slide;flat in int mat;
 layout(location=0) out vec4 sky;layout(location=1) out vec4 sun;
 uniform sampler2D art;uniform sampler2DShadow skyMap,sunMap;
-uniform mat4 skyM[${K}],sunM;uniform vec3 skyD[${K}],sunD,table,rim,ink;uniform vec4 scan[6];uniform vec2 size;
+uniform mat4 skyM[${K}],sunM;uniform vec3 skyD[${K}],sunD,table,rim,ink;uniform vec4 scan[6],thrown;uniform vec2 size;uniform float seed;
 ${HOLES}
 float lit(sampler2DShadow map,mat4 m,vec3 p){vec3 q=(m*vec4(p,1.)).xyz*.5+.5;return texture(map,vec3(q.xy,min(q.z,.9999)));}
 float open(int i,vec3 p){vec3 q=(skyM[i]*vec4(p,1.)).xyz*.5+.5;vec2 e=q.xy*2.-vec2(i&1,i>>1); // outside its own quarter, nothing is in the way
   return any(lessThan(e,vec2(0.)))||any(greaterThan(e,vec2(1.)))?1.:texture(skyMap,vec3(q.xy,min(q.z,.9999)));}
 void main(){
-  vec3 n=normalize(N),c=C;vec4 print=texture(art,vUv);if(!gl_FrontFacing)n=-n;
+  float beam=0.;vec3 n=normalize(N),c=C;vec4 print=texture(art,vUv);if(!gl_FrontFacing)n=-n;
   if(hole(mat,vUv,print.a))discard;
   if(mat==5){vec2 e=min(gl_FragCoord.xy,size-gl_FragCoord.xy)/size;c=mix(rim,table,smoothstep(0.,.22,e.x)*smoothstep(0.,.2,e.y));}
   else if(mat==1||mat==3)c=gl_FrontFacing?print.rgb*(mat==3?1.:.93):vec3(.86,.84,.79);
@@ -38,6 +41,9 @@ void main(){
     c=q.x<0.||q.y<0.||q.x>1.||q.y>1.?vec3(.86):textureLod(art,r.xy+q*r.zw,0.).rgb*.93;}
   else if(mat==4)c=vec3(.012);
   else if(mat==6)c=ink;
+  else if(mat==7){vec2 q=(vUv+slide)/${CAST.size}.*vec2(1.,-1.)+.5; // the picture Bent Light's glass throws, on a grey card
+    beam=any(lessThan(q,vec2(0.)))||any(greaterThan(q,vec2(1.)))?1.:textureLod(art,thrown.xy+q*thrown.zw,1.).r*${CAST.peak}.;}
+  else if(mat==8&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+seed)>.14)discard; // clear: one frame in seven sees it
   if(mat==3&&gl_FrontFacing){sky=sun=vec4(c*.95,1.);return;}
   float s=0.,all=0.;
   for(int i=0;i<${K};i++){float w=1./(.5*skyD[i].z+.25),d=dot(n,skyD[i]);all+=w*skyD[i].z;
@@ -46,7 +52,8 @@ void main(){
   float bounce=.36*(1.-n.z)*max(max(table.r,table.g),.25);
   sky=vec4(c*(s/all+bounce),1.);
   float d=dot(n,sunD);
-  sun=vec4(c*(d>0.?min(d/max(sunD.z,.02),3.2)*lit(sunMap,sunM,P+n*.55):0.)+c*bounce*.6,1.);
+  // The thrown picture keeps one exposure all day, as an eye would
+  sun=vec4(c*(d>0.?(mat==7?beam*1.6:mat==8?1.:min(d/max(sunD.z,.02),3.2))*lit(sunMap,sunM,P+n*.55):0.)+c*bounce*.6,1.);
 }`;
 const FULL_VS = HEAD + `void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0.,1.);}`;
 const COPY_FS = HEAD + `uniform sampler2D src;uniform float a;out vec4 o;void main(){o=vec4(texelFetch(src,ivec2(gl_FragCoord.xy),0).rgb,a);}`;
@@ -64,23 +71,25 @@ const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c
 export { mul };
 
 export class Light {
-  constructor(canvas, atlas, atlasInfo) {
+  constructor(canvas, pages, atlasInfo) {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, failIfMajorPerformanceCaveat: true, powerPreference: 'high-performance' });
     if (!gl || !(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))) throw new Error('This browser cannot draw the table');
     this.gl = gl; this.canvas = canvas;
     this.depth = this.program(DEPTH_VS, DEPTH_FS); this.draw = this.program(DRAW_VS, DRAW_FS);
     this.copy = this.program(FULL_VS, COPY_FS); this.show = this.program(FULL_VS, SHOW_FS);
     this.art = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.art);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, atlas); gl.generateMipmap(gl.TEXTURE_2D);
+    const [W, H] = atlasInfo.size;
+    gl.texStorage2D(gl.TEXTURE_2D, 4, gl.SRGB8_ALPHA8, W, H);
+    pages.forEach((page, k) => gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, atlasInfo.pages[k].y, gl.RGBA, gl.UNSIGNED_BYTE, page)); gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LOD, 3);
     for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, w, gl.CLAMP_TO_EDGE);
     const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
     if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
-    const [W, H] = atlasInfo.size;
-    this.scan = [0, 1, 2, 3, 4, 5].flatMap(k => { const [x, y, w, h] = atlasInfo.rects[`scan${k}`]; return [(x + 0.5) / W, (y + 0.5) / H, (w - 1) / W, (h - 1) / H]; });
+    const rect = name => { const [x, y, w, h] = atlasInfo.rects[name]; return [(x + 0.5) / W, (y + 0.5) / H, (w - 1) / W, (h - 1) / H]; };
+    this.scan = [0, 1, 2, 3, 4, 5].flatMap(k => rect(`scan${k}`)); this.thrown = rect('cast');
     this.skyMap = this.shadowMap(SKY_MAP * 2); this.sunMap = this.shadowMap(SUN_MAP);
     this.blank = gl.createVertexArray();
-    this.parts = []; this.frame = 0; this.skyN = this.sunN = 0; this.region = null;
+    this.parts = []; this.frame = 0; this.restart();
   }
   program(vs, fs) {
     const gl = this.gl, p = gl.createProgram();
@@ -130,7 +139,7 @@ export class Light {
     this.targets = [target(2, true), target(1), target(1)];
     this.restart();
   }
-  restart() { this.skyN = this.sunN = 0; this.region = null; }
+  restart() { this.skyN = this.sunN = 0; this.region = this.patches = null; }
   get settled() { return this.skyN >= SETTLED && this.sunN >= SETTLED; }
 
   // An orthographic view down direction d that just covers the scene, nudged by less than a texel to soften the map's own grid
@@ -157,8 +166,14 @@ export class Light {
   // s: { view, sun: { dir, spread }, skyColor, sunColor, table, rim, paper, gain }
   // sky / sun: 'move' while that light or the scene is changing (a short running average), 'hold' to refine
   // region: [x, y, w, h] in pixels when only that part of the picture changes
-  render(s, { sky = 'hold', sun = 'hold', region = null } = {}) {
+  // patches: regions round the pieces that turn with the clock. While the sun moves, the sky's light changes only there
+  render(s, { sky = 'hold', sun = 'hold', region = null, patches = null } = {}) {
     const gl = this.gl, full = [0, 0, this.w, this.h];
+    if (sky === 'move') this.patches = null;
+    else if (patches) {
+      if (this.skyN >= SETTLED && !this.region) { this.patches = patches; this.skyN = 0; }
+      sky = 'move';
+    }
     const { p: dp, u: du } = this.depth, { p, u } = this.draw;
     if (region && this.settled) { this.region = region; this.skyN = this.sunN = 0; }
     else if (region && this.region) { const [a, b] = [this.region, region], x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]); this.region = [x, y, Math.max(a[0] + a[2], b[0] + b[2]) - x, Math.max(a[1] + a[3], b[1] + b[3]) - y]; }
@@ -193,21 +208,23 @@ export class Light {
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.skyMap.tex); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.sunMap.tex);
     gl.uniform1i(u.art, 0); gl.uniform1i(u.skyMap, 1); gl.uniform1i(u.sunMap, 2);
     gl.uniformMatrix4fv(u.view, false, s.view); gl.uniformMatrix4fv(u.skyM, false, this.skyM); gl.uniformMatrix4fv(u.sunM, false, this.sunM);
-    gl.uniform3fv(u.skyD, this.skyD); gl.uniform3fv(u.sunD, this.sunD); gl.uniform3fv(u.table, s.table); gl.uniform3fv(u.rim, s.rim); gl.uniform3fv(u.ink, s.ink); gl.uniform4fv(u.scan, this.scan); gl.uniform2f(u.size, this.w, this.h);
+    gl.uniform3fv(u.skyD, this.skyD); gl.uniform3fv(u.sunD, this.sunD); gl.uniform3fv(u.table, s.table); gl.uniform3fv(u.rim, s.rim); gl.uniform3fv(u.ink, s.ink); gl.uniform4fv(u.scan, this.scan); gl.uniform4fv(u.thrown, this.thrown); gl.uniform1f(u.seed, frac(k * 0.618034)); gl.uniform2f(u.size, this.w, this.h);
     gl.uniform2f(u.jitter, (frac(0.5 + k * 0.618034) - 0.5) * 2.2 / this.w, (frac(0.5 + k * 0.414214) - 0.5) * 2.2 / this.h);
     this.drawParts(u);
 
     // Fold this frame into the averages
     gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(this.blank); gl.useProgram(this.copy.p); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1i(this.copy.u.src, 0);
-    const fold = (i, mode, n, short) => {
+    const fold = (i, mode, n, short, boxes) => {
       const next = mode === 'move' ? Math.min(n + 1, short) : n + 1;
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.targets[0].tex[i]); gl.bindFramebuffer(gl.FRAMEBUFFER, this.targets[1 + i].fb);
-      gl.uniform1f(this.copy.u.a, 1 / next); gl.drawArrays(gl.TRIANGLES, 0, 3); return next;
+      gl.uniform1f(this.copy.u.a, 1 / next);
+      for (const b of boxes) { gl.scissor(...b); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+      return next;
     };
-    if (doSky) this.skyN = fold(0, sky, this.skyN, 10);
-    if (doSun) this.sunN = fold(1, sun, this.sunN, 5);
+    if (doSky) this.skyN = fold(0, sky, this.skyN, 10, this.patches || [box]);
+    if (doSun) this.sunN = fold(1, sun, this.sunN, 5, [box]);
     this.present(s);
-    if (this.settled) this.region = null;
+    if (this.settled) this.region = this.patches = null;
   }
   present(s) {
     const gl = this.gl, { p, u } = this.show;
