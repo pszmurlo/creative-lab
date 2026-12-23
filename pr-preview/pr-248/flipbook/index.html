@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Flipbook Printer</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  .wrap { max-width: 1280px; margin: auto; padding: 28px max(16px, 3vw) 72px; }
+  .stage-first { --side: 350px; }
+  h1 { font: 400 clamp(48px, 6vw, 78px)/.85 var(--display); text-transform: uppercase; margin: 14px 0; }
+  h1 span { color: var(--acc); }
+  .lede, .note { color: var(--dim); }
+  h2 { margin: 22px 0 8px; }
+  .controls label:not(.btn) { display: grid; gap: 6px; margin: 14px 0; }
+  select, input[type=number] { width: 100%; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  button, .btn, select { min-height: 44px; }
+  .btn:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .stage { background: var(--paper); color: #111; color-scheme: light; padding: clamp(16px, 4vw, 40px); }
+  .stage-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; border-bottom: 2px solid #111; padding-bottom: 8px; font-size: 12px; text-transform: uppercase; }
+  .stage-head strong { font: 400 30px/1 var(--display); }
+  /* The leaf at its printed proportions: clip margin, picture, thumb edge (95 x 50 mm) */
+  .book { --edge: calc(var(--rest, 0) * 22px); position: relative; max-width: 560px; margin: 32px auto 36px; padding-inline-end: 22px; }
+  .leaf { position: relative; display: grid; grid-template-columns: 19fr 72fr 4fr; align-items: center; aspect-ratio: 95 / 50; border: 2px solid #111; background: #fff; }
+  .leaf img { grid-column: 2; display: block; width: 100%; aspect-ratio: 360 / 220; }
+  .leaf b { position: absolute; left: 4.2%; top: 6%; font-size: clamp(11px, 2vw, 18px); line-height: 1; }
+  /* The leaves still to come, thinning as you flick */
+  .leaf::before { content: ''; position: absolute; inset: -2px auto -2px calc(100% + 2px); width: var(--edge); background: repeating-linear-gradient(90deg, #fff 0 2px, #111 2px 3px); border-block: 2px solid #111; }
+  /* A binder clip on the bound edge */
+  .leaf::after { content: ''; position: absolute; left: -10px; top: 27%; width: 11%; height: 46%; background: #111; clip-path: polygon(0 12%, 100% 0, 100% 100%, 0 88%); }
+  .stage-foot { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid #111; padding-top: 8px; font-size: 11px; text-transform: uppercase; }
+  .preview-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0; }
+  .preview-controls input { flex: 1 1 160px; min-width: 0; min-block-size: 44px; margin: 0; accent-color: var(--acc); }
+  .preview-controls span { min-width: 16ch; color: var(--dim); font-size: var(--fs-sm); }
+  .sheets { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 16px; list-style: none; margin: 0; padding: 0; }
+  @media (max-width: 860px) { .sheets { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } } /* the controls sit below, so keep the plan short */
+  .sheets li { background: var(--paper); color-scheme: light; }
+  .sheets svg, .print-page svg { display: block; width: 100%; font-family: var(--mono); fill: #111; }
+  .how { padding-left: 20px; color: var(--dim); font-size: var(--fs-sm); }
+  .how li { margin-bottom: 8px; }
+  #print-sheets { display: none; }
+  @media print {
+    html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; color: #000 !important; }
+    .wrap { display: none !important; }
+    #print-sheets { display: block; }
+    .print-page { width: var(--pw); height: var(--ph); break-after: page; page-break-after: always; overflow: hidden; background: #fff; }
+    .print-page:last-child { break-after: auto; page-break-after: auto; }
+    .print-page svg { width: var(--pw); height: var(--ph); }
+  }
+</style>
+<style id="pagesize">@page { size: 210mm 297mm; margin: 0; }</style>
+</head>
+<body>
+<main class="wrap stage-first">
+  <header class="intro">
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>Flipbook<br>printer<span>.</span></h1>
+    <p class="lede">A little motion, held in your hands. Turn a short clip into a stack of paper leaves, clip one edge and flick the other.</p>
+  </header>
+  <section class="stagewrap" aria-label="Flipbook preview">
+    <div class="stage frame" id="stage">
+      <div class="stage-head"><strong>Paper motion</strong><span>Cut / clip / flick</span></div>
+      <div class="book" id="book">
+        <div class="leaf"><b id="leaf-no" aria-hidden="true"></b><img id="preview" alt=""></div>
+      </div>
+      <div class="stage-foot"><span>Leaf 95 × 50 mm</span><span id="stage-count"></span></div>
+    </div>
+    <div class="preview-controls">
+      <button type="button" id="play">Play preview</button>
+      <input type="range" id="flick" min="1" max="30" value="1" aria-label="Flick through the leaves">
+      <span id="preview-label"></span>
+    </div>
+    <h2 class="lbl">What prints</h2>
+    <p class="note">One frame on every leaf, one side of the paper. The numbers run down through the pile of sheets, so sheets cut together come out in order.</p>
+    <ol class="sheets" id="sheets"></ol>
+  </section>
+  <section class="controls" aria-label="Make a flipbook">
+    <h2 class="lbl">01 / Your motion</h2>
+    <div class="actions">
+      <label class="btn" for="upload">Choose clip or GIF<input class="sr" id="upload" type="file" accept="video/*,image/gif"></label>
+      <button type="button" id="sample">Use sample</button>
+    </div>
+    <label for="count"><span class="lbl">Leaves</span>
+      <select id="count"><option value="20">20 leaves, 2 sheets</option><option value="30" selected>30 leaves, 3 sheets</option><option value="40">40 leaves, 4 sheets</option><option value="60">60 leaves, 6 sheets</option></select>
+    </label>
+    <p class="note">Local files only, up to 50 MB. Videos must be 60 seconds or less; two to five seconds flick best. GIF support depends on your browser. The sample needs no upload.</p>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+    <h2 class="lbl">02 / Print &amp; assemble</h2>
+    <label for="paper"><span class="lbl">Paper</span>
+      <select id="paper"><option value="A4">A4</option><option value="Letter">US Letter</option></select>
+    </label>
+    <button class="primary" id="print" type="button">Print flipbook</button>
+    <ol class="how">
+      <li>Print on <b>one side</b>, at 100% / actual size, with headers and footers off. Card of 120 to 160 g/m² flicks best. Check the 50 mm bar.</li>
+      <li>Stack the sheets in order with sheet 1 on top, and cut them together along the grey lines with a knife and ruler. With scissors, cut one sheet at a time and sort by number.</li>
+      <li>Put the small piles together, left to right and row by row, with leaf 1 on top. Leave out any blanks.</li>
+      <li>Tap the right edges flush on the table, then close a binder clip over the numbered edge.</li>
+      <li>Hold the clip in your left hand, bend the right edge back with your thumb and let the leaves go.</li>
+    </ol>
+    <p class="credit">Frames are processed in your browser and never uploaded. Browser codecs determine which videos can be opened.</p>
+  </section>
+</main>
+<div id="print-sheets" aria-hidden="true"></div>
+<script src="flipbook.js"></script>
+</body>
+</html>
