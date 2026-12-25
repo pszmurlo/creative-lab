@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Parking Calendar</title>
+<!-- Parking Calendar is now the Calendar view of Perfect Parking. Old links keep their settings: #year=…&paper=…&lang=…&pens=… -->
+<script>
+  var h = location.hash.slice(1);
+  location.replace('../parking/index.html#view=calendar' + (h ? '&' + h : ''));
+</script>
+<meta http-equiv="refresh" content="0; url=../parking/index.html#view=calendar">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  .wrap { max-width: 64ch; margin: 0 auto; padding: 32px 16px; }
+  p { color: var(--dim); }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <a class="back" href="../">← Creative Lab</a>
+  <p>Parking Calendar is now the Calendar view of Perfect Parking.</p>
+  <p><a class="btn primary" id="go" href="../parking/index.html#view=calendar">Open the calendar</a></p>
+</main>
+</body>
+</html>

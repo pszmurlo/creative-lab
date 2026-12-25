@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Morning Slip</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="screen-icon.svg">
+<link rel="stylesheet" href="../lab.css">
+<link rel="stylesheet" href="screen.css">
+<style>
+  /* Layout: options on the left, the receipt preview on the right; printing shows only the receipt.
+     The form rules are scoped with :where(.wrap), which adds no specificity, so they keep lab.css's order of precedence
+     but stay off the Screen view's settings dialog (screen.css) */
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--mono); font-size-adjust: from-font; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 32px max(16px, 3vw) 72px; display: grid; gap: 40px;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 420px); align-items: start; }
+  @media (max-width: 820px) { .wrap { grid-template-columns: minmax(0, 1fr); } }
+  h1 { font: 400 var(--h1-tool)/.85 var(--display); font-size-adjust: cap-height from-font; text-transform: uppercase; text-wrap: balance; margin: 14px 0 12px; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); margin: 0 0 24px; max-width: 52ch; text-wrap: pretty; }
+  :where(.wrap) :is(form, fieldset) { display: grid; gap: 8px; margin: 0 0 18px; border: 0; padding: 0; }
+  :where(.wrap) legend { padding: 0; }
+  :where(.wrap) .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  :where(.wrap) :is(input[type=search], select) { flex: 1; min-width: 0; }
+  .checks label { display: flex; gap: 8px; align-items: center; }
+  /* Where the tasks come from: Daily Page is off the gallery list, so this link is the way back to it */
+  .checks .src { margin: -4px 0 4px 21px; color: var(--dim); font-size: var(--fs-sm); }
+  .checks input { accent-color: var(--acc); width: 18px; height: 18px; }
+  :where(.wrap) input[aria-invalid="true"] { border-color: var(--err); }
+  .status { margin: 2px 0 0; }
+  .slip { position: sticky; top: 16px; display: grid; justify-items: center; }
+  /* The slip reads like Overhead Receipt's: an ink edge along the top and a hard offset shadow */
+  .slip img { display: block; width: 100%; max-width: 384px; height: auto; image-rendering: pixelated; background: #fff;
+              border-top: 5px solid #111; box-shadow: 6px 6px 0 rgb(0 0 0 / .15); }
+  @media print {
+    body { background: #fff; }
+    .wrap { display: block; padding: 0; }
+    .wrap > div:first-child { display: none; }
+    .slip { position: static; display: block; }
+    .slip img { border-top: 0; box-shadow: none; max-width: none; width: var(--print-w); }
+  }
+</style>
+<style id="pagesize"></style>
+</head>
+<body>
+<main class="wrap" id="slip">
+  <div>
+    <a class="back" href="../">← Creative Lab</a>
+    <h1>Morning<br>slip<span>.</span></h1>
+    <p class="lede">A receipt for the day: weather, today's Daily Page tasks, your Tap Log streaks, today's shared hour with friends and a prompt to make something. Drawn in pure black and white at thermal-printer width.</p>
+
+    <form id="search" novalidate>
+      <label class="lbl" for="q">Weather for</label>
+      <div class="row">
+        <input id="q" name="city" type="search" placeholder="City" autocomplete="off" aria-invalid="false" required>
+        <button type="submit" id="setcity">Set</button>
+        <button type="button" id="geo">Use my location</button>
+      </div>
+      <p class="status" id="status" role="status"></p>
+    </form>
+    <fieldset>
+      <legend class="lbl">Paper</legend>
+      <select id="paper" aria-label="Paper width">
+        <option value="58">58 mm (384 dots)</option>
+        <option value="80">80 mm (576 dots)</option>
+      </select>
+    </fieldset>
+    <fieldset class="checks">
+      <legend class="lbl">On the slip</legend>
+      <label><input type="checkbox" data-s="weather" checked> Weather</label>
+      <label><input type="checkbox" data-s="sun" checked> Today's sun</label>
+      <label><input type="checkbox" data-s="tasks" checked> Today's tasks</label>
+      <p class="src" id="tasksrc"><a href="../daily/">Add today's tasks in Daily Page</a></p>
+      <label><input type="checkbox" data-s="habits" checked> Tap Log streaks</label>
+      <label><input type="checkbox" data-s="shared" checked> Shared hour</label>
+      <label><input type="checkbox" data-s="prompt" checked> Prompt of the day</label>
+    </fieldset>
+    <div class="row">
+      <button type="button" class="primary" id="print">Print</button>
+      <button type="button" id="png">Save PNG</button>
+      <a class="btn" href="#view=screen">Screen view</a>
+    </div>
+    <p class="note">Most USB and Bluetooth receipt printers show up as normal printers: Print sends the slip at true width. For printers driven by a phone app, save the PNG; it's already 1-bit at the printer's 203 dpi. Tasks, streaks and the shared hour come from <a href="../daily/">Daily Page</a>, <a href="../tap/">Tap Log</a> and <a href="../shared-hour/">Shared Hour</a> in this browser.</p>
+    <p class="note">Screen view shows the same brief full screen on an old phone, tablet or e-reader: a big clock, today's weather, the shared hour, and tasks and habits you can tick off by tapping.</p>
+    <p class="credit">Weather by <a href="https://open-meteo.com">Open-Meteo</a>.</p>
+  </div>
+  <div class="slip"><img id="out" alt=""></div>
+</main>
+
+<main class="kiosk" id="kiosk" hidden>
+  <h1 class="sr">Morning Slip · Screen</h1>
+  <section class="clock" aria-label="Time"><b id="time">--:--</b><span id="date"></span></section>
+  <section class="side">
+    <div class="panel" id="p-weather"><h2 id="w-place">Weather</h2><div class="big" id="w-now">—</div><div class="sub" id="w-sub"></div></div>
+    <div class="panel" id="p-shared"><h2>Shared hour</h2><div class="big" id="s-big">—</div><div class="sub" id="s-sub"></div></div>
+    <div class="panel" id="p-tasks"><h2>Tasks <span id="t-count"></span></h2><div class="tasks" id="tasks"></div><a class="edit" id="t-edit" href="../daily/" hidden>Edit in Daily Page</a></div>
+    <div class="panel" id="p-habits"><h2>Today</h2><div class="habits" id="habits"></div></div>
+  </section>
+</main>
+<button class="gear" id="gear" type="button" aria-label="Screen settings" hidden>⚙</button>
+
+<dialog id="settings" closedby="any" aria-labelledby="st">
+  <h3 id="st">Screen</h3>
+  <label>Mode <select id="mode"><option value="ambient">Ambient (dark, for phones and tablets)</option><option value="eink">E-ink (black on white, no motion)</option></select></label>
+  <div class="row">
+    <label>Night from <select id="nfrom"></select></label>
+    <label>until <select id="nto"></select></label>
+  </div>
+  <label class="inline"><input type="checkbox" id="wake"> Keep the screen on <span id="wakestate" class="note"></span></label>
+  <label class="inline"><input type="checkbox" data-p="weather" checked> Weather</label>
+  <label class="inline"><input type="checkbox" data-p="shared" checked> Shared hour</label>
+  <label class="inline"><input type="checkbox" data-p="tasks" checked> Tasks</label>
+  <label class="inline"><input type="checkbox" data-p="habits" checked> Habits</label>
+  <form id="cityform" class="cityform" novalidate>
+    <label for="city">Weather city</label>
+    <div class="row">
+      <input type="search" id="city" name="city" placeholder="City" autocomplete="off" aria-invalid="false" style="flex:1">
+      <button type="submit" id="cityset">Set</button>
+    </div>
+    <p class="citystatus" id="citystatus" role="status" aria-live="polite"></p>
+  </form>
+  <div class="row">
+    <button type="button" id="fs">Full screen</button>
+    <button type="button" id="close" command="close" commandfor="settings">Close</button>
+    <a class="btn" href="#view=slip">Slip view</a>
+    <a class="btn" href="../">← Creative Lab</a>
+  </div>
+  <p class="note">Install it: Android Chrome menu → Add to home screen; iPhone/iPad Share → Add to Home Screen. Keep the device charging; on Android also turn on Developer options → Stay awake. On an iPad, Guided Access keeps it locked to this page. Kindle and other e-readers: open it in the built-in browser and pick E-ink.</p>
+  <p class="note">Tasks come from <a href="../daily/">Daily Page</a>, habits from <a href="../tap/">Tap Log</a>, friends from <a href="../shared-hour/">Shared Hour</a>, all stored in this browser; the city is the slip's. Tap a task or habit to update it.</p>
+</dialog>
+
+<script src="../shared-hour/hours.js"></script>
+<script src="../shared/solar.js"></script>
+<script src="brief.js"></script>
+<script src="screen.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const { store, pad2, hhmm, dayKey, sky, getPlace, promptFor } = Brief;
+const savedCfg = store.get('morning-slip', {});
+const cfg = Object.assign({ paper: savedCfg.paper == 80 ? 80 : 58 }, {
+  sections: Object.assign({ weather: true, sun: true, tasks: true, habits: true, shared: true, prompt: true }, savedCfg.sections),
+});
+// Merge into what is stored, so the city (kept by Brief) and anything another tab wrote survive
+const save = () => store.set('morning-slip', { ...store.get('morning-slip', {}), paper: cfg.paper, sections: cfg.sections });
+const status = (m, err = false, invalid = false) => {
+  const el = $('status'), q = $('q');
+  el.textContent = m;
+  el.className = 'status' + (err ? ' err' : '');
+  q.setAttribute('aria-invalid', invalid ? 'true' : 'false');
+  if (invalid && m) q.setAttribute('aria-describedby', 'status');
+  else q.removeAttribute('aria-describedby');
+};
+
+/* ---------- Drawing the receipt (canvas, then 1-bit) ---------- */
+const FONTS = {
+  'Space Mono': '"Space Mono", ui-monospace, Menlo, monospace',
+  'Anton': '"Anton", Impact, "Arial Narrow", sans-serif',
+};
+const fontsReady = document.fonts?.load
+  ? Promise.race([
+      Promise.allSettled(['400 40px "Anton"', '700 16px "Space Mono"', '400 16px "Space Mono"'].map(f => document.fonts.load(f))),
+      new Promise(r => setTimeout(r, 1500)),
+    ])
+  : Promise.resolve();
+
+function draw(data) {
+  // Lay the slip out once on a 1px canvas to measure it, then again on a canvas exactly that tall,
+  // so a long task list never runs off the bottom (resizing the canvas clears it)
+  const c = document.createElement('canvas'); c.width = cfg.paper == 80 ? 576 : 384; c.height = 1;
+  c.height = layout(data, c);
+  layout(data, c);
+
+  // Convert to pure black and white
+  const x = c.getContext('2d'), img = x.getImageData(0, 0, c.width, c.height), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const v = (d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114) < 150 ? 0 : 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+  x.putImageData(img, 0, 0);
+  return c;
+}
+// Draws the slip onto c and returns the height it needs
+function layout(data, c) {
+  const W = c.width, M = Math.round(W * .05), k = W / 384;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, c.height); x.fillStyle = '#000'; x.strokeStyle = '#000';
+  let y = M;
+  const font = (sz, fam = 'Space Mono', wt = 400) => x.font = `${wt} ${Math.round(sz * k)}px ${FONTS[fam] || fam}`;
+  const text = (t, sz, opts = {}) => {
+    font(sz, opts.fam, opts.wt); x.textAlign = opts.align || 'left'; x.textBaseline = 'alphabetic';
+    const tx = opts.align === 'center' ? W / 2 : opts.align === 'right' ? W - M : M;
+    y += sz * k * (opts.lh || 1.25); x.fillText(t, tx, y); x.textAlign = 'left';
+  };
+  const wrap = (t, sz, x0 = M) => {
+    font(sz); const maxW = W - M - x0;
+    const words = String(t).split(/\s+/); let line = '';
+    const flush = l => { y += sz * k * 1.25; x.fillText(l, x0, y); };
+    for (const raw of words) {
+      let w = raw;
+      if (line && x.measureText(line + w).width > maxW) { flush(line.trim()); line = ''; }
+      while (x.measureText(w).width > maxW && w.length > 1) {
+        let cut = w.length - 1;
+        while (cut > 1 && x.measureText(w.slice(0, cut)).width > maxW) cut--;
+        flush(w.slice(0, cut)); w = w.slice(cut);
+      }
+      line += w + ' ';
+    }
+    if (line.trim()) flush(line.trim());
+  };
+  const rule = (dash = true) => { y += 14 * k; x.lineWidth = 2 * k; x.setLineDash(dash ? [6 * k, 5 * k] : []); x.beginPath(); x.moveTo(M, y); x.lineTo(W - M, y); x.stroke(); x.setLineDash([]); y += 6 * k; };
+  const fitBig = (t, max, fam = 'Anton', min = 14) => { let sz = max; font(sz, fam); while (x.measureText(t).width > W - 2 * M && sz > min) font(--sz, fam); return sz; };
+
+  // Header
+  const now = new Date(), lang = navigator.language || 'en-GB';
+  text('MORNING SLIP', 15, { align: 'center', wt: 700 });
+  const wd = new Intl.DateTimeFormat(lang, { weekday: 'long' }).format(now).toUpperCase();
+  text(wd, fitBig(wd, 74), { fam: 'Anton', align: 'center', lh: 1.05 });
+  text(new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long', year: 'numeric' }).format(now).toUpperCase(), 17, { align: 'center', wt: 700 });
+  const doy = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 864e5), len = new Date(now.getFullYear(), 1, 29).getDate() === 29 ? 366 : 365;
+  y += 12 * k; x.lineWidth = 2 * k; x.strokeRect(M, y, W - 2 * M, 16 * k); x.fillRect(M, y, (W - 2 * M) * doy / len, 16 * k); y += 16 * k;
+  text(`DAY ${doy} OF ${len} · ${Math.round(100 * doy / len)}% OF THE YEAR`, 13, { align: 'center' });
+
+  // Weather
+  if (cfg.sections.weather) {
+    rule();
+    if (data.weather) {
+      const w = data.weather, [desc, icon] = sky(w.code);
+      text((data.place?.name || '').toUpperCase(), 15, { wt: 700 });
+      const top = y + 8 * k, iconS = 86 * k;
+      drawIcon(x, icon, W - M - iconS, top, iconS, k);
+      y = top; text(`${Math.round(w.min)}°/${Math.round(w.max)}°`, 64, { fam: 'Anton', lh: 1 });
+      text(desc.toUpperCase(), 17, { wt: 700 });
+      text(`RAIN ${w.rain ?? 0}%  ·  ↑${w.rise}  ↓${w.set}`, 14);
+      y = Math.max(y, top + iconS) + 10 * k;
+      // Hourly temperature from 06 to 23
+      const hs = w.hourly.slice(6, 24), lo = Math.min(...hs), hi = Math.max(...hs), gh = 70 * k, gx = M, gw = W - 2 * M;
+      x.lineWidth = 3 * k; x.beginPath();
+      hs.forEach((t, i) => { const px = gx + gw * i / (hs.length - 1), py = y + gh - (hi === lo ? .5 : (t - lo) / (hi - lo)) * gh; i ? x.lineTo(px, py) : x.moveTo(px, py); });
+      x.stroke(); y += gh + 4 * k;
+      font(12); [6, 12, 18, 23].forEach(h => { const px = gx + gw * (h - 6) / 17; x.textAlign = h === 6 ? 'left' : h === 23 ? 'right' : 'center'; x.fillText(pad2(h), px, y + 14 * k); });
+      x.textAlign = 'left'; y += 18 * k;
+    } else text(data.weatherErr || 'Set a city for the weather.', 14);
+  }
+
+  // Today's sun: its height through the day at the slip's place, with the year's extremes for scale
+  if (cfg.sections.sun) { rule(); drawSun(x, data.place || Brief.DEFAULT_PLACE, now, W, M, k, () => y, v => { y = v; }, text, font); }
+
+  // Today's tasks from Daily Page (1-bit tear-off checkbox block; skipped gracefully if none)
+  if (cfg.sections.tasks && data.tasks.length) {
+    rule();
+    const done = data.tasks.filter(t => t.done).length;
+    text("TODAY'S TASKS", 15, { wt: 700 });
+    font(13, 'Space Mono', 700);
+    x.textAlign = 'right';
+    x.fillText(`${done}/${data.tasks.length}`, W - M, y);
+    x.textAlign = 'left';
+    const box = 16 * k, gap = 10 * k;
+    for (const t of data.tasks) {
+      y += 6 * k;
+      const boxY = y + 4 * k;
+      x.lineWidth = 2 * k;
+      x.strokeRect(M, boxY, box, box);
+      if (t.done) {
+        x.lineWidth = 2.5 * k;
+        x.beginPath();
+        x.moveTo(M + box * .2, boxY + box * .55);
+        x.lineTo(M + box * .44, boxY + box * .78);
+        x.lineTo(M + box * .84, boxY + box * .22);
+        x.stroke();
+      }
+      const startY = y;
+      wrap(t.text, 15, M + box + gap);
+      y = Math.max(y, startY + box + 4 * k);
+    }
+  }
+
+  // Habits
+  if (cfg.sections.habits) {
+    rule(); text('STREAKS', 15, { wt: 700 });
+    if (!data.habits.length) wrap('Make stickers in Tap Log and your streaks show up here.', 14);
+    for (const h of data.habits) {
+      y += 6 * k; font(16, 'Space Mono', 700);
+      const name = h.name.toUpperCase().slice(0, cfg.paper == 80 ? 22 : 14);
+      y += 20 * k; x.fillText(name, M, y);
+      const box = 16 * k, gap = 5 * k, bx = W - M - 7 * box - 6 * gap;
+      h.week.forEach((on, i) => { const px = bx + i * (box + gap); x.lineWidth = 2 * k; if (on) x.fillRect(px, y - box + 2 * k, box, box); else x.strokeRect(px, y - box + 2 * k, box, box); });
+      text(h.streak ? `${h.streak}-day streak` : 'start again today', 13);
+    }
+  }
+
+  // Shared hour
+  if (cfg.sections.shared) {
+    rule(); text('SHARED HOUR', 15, { wt: 700 });
+    const s = data.shared;
+    if (!s) wrap('Add friends in Shared Hour to see when you\'re all awake.', 14);
+    else if (!s.windows.length) wrap(`No hour today when ${s.names.join(', ')} overlap.`, 14);
+    else if (s.partial) {
+      // Name only who is up in each window; different windows can wake different people
+      const list = s.windows.map(([a, b]) => `${hhmm(a)}–${hhmm(b)}`);
+      const who = s.windowNames.map(n => n.join(', '));
+      if (list.length === 1) {
+        const line = `${s.bestCount}/${s.total} AWAKE · ${list[0]}`;
+        text(line, fitBig(line, 30), { fam: 'Anton', lh: 1.15 });
+        wrap(`${who[0]}.`, 14);
+      } else {
+        text(`${s.bestCount}/${s.total} AWAKE`, 30, { fam: 'Anton', lh: 1.1 });
+        list.forEach((w, i) => wrap(`${w}: ${who[i]}.`, 14));
+      }
+    } else {
+      const list = s.windows.map(([a, b]) => `${hhmm(a)}–${hhmm(b)}`);
+      const wins = list.join('  ');
+      if (list.length === 1) text(wins, fitBig(wins, 34), { fam: 'Anton', lh: 1.1 });
+      else { text(list[0], fitBig(list[0], 34), { fam: 'Anton', lh: 1.1 }); wrap(list.slice(1).join(' · '), 16); }
+      wrap(`Everyone awake: ${s.names.join(', ')}.`, 14);
+    }
+  }
+
+  // Prompt
+  if (cfg.sections.prompt) { rule(); text('MAKE SOMETHING', 15, { wt: 700 }); y += 4 * k; wrap(promptFor(now), 17); }
+
+  rule(false); text(`creative lab · ${hhmm(now.getHours() * 60 + now.getMinutes())}`, 12, { align: 'center' });
+  y += M;
+  return Math.ceil(y);
+}
+/* The sun on the slip. Clock times are the browser's (the slip prints where you are); mer is that clock's
+   meridian, so summer time is already in it. Altitude runs on a fixed scale for the place, from the deepest
+   midwinter midnight to the highest midsummer noon, so a winter slip looks low next to a June one. */
+function drawSun(x, place, now, W, M, k, getY, setY, text, font) {
+  const { lat, lon } = place, mer = -now.getTimezoneOffset() / 4;
+  const doyOf = d => Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 0)) / 864e5);
+  const doy = doyOf(now), today = Solar.sunTimes(lat, lon, mer, doy), yday = Solar.sunTimes(lat, lon, mer, doy - 1 || 365);
+  const dur = m => `${Math.floor(m / 60)}H ${pad2(Math.round(m % 60))}M`;
+  text('TODAY\'S SUN', 15, { wt: 700 });
+  font(13, 'Space Mono', 700); x.textAlign = 'right';
+  x.fillText((place.name || '').toUpperCase().slice(0, W > 400 ? 24 : 14), W - M, getY()); x.textAlign = 'left';
+  if (today.polar) text(today.polar === 'day' ? 'MIDNIGHT SUN' : 'POLAR NIGHT', 40, { fam: 'Anton', lh: 1.1 });
+  else {
+    text(`↑${hhmm(Math.round(today.rise))}  ↓${hhmm(Math.round(today.set))}`, 34, { fam: 'Anton', lh: 1.15 });
+    const d = Math.round((today.length - yday.length) * 60), sign = d > 0 ? '+' : d < 0 ? '−' : '±';
+    text(`${dur(today.length)} OF DAYLIGHT, ${sign}${Math.floor(Math.abs(d) / 60)}M ${pad2(Math.abs(d) % 60)}S ON YESTERDAY`, 12.5);
+  }
+  const peak = Math.round(today.noonAlt);   // signed: in polar night the noon sun stays below the horizon
+  text(`HIGHEST ${peak < 0 ? '−' + -peak : peak}° AT ${hhmm(Math.round(today.noon))}`, 12.5);
+
+  // The curve: 00–24 across the slip
+  const top = getY() + 12 * k, gh = 92 * k, gx = M, gw = W - 2 * M;
+  const span = Math.min(90, 90 - Math.abs(lat) + 23.44);   // highest the sun ever gets here; the same depth below
+  const py = alt => top + gh / 2 - alt / span * gh / 2, px = m => gx + gw * m / 1440;
+  const curve = d => { const pts = []; for (let m = 0; m <= 1440; m += 10) pts.push([px(m), py(Solar.solarPos(lat, lon, mer, d, m).alt)]); return pts; };
+  const path = pts => { x.beginPath(); pts.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); };
+  // Daylight: a hatch between the curve and the horizon
+  const pts = curve(doy), h0 = py(0);
+  x.save(); path(pts); x.lineTo(px(1440), h0); x.lineTo(px(0), h0); x.closePath(); x.clip();
+  x.beginPath(); x.rect(gx, top, gw, h0 - top); x.clip();
+  x.lineWidth = 1.6 * k; x.beginPath();
+  for (let s = -gh; s < gw + gh; s += 6 * k) { x.moveTo(gx + s, h0); x.lineTo(gx + s + gh, h0 - gh); }
+  x.stroke(); x.restore();
+  // The year's extremes, dashed: midsummer and midwinter (whichever hemisphere)
+  x.setLineDash([3 * k, 4 * k]); x.lineWidth = 1.5 * k;
+  for (const d of [172, 355]) { path(curve(d)); x.stroke(); }
+  x.setLineDash([]);
+  x.lineWidth = 3.5 * k; path(pts); x.stroke();
+  x.lineWidth = 2 * k; x.beginPath(); x.moveTo(gx, h0); x.lineTo(gx + gw, h0); x.stroke();
+  // Now: a dot on the curve
+  const nm = now.getHours() * 60 + now.getMinutes(), na = Solar.solarPos(lat, lon, mer, doy, nm).alt;
+  x.beginPath(); x.arc(px(nm), py(na), 5 * k, 0, 2 * Math.PI); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 2.5 * k; x.stroke(); x.fillStyle = '#000';
+  font(12); [0, 6, 12, 18, 24].forEach(hr => { x.textAlign = hr === 0 ? 'left' : hr === 24 ? 'right' : 'center'; x.fillText(pad2(hr % 24 === 0 && hr ? 24 : hr), px(hr * 60), top + gh + 14 * k); });
+  setY(top + gh + 16 * k);
+  text('dashed: the longest and shortest days of the year', 11, { align: 'center' });
+}
+function drawIcon(x, kind, ox, oy, s, k) {
+  x.save(); x.translate(ox, oy); x.lineWidth = 4 * k; x.lineCap = 'round'; x.lineJoin = 'round';
+  const sun = (cx, cy, r) => { x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.stroke(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; x.beginPath(); x.moveTo(cx + Math.cos(a) * r * 1.45, cy + Math.sin(a) * r * 1.45); x.lineTo(cx + Math.cos(a) * r * 1.85, cy + Math.sin(a) * r * 1.85); x.stroke(); } };
+  const cloud = (cy) => { x.beginPath(); x.moveTo(s * .2, cy); x.arc(s * .3, cy - s * .1, s * .12, Math.PI * .5, Math.PI * 1.5); x.arc(s * .5, cy - s * .2, s * .18, Math.PI, 0); x.arc(s * .72, cy - s * .08, s * .12, Math.PI * 1.5, Math.PI * .5); x.closePath(); x.fillStyle = '#fff'; x.fill(); x.stroke(); x.fillStyle = '#000'; };
+  if (kind === 'sun') sun(s / 2, s / 2, s * .2);
+  if (kind === 'part') { sun(s * .62, s * .32, s * .13); cloud(s * .72); }
+  if (kind === 'cloud' || kind === 'rain' || kind === 'snow' || kind === 'storm') cloud(s * .55);
+  if (kind === 'rain') for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo(s * (.32 + i * .16), s * .66); x.lineTo(s * (.28 + i * .16), s * .84); x.stroke(); }
+  if (kind === 'snow') for (let i = 0; i < 3; i++) { x.font = `700 ${Math.round(s * .2)}px ${FONTS['Space Mono']}`; x.fillText('*', s * (.26 + i * .17), s * .9); }
+  if (kind === 'storm') { x.beginPath(); x.moveTo(s * .52, s * .6); x.lineTo(s * .42, s * .78); x.lineTo(s * .54, s * .78); x.lineTo(s * .44, s * .96); x.stroke(); }
+  if (kind === 'fog') for (let i = 0; i < 4; i++) { x.beginPath(); x.moveTo(s * (.15 + (i % 2) * .08), s * (.3 + i * .14)); x.lineTo(s * (.85 - (i % 2) * .08), s * (.3 + i * .14)); x.stroke(); }
+  x.restore();
+}
+
+/* ---------- Page ---------- */
+let canvas = null, renderSeq = 0;
+// Draw at once with what is local (tasks, habits, shared hour, prompt), then again when the weather arrives or fails
+async function render({ refetch = true } = {}) {
+  const seq = ++renderSeq;
+  const data = { tasks: Brief.tasks(), habits: Brief.habits(), shared: Brief.shared(), place: getPlace(), weather: null, weatherErr: '' };
+  // One forecast per place and day (Brief.forecast): a repaint for another tab's writes reuses it, so an offline
+  // repaint can't swap a good forecast for an error; a failed one is retried when you change something here
+  const f = cfg.sections.weather && data.place ? Brief.forecast(data.place, { retry: refetch }) : null;
+  if (f) { data.weather = f.weather; data.weatherErr = f.pending ? 'Weather loading…' : f.err; }
+  // Hold on to the fetch before painting: if it settles while the fonts load, f.pending is already null
+  // afterwards and the slip would stay on "Weather loading…"
+  const wait = f?.pending;
+  await paint(data);
+  if (!wait || seq !== renderSeq) return;
+  await wait;
+  if (seq === renderSeq) { data.weather = f.weather; data.weatherErr = f.err; await paint(data); }
+}
+async function paint(data) {
+  await fontsReady;
+  canvas = draw(data);
+  $('out').src = canvas.toDataURL('image/png');
+  const sh = data.shared;
+  const sharedAlt = sh && sh.windows.length
+    ? `, shared hour ${sh.partial ? `${sh.bestCount}/${sh.total} awake ` : ''}${sh.windows.map(([a, b]) => `${hhmm(a)}–${hhmm(b)}`).join(', ')}`
+    : '';
+  const tasksAlt = data.tasks.length ? `, ${data.tasks.length} task${data.tasks.length === 1 ? '' : 's'}` : '';
+  const n = data.tasks.length;
+  $('tasksrc').firstElementChild.textContent = n ? `${n} task${n === 1 ? '' : 's'} from Daily Page · edit` : "Add today's tasks in Daily Page";
+  let sunAlt = '';
+  if (cfg.sections.sun) {
+    const pl = data.place || Brief.DEFAULT_PLACE, n = new Date(), doy = Math.floor((Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) - Date.UTC(n.getFullYear(), 0, 0)) / 864e5);
+    const st = Solar.sunTimes(pl.lat, pl.lon, -n.getTimezoneOffset() / 4, doy);
+    sunAlt = st.polar ? (st.polar === 'day' ? ', midnight sun' : ', polar night') : `, sunrise ${hhmm(Math.round(st.rise))} and sunset ${hhmm(Math.round(st.set))} in ${pl.name}`;
+  }
+  $('out').alt = `Receipt for ${new Date().toDateString()}${sunAlt}${data.weather ? `, ${Math.round(data.weather.min)} to ${Math.round(data.weather.max)} degrees in ${data.place.name}` : ''}${tasksAlt}, ${data.habits.length} habits${sharedAlt}.`;
+  const mm = cfg.paper == 80 ? 72 : 48; // printable width
+  document.documentElement.style.setProperty('--print-w', mm + 'mm');
+  $('pagesize').textContent = `@page { size: ${cfg.paper}mm ${Math.ceil(canvas.height / canvas.width * mm) + 10}mm; margin: 0 ${(cfg.paper - mm) / 2}mm; }`;
+}
+let lookupSeq = 0;
+async function setPlace(q, { silent = false } = {}) {
+  const seq = ++lookupSeq;
+  const btn = $('setcity');
+  if (!silent) { btn.disabled = true; status(`Looking up ${q}…`); }
+  try {
+    const h = await Brief.lookupCity(q);
+    if (seq !== lookupSeq) return false;
+    if (!h) {
+      if (!silent) {
+        status(`City “${q}” not found. Check the spelling and try again.`, true, true);
+        $('q').focus();
+      }
+      return false;
+    }
+    Brief.setPlace({ name: h.name, lat: h.lat, lon: h.lon });
+    status(`Weather for ${h.name}${h.country ? ', ' + h.country : ''}.`);
+    return true;
+  } catch {
+    if (seq !== lookupSeq) return false;
+    if (!silent) {
+      const kept = getPlace()?.name ? ` Keeping ${getPlace().name}.` : '';
+      status(`Couldn't reach the city lookup service.${kept} Check your connection and try again.`, true, true);
+      $('q').focus();
+    }
+    return false;
+  } finally {
+    if (seq === lookupSeq && !silent) btn.disabled = false;
+  }
+}
+$('q').addEventListener('input', () => {
+  if ($('q').getAttribute('aria-invalid') === 'true') status('');
+});
+$('search').addEventListener('submit', async e => {
+  e.preventDefault();
+  const q = $('q').value.trim();
+  if (!q) { status('Enter a city name to look up.', true, true); $('q').focus(); return; }
+  if (await setPlace(q)) render();
+});
+$('geo').onclick = () => {
+  if (!navigator.geolocation) return status('This browser has no location access.', true);
+  status('Asking for your location…');
+  navigator.geolocation.getCurrentPosition(p => { Brief.setPlace({ name: 'Here', lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2) }); status('Using your location (rounded to ~1 km).'); render(); },
+    e => status(`No location: ${e.message}`, true), { timeout: 10000 });
+};
+$('paper').value = cfg.paper; $('paper').onchange = e => { cfg.paper = +e.target.value; save(); render(); };
+document.querySelectorAll('[data-s]').forEach(cb => { cb.checked = cfg.sections[cb.dataset.s] !== false; cb.onchange = () => { cfg.sections[cb.dataset.s] = cb.checked; save(); render(); }; });
+$('print').onclick = () => print();
+$('png').onclick = () => canvas?.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `morning-slip-${dayKey(new Date())}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
+addEventListener('storage', e => { if (Brief.KEYS.includes(e.key)) render({ refetch: false }); });
+
+/* ---------- Views: the slip (default) or the Screen (#view=screen) ---------- */
+const view = () => new URLSearchParams(location.hash.slice(1)).get('view') === 'screen' ? 'screen' : 'slip';
+function applyView() {
+  const screen = view() === 'screen';
+  $('slip').hidden = screen;
+  document.title = screen ? 'Morning Slip · Screen' : 'Morning Slip';
+  if (screen) { ScreenView.start(); return; }
+  ScreenView.stop();
+  // The city may have changed in the Screen's settings
+  const p = getPlace();
+  if (p && document.activeElement !== $('q')) $('q').value = p.name === 'Here' ? '' : p.name;
+  render({ refetch: false });
+}
+addEventListener('hashchange', applyView);
+if (view() === 'screen') applyView();
+
+(async () => {
+  // First visit: start on the default city (Szczecin); typing a city or using your location replaces it
+  if (!getPlace()) {
+    Brief.setPlace({ ...Brief.DEFAULT_PLACE });
+    if (cfg.sections.weather) status(`Weather for ${Brief.DEFAULT_PLACE.name}. Type your city above or use your location.`);
+  }
+  render();
+  if (getPlace()) $('q').value = getPlace().name === 'Here' ? '' : getPlace().name;
+})();
+</script>
+</body>
+</html>
