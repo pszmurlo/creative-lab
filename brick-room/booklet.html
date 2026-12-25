@@ -51,7 +51,9 @@
     body { background: #fff; }
     .bar { display: none; }
     .pages { display: block; padding: 0; overflow: visible; }
-    .page { box-shadow: none; break-after: page; }
+    /* Safari: a page as tall as the paper spills onto a second one, so trim .5mm of empty edge and leave the rest in place */
+    .page { height: 296.5mm; padding-bottom: 13.5mm; box-shadow: none; break-after: page; }
+    .page .foot { bottom: 7.5mm; }
   }
 </style>
 </head>
