@@ -86,15 +86,17 @@
   ol.how { color: var(--dim); font-size: var(--fs-sm); padding-left: 18px; }
   ol.how li { margin-bottom: 4px; text-wrap: pretty; }
   @media print {
-    html, body { margin: 0; padding: 0; background: #fff; width: var(--sheet-w); height: var(--sheet-h); overflow: hidden; }
+    /* Safari: a box as tall as the page spills onto a second one, so trim .5mm of its edge */
+    html, body { margin: 0; padding: 0; background: #fff; width: var(--sheet-w); height: calc(var(--sheet-h) - .5mm); overflow: hidden; }
     .wrap { display: block; padding: 0; margin: 0; max-width: none; }
     .wrap > div:first-child, .preview-extra { display: none !important; }
-    .sheet { border: 0; box-shadow: none; margin: 0; padding: 0; break-inside: avoid; page-break-inside: avoid; }
+    .sheet { width: var(--sheet-w); height: calc(var(--sheet-h) - .5mm); overflow: hidden; border: 0; box-shadow: none; margin: 0; padding: 0; break-inside: avoid; page-break-inside: avoid; }
     .sheet img { display: block; width: var(--sheet-w); height: var(--sheet-h); max-inline-size: none; }
     /* Print mask: only the mask sheet, on its own portrait page */
     html:has(body.mask-print), body.mask-print { width: auto; height: auto; overflow: visible; }
     body.mask-print .wrap { display: none !important; }
-    body.mask-print #maskout { display: flex; flex-wrap: wrap; gap: 10mm; padding: 12mm; }
+    /* As wide as the paper: Safari prints anything narrower 7% too large (webkit.org/b/164201) */
+    body.mask-print #maskout { display: flex; flex-wrap: wrap; gap: 10mm; width: 210mm; box-sizing: border-box; padding: 12mm; }
     #maskout svg { display: block; }
   }
 </style>
