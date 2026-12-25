@@ -53,7 +53,8 @@
     main { display: none !important; }
     html, body { margin: 0; }
     #paper { display: block; line-height: 0; }
-    #paper.sheet { padding: 12mm 0 0 12mm; }
+    /* As wide as A4: Safari prints anything narrower than the paper 7% too large (webkit.org/b/164201) */
+    #paper.sheet { width: 210mm; padding: 12mm 0 0 12mm; }
     #paper svg { display: block; break-inside: avoid; }
   }
 </style>

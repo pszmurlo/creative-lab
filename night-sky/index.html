@@ -32,7 +32,8 @@
   @media print {
     body > :not(#print-sheet) { display: none !important; }
     #print-sheet { display: block; }
-    #print-sheet svg { display: block; width: 186mm; height: 273mm; }
+    /* Shorter than the 273 mm inside A4's margins: a sheet that fills the page spills onto a blank one in Safari */
+    #print-sheet svg { display: block; width: 186mm; height: 262mm; }
     #print-sheet svg:first-child { break-after: page; }
   }
 </style>

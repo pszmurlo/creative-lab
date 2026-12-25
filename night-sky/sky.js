@@ -176,7 +176,7 @@ function render() {
 }
 function printSheet() {
   const caption = (lines, x, y) => lines.map((v, i) => `<text x="${x}" y="${y + i * 4}" font-family="Space Mono,monospace" font-size="2.4" fill="#111">${v}</text>`).join('');
-  const page = (content, info) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 186 273" width="186mm" height="273mm"><g transform="translate(93 90)">${content}</g>${caption(info, 8, 184)}<path d="M8 252h50m-50 -2v4m50 -4v4" stroke="#111" stroke-width=".3"/>${caption(['50 mm — print at 100%'], 8, 258)}</svg>`;
+  const page = (content, info) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 186 262" width="186mm" height="262mm"><g transform="translate(93 90)">${content}</g>${caption(info, 8, 184)}<path d="M8 252h50m-50 -2v4m50 -4v4" stroke="#111" stroke-width=".3"/>${caption(['50 mm — print at 100%'], 8, 258)}</svg>`;
   $('print-sheet').innerHTML = page(disc(), ['01 / STAR DISC — CUT AROUND THE CIRCLE', 'Pierce the centre. Leave the date scale on the disc.', 'Stars: Bright Star Catalogue, Hoffleit & Warren (1991).', 'Figures: d3-celestial, Olaf Frohn.']) +
     page(mask(), ['02 / HORIZON MASK — CUT AROUND THE CIRCLE', 'Cut out both windows; leave the centre bridge intact.', 'Pierce the centre and join over the disc with a loose fastener.', `Latitude ${state.lat} degrees; longitude ${state.lon} degrees; UTC offset ${state.offset} hours.`, 'Align a date with local clock time; hold overhead facing the labelled direction.']);
 }
