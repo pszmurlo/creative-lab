@@ -75,39 +75,68 @@ function waitEvent(target, event, timeout = 10000) {
     target.addEventListener(event, done, { once: true }); target.addEventListener('error', fail, { once: true });
   });
 }
+// 'seeked' can come before the new picture can be drawn (iPhone Safari), so wait for the picture itself as well.
+// No picture comes when the seek lands on the frame already showing, hence the time limit.
+async function seek(video, time) {
+  const seeked = waitEvent(video, 'seeked');
+  const shown = video.requestVideoFrameCallback ? new Promise(resolve => video.requestVideoFrameCallback(resolve)) : null;
+  video.currentTime = time;
+  await seeked;
+  if (shown) await Promise.race([shown, new Promise(resolve => setTimeout(resolve, 100))]);
+}
 async function videoFrames(file, count) {
   const video = document.createElement('video'), url = URL.createObjectURL(file);
   try {
     video.muted = true; video.preload = 'auto'; video.playsInline = true;
-    const loaded = waitEvent(video, 'loadeddata'); video.src = url; video.load(); await loaded;
+    const loaded = waitEvent(video, 'loadeddata'); video.src = url; video.load();
+    video.play().catch(() => {}); // an iPhone may load no picture until the video plays
+    await loaded; video.pause();
     if (!Number.isFinite(video.duration) || video.duration <= 0 || video.duration > 60) throw new Error('Choose a video between 0 and 60 seconds long.');
     if (!video.videoWidth || !video.videoHeight) throw new Error('The video has no image frames.');
     const result = [];
     for (let i = 0; i < count; i++) {
       const time = Math.min(video.duration * i / count, Math.max(0, video.duration - .001));
-      if (Math.abs(video.currentTime - time) > .0001) {
-        const seeked = waitEvent(video, 'seeked'); video.currentTime = time; await seeked;
-      }
+      if (Math.abs(video.currentTime - time) > .0001) await seek(video, time);
       result.push(frameFrom(video, video.videoWidth, video.videoHeight));
     }
     return result;
   } finally { video.removeAttribute('src'); video.load(); URL.revokeObjectURL(url); }
 }
+// A short loop repeats whole, as many times as fits; a long one is sampled evenly
+function plan(frameCount, count) {
+  if (frameCount < 2) throw new Error('This GIF does not contain an animated sequence.');
+  const total = Math.min(count, frameCount);
+  return { picks: Array.from({ length: total }, (_, i) => Math.floor(i * frameCount / total)), loops: Math.floor(count / total) };
+}
 async function gifFrames(file, count) {
-  if (!('ImageDecoder' in window) || !await ImageDecoder.isTypeSupported('image/gif')) throw new Error('This browser cannot decode animated GIFs. Try a video or a browser with GIF decoding support.');
-  const decoder = new ImageDecoder({ data: await file.arrayBuffer(), type: 'image/gif' });
-  try {
-    await decoder.tracks.ready;
-    const track = decoder.tracks.selectedTrack;
-    if (!track || track.frameCount < 2) throw new Error('This GIF does not contain an animated sequence.');
-    // A short loop repeats whole, as many times as fits; a long one is sampled evenly
-    const total = Math.min(count, track.frameCount), loops = Math.floor(count / total), result = [];
-    for (let i = 0; i < total; i++) {
-      const { image } = await decoder.decode({ frameIndex: Math.floor(i * track.frameCount / total) });
-      try { result.push(frameFrom(image, image.displayWidth, image.displayHeight)); } finally { image.close(); }
+  const data = await file.arrayBuffer(), result = [];
+  let loops;
+  if ('ImageDecoder' in window && await ImageDecoder.isTypeSupported('image/gif')) {
+    const decoder = new ImageDecoder({ data, type: 'image/gif' });
+    try {
+      await decoder.tracks.ready;
+      const todo = plan(decoder.tracks.selectedTrack?.frameCount ?? 0, count);
+      loops = todo.loops;
+      for (const frameIndex of todo.picks) {
+        const { image } = await decoder.decode({ frameIndex });
+        try { result.push(frameFrom(image, image.displayWidth, image.displayHeight)); } finally { image.close(); }
+      }
+    } finally { decoder.close(); }
+  } else { // Safari before 27.3
+    const gif = GifFrames.open(new Uint8Array(data)), todo = plan(gif.count, count);
+    loops = todo.loops;
+    const page = Object.assign(document.createElement('canvas'), { width: gif.width, height: gif.height }), picture = page.getContext('2d');
+    let n = 0, rested = performance.now();
+    for (const rgba of gif.frames()) {
+      if (n++ === todo.picks[result.length]) {
+        picture.putImageData(new ImageData(rgba, gif.width, gif.height), 0, 0);
+        result.push(frameFrom(page, gif.width, gif.height));
+        if (result.length === todo.picks.length) break;
+      }
+      if (performance.now() - rested > 50) { await new Promise(resolve => setTimeout(resolve)); rested = performance.now(); } // a big GIF must not freeze the page
     }
-    return Array.from({ length: loops }, () => result).flat();
-  } finally { decoder.close(); }
+  }
+  return Array.from({ length: loops }, () => result).flat();
 }
 async function load(file) {
   if (!file) return;

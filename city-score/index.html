@@ -69,7 +69,7 @@
   @media print {
     body { background: #fff; }
     .wrap { display: none !important; }
-    #plotprint { display: block; }
+    #plotprint { display: block; overflow: hidden; }
     #plotprint svg { display: block; }
   }
 </style>
@@ -1076,7 +1076,9 @@ $('psave').onclick = () => {
   a.download = `city-score-${fileSlug()}-plot-${PLOT.paper}.svg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 };
 // Printing the page prints the plot at true size; the page rule follows the paper
-const preparePrint = () => { const [PW, PH] = PLOT.papers[PLOT.paper]; $('pagesize').textContent = `@page { size: ${PW}mm ${PH}mm; margin: 0; }`; $('plotprint').innerHTML = PLOT.svg; };
+const preparePrint = () => { const [PW, PH] = PLOT.papers[PLOT.paper]; $('pagesize').textContent = `@page { size: ${PW}mm ${PH}mm; margin: 0; }`; $('plotprint').innerHTML = PLOT.svg;
+  // Safari: anything narrower than the paper prints 7% too large (webkit.org/b/164201), and a full-height box spills onto a second page
+  $('plotprint').style.cssText = `width: ${PW}mm; height: ${PH - .5}mm`; };
 addEventListener('beforeprint', preparePrint);
 $('pprint').onclick = () => { preparePrint(); print(); };
 
