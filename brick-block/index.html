@@ -138,7 +138,9 @@
     #viewer, .bar { display: none !important; }
     #booklet { display: block !important; min-height: 0; }
     .pages { display: block !important; padding: 0 !important; overflow: visible !important; }
-    .page { box-shadow: none !important; break-after: page; page-break-after: always; }
+    /* Safari: a page as tall as the paper spills onto a second one, so trim .5mm of empty edge and leave the rest in place */
+    .page { height: 296.5mm; padding-bottom: 13.5mm; box-shadow: none !important; break-after: page; page-break-after: always; }
+    .page .foot { bottom: 7.5mm; }
     .page:last-child { break-after: auto; page-break-after: auto; }
     /* Rooms print from their own booklet page; printing the viewer prints the viewer */
     body[data-mode=rooms] #viewer { display: grid !important; }
