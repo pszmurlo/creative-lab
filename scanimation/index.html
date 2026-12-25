@@ -74,7 +74,8 @@
     html, body { background: #fff !important; color: #000 !important; margin: 0 !important; padding: 0 !important; }
     .wrap { display: none !important; }
     #print-sheets { display: block !important; }
-    .print-page { width: var(--pw); height: var(--ph); page-break-after: always; break-after: page; overflow: hidden; background: #fff; }
+    /* Safari: a box as tall as the page spills onto a second one, so trim .5mm of empty edge */
+    .print-page { width: var(--pw); height: calc(var(--ph) - .5mm); page-break-after: always; break-after: page; overflow: hidden; background: #fff; }
     .print-page:last-child { page-break-after: auto; break-after: auto; }
     .print-page svg { display: block; width: var(--pw); height: var(--ph); }
     /* The calibration sheet prints on its own, from its own button */

@@ -61,7 +61,8 @@
     .wrap { padding: 0; max-width: none; display: block; }
     .stage-first > .stagewrap { margin: 0 !important; }
     .intro, .controls, .stage-bar, .stage3d, #hint { display: none !important; }
-    .paper { display: block !important; border: 0; box-shadow: none; background: #fff; }
+    /* Safari: a box as tall as the page spills onto a second one, so trim .5mm of empty edge */
+    .paper { display: block !important; width: var(--pw); height: calc(var(--ph) - .5mm); overflow: hidden; border: 0; box-shadow: none; background: #fff; }
     .paper svg { width: var(--pw); height: var(--ph); }
     body[data-view="analemma"] #sheet, body:not([data-view="analemma"]) #poster { display: none !important; }
   }

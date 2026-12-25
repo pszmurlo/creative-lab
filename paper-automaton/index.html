@@ -45,7 +45,9 @@
     .wrap { padding: 0; max-width: none; display: block; }
     .stage-first > .stagewrap { margin: 0 !important; }
     .intro, .controls, .stage-bar, #stage, #trace, #hint { display: none !important; }
-    #sheet { display: block !important; border: 0 !important; background: #fff !important; }
+    /* Safari: a box as tall as the page spills onto a second one, so trim .5mm of empty edge.
+       A box narrower than the paper prints 7% too large (webkit.org/b/164201), so keep the full width. */
+    #sheet { display: block !important; width: var(--pw); height: calc(var(--ph) - .5mm); border: 0 !important; background: #fff !important; }
     #sheet svg { width: var(--pw); height: var(--ph); }
   }
 </style>
