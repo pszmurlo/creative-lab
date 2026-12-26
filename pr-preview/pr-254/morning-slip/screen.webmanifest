@@ -1,0 +1,11 @@
+{
+  "name": "Morning Slip · Screen",
+  "short_name": "Morning",
+  "start_url": "index.html#view=screen",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#151514",
+  "theme_color": "#151514",
+  "icons": [{ "src": "screen-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
