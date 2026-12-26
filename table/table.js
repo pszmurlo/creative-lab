@@ -1,6 +1,6 @@
 // The front page's table: every piece's own output, laid out on the page and lit by the sun over Szczecin right now.
 // objects.js says what lies where, light.js draws it, and this file keeps the time, the links and the controls.
-import { Light, mul } from './light.js';
+import { Light, LAMP, mul } from './light.js';
 import { Mesh, PIECES, LAYOUTS, buildTitle, move } from './objects.js';
 
 const PLACE = { name: 'Szczecin', lat: 53.43, lon: 14.55, tz: 'Europe/Warsaw' };
@@ -31,7 +31,6 @@ const css = name => { // a colour token from lab.css, as linear light
   return full.match(/../g).map(x => parseInt(x, 16) / 255).map(c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
 };
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const LAMP = { dir: [-0.64, 0.42, 0.74], color: [1.35, 0.98, 0.62], spread: 0.045 };
 function lighting(m) {
   const s = sunAt(m), up = Math.max(s.alt, 0), lamp = smooth(-1.2, -5, s.alt);
   // Air mass (Kasten–Young) says how much sun gets through, and how red it is; the sky's share is what it lost
@@ -75,7 +74,7 @@ function build(name) {
   add('title', move(0, 0, 0), () => { M.part(); buildTitle(M, scene, layout.title, 24); });
   for (const [slug, [x, y]] of Object.entries(spot)) add(slug, move(x, y, 0), () => PIECES[slug].build(M, scene, env));
   pose();
-  light.setScene(M.v, M.i, parts, [0, 0, 0, layout.w, layout.d, 135]);
+  light.setScene(M.v, M.i, parts, [0, 0, 0, layout.w, layout.d, 170]);
 }
 
 // What each moving part should do right now
