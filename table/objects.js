@@ -4,7 +4,8 @@
 // (atlas.rects, in pixels), the title's letters (Anton), the layers of Street Diorama's card kit and Brick Block's bricks.
 // To put a new piece on the table: add its print with tools/table/bake.mjs, an entry to PIECES and a place in both LAYOUTS.
 // A gallery row without an entry here still works; it is just not on the table.
-import { CAST } from './light.js';
+import { CAST, LAMP } from './light.js';
+import { GAP, makeLetter, RIM } from '../sun-letter/letter.mjs';
 import { layers as shadowLayers, rise as shadowRise, size as shadowSize } from '../double-shadow/model.mjs';
 
 const TAU = Math.PI * 2;
@@ -372,6 +373,27 @@ export const PIECES = {
       }
     },
   },
+  'sun-letter': {
+    size: [240, 134, 168], clock: true,
+    build(M) {
+      // A letter taped to a pane of glass, seen from the room. The sun over the table is never behind it, but the lamp is:
+      // this one is cut for the lamp's direction, so it opens when the sun has gone down
+      const turn = 0.45, lean = 0.08, [c, s, cl, sl] = [Math.cos(turn), Math.sin(turn), Math.cos(lean), Math.sin(lean)];
+      const right = [c, s, 0], up = [-s * sl, c * sl, cl], room = cross(right, up), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], lamp = norm(LAMP.dir);
+      const letter = makeLetter({ message: { text: 'Good night' }, sunSlope: [dot(lamp, right) / dot(lamp, room), dot(lamp, up) / dot(lamp, room)] });
+      const w = letter.W / 2, h = letter.H / 2, foot = 8 * s, stand = axes(right, up, room, [-foot, -20 * c, 14 + (h + RIM) * cl]), card = hex('#e9e5da');
+      M.part(() => rotZ(turn, -foot, -20 * c)); M.box(-124, -14, 0, 124, 16, 13, WOOD, hex('#e2c79c'));
+      M.part(() => stand);
+      const pane = [[-122, h + RIM + 3, -0.6], [122, h + RIM + 3, -0.6], [122, -h - RIM - 2, -0.6], [-122, -h - RIM - 2, -0.6]]; M.quad(pane, hex('#dfeef2'), null, MAT.glass); M.quad([...pane].reverse(), hex('#dfeef2'), null, MAT.glass);
+      const flange = (x0, y0, x1, y1) => M.box(x0, y0, -0.3, x1, y1, 0.3, card, card, true);
+      flange(-w - RIM, h, w + RIM, h + RIM); flange(-w - RIM, -h - RIM, w + RIM, -h); flange(-w - RIM, -h, -w, h); flange(w, -h, w + RIM, h);
+      M.box(-w, -h, 0, w, h, GAP, card, hex('#8f8b84')); // the print on the far side greys the paper; its windows show paler
+      const spots = (list, z, r, color) => { for (const [x, y] of list) M.quad([[x - r, y + r, z], [x + r, y + r, z], [x + r, y - r, z], [x - r, y - r, z]], color); };
+      spots(letter.back, GAP + 0.15, letter.window * 0.45, hex('#c9c5bb'));
+      const open = s => dot(s.light, lamp) > 0.999;
+      M.part(s => (open(s) ? stand : new Array(16).fill(0))); spots(letter.back.slice(0, letter.count), GAP + 0.4, 1.25, [10, 7.4, 3.9]);
+    },
+  },
   'bent-light': {
     size: [120, 120, 131], clock: true,
     build(M) {
@@ -469,21 +491,21 @@ export function buildTitle(M, scene, words, height) {
 // Everything is at true size, so the layouts are packed like a real table: tall things at the back, the sundial in the open.
 export const LAYOUTS = {
   wide: {
-    w: 1720, d: 1000,
+    w: 1860, d: 1000,
     title: [{ text: 'CREATIVE LAB.', x: 36, y: 672, cap: 268 }],
     at: {
       'shadow-plotter': [30, 20], 'morphogenesis': [30, 337], 'punch-card': [28, 508], 'impossible-group-photo': [28, 586],
-      'parking': [262, 20], 'life-almanac': [262, 250], 'scanimation': [262, 482], 'tap': [500, 488],
-      'poster-machine': [582, 20], 'brick-block': [586, 278], 'diorama': [602, 488],
-      'moodboard': [806, 20], 'acoustic-postcard': [806, 250], 'sunprint': [806, 372], 'morning-slip': [920, 390], 'light-brush': [806, 546],
-      'city-score': [992, 20], 'zine': [1000, 337], 'bent-light': [984, 528], 'flipbook': [1080, 462],
-      'ascii-mirror': [1230, 20], 'overhead-receipt': [1306, 20], 'dither': [1394, 20], 'shared-hour': [1206, 300], 'paintings': [1206, 480], 'pocket-wilderness': [1236, 584],
-      'double-shadow': [1374, 308], 'phonograph-card': [1548, 196], 'night-sky': [1544, 322], 'solar-canticle': [1552, 512], 'paper-sundial': [1500, 40], 'paper-automaton': [1634, 700],
+      'parking': [282, 20], 'life-almanac': [282, 250], 'scanimation': [282, 482], 'tap': [520, 488],
+      'poster-machine': [622, 20], 'brick-block': [626, 278], 'diorama': [642, 488],
+      'moodboard': [864, 20], 'acoustic-postcard': [864, 250], 'sunprint': [864, 372], 'morning-slip': [978, 390], 'light-brush': [864, 546],
+      'city-score': [1070, 20], 'zine': [1078, 337], 'bent-light': [1062, 528], 'flipbook': [1158, 462],
+      'ascii-mirror': [1334, 20], 'overhead-receipt': [1410, 20], 'dither': [1498, 20], 'shared-hour': [1310, 300], 'paintings': [1310, 480], 'pocket-wilderness': [1340, 584],
+      'double-shadow': [1478, 308], 'phonograph-card': [1686, 196], 'night-sky': [1682, 322], 'solar-canticle': [1690, 512], 'paper-sundial': [1638, 40], 'paper-automaton': [1760, 640], 'sun-letter': [1600, 775],
     },
   },
   tall: {
-    w: 640, d: 2076,
-    title: [{ text: 'CREATIVE', x: 24, y: 1902, cap: 150 }, { text: 'LAB.', x: 24, y: 1731, cap: 150 }],
+    w: 640, d: 2191,
+    title: [{ text: 'CREATIVE', x: 24, y: 2017, cap: 150 }, { text: 'LAB.', x: 24, y: 1846, cap: 150 }],
     at: {
       'shared-hour': [34, 24], 'paper-sundial': [222, 24], 'sunprint': [488, 18],
       'night-sky': [16, 200], 'phonograph-card': [190, 232], 'flipbook': [362, 206], 'solar-canticle': [350, 290], 'bent-light': [508, 218],
@@ -492,7 +514,7 @@ export const LAYOUTS = {
       'life-almanac': [20, 920], 'poster-machine': [330, 920], 'tap': [566, 886], 'pocket-wilderness': [526, 1056],
       'brick-block': [20, 1180], 'diorama': [230, 1180], 'scanimation': [410, 1180],
       'morphogenesis': [20, 1392], 'acoustic-postcard': [248, 1366], 'zine': [246, 1486], 'double-shadow': [452, 1368],
-      'punch-card': [18, 1560], 'impossible-group-photo': [18, 1634], 'light-brush': [250, 1616], 'paintings': [462, 1748], 'paper-automaton': [366, 1748],
+      'punch-card': [18, 1560], 'impossible-group-photo': [18, 1634], 'light-brush': [250, 1616], 'paintings': [462, 1863], 'paper-automaton': [366, 1863], 'sun-letter': [392, 1676],
     },
   },
 };

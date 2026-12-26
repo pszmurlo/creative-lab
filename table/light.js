@@ -7,6 +7,7 @@ const SKY_MAP = 1024, SUN_MAP = 2048;
 const SETTLED = 72;     // frames until an average counts as finished
 const STRIDE = 12;      // floats per vertex: position, normal, uv, colour, material
 export const CAST = { size: 60, throwMm: 80, peak: 4 }; // Bent Light's glass, as tools/table/bake.mjs traced it
+export const LAMP = { dir: [-0.64, 0.42, 0.74], color: [1.35, 0.98, 0.62], spread: 0.045 }; // on when the sun is down
 
 const HEAD = '#version 300 es\nprecision highp float;precision highp sampler2DShadow;\n';
 const DEPTH_VS = HEAD + `layout(location=0) in vec3 p;layout(location=2) in vec2 uv;layout(location=3) in vec4 col;
