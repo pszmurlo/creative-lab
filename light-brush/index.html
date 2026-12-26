@@ -28,7 +28,8 @@
   @media print {
     body { background: #fff; }
     .wrap, #run { display: none !important; }
-    #plotprint { display: block; }
+    /* Safari: a box as tall as the page spills onto a second one, so trim .5mm of empty edge */
+    #plotprint { display: block; width: var(--pw); height: calc(var(--ph) - .5mm); overflow: hidden; }
     #plotprint svg { display: block; }
   }
   .out { grid-area: out; position: sticky; top: 16px; }
@@ -353,6 +354,7 @@ $('psave').onclick = () => {
 const preparePrint = () => {
   const [PW, PH] = PLOT_PAPERS[plot.paper];
   $('pagesize').textContent = `@page { size: ${PW}mm ${PH}mm; margin: 0; }`; $('plotprint').innerHTML = plot.svg;
+  $('plotprint').style.setProperty('--pw', PW + 'mm'); $('plotprint').style.setProperty('--ph', PH + 'mm');
 };
 addEventListener('beforeprint', preparePrint);
 $('pprint').onclick = () => { preparePrint(); print(); };

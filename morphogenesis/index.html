@@ -31,7 +31,8 @@
 
   @media print {
     body > *:not(#printsheet) { display: none !important; }
-    #printsheet { display: block; }
+    /* Safari: a box as tall as the page spills onto a second one, so trim .5mm of empty edge */
+    #printsheet { display: block; width: var(--pw); height: calc(var(--ph) - .5mm); overflow: hidden; }
     #printsheet svg { display: block; width: var(--pw); height: var(--ph); }
   }
 </style>
