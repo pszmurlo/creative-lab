@@ -270,7 +270,8 @@
     .fold-panel[data-print="false"] { display: none !important; }
     .stage { display: block; gap: 0; }
     .sheet-panel { display: block !important; break-inside: avoid; page-break-inside: avoid; }
-    .sheet { border: 0; box-shadow: none; margin: 0; padding: 0; }
+    /* Safari: a box as tall as the page spills onto a second one, so trim .5mm of its edge */
+    .sheet { width: var(--sheet-w); height: calc(var(--sheet-h) - .5mm); overflow: hidden; border: 0; box-shadow: none; margin: 0; padding: 0; }
     .sheet img { display: block; width: var(--sheet-w); height: var(--sheet-h); max-inline-size: none; }
   }
 </style>
