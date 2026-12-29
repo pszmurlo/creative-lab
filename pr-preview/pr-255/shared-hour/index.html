@@ -1,0 +1,706 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Shared Hour</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  /* Layout: the dial (24-hour clock with one ring per person) beside the list of people; stacks on narrow screens */
+  :root { --sleep: rgb(17 17 17 / .08); }
+  @media (prefers-color-scheme: dark) { :root { --sleep: rgb(242 240 235 / .08); } }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 32px max(16px, 3vw) 64px; }
+  header { border-bottom: 3px solid var(--line); padding-bottom: 16px; margin: 14px 0 24px; display: flex; flex-wrap: wrap; gap: 12px 32px; align-items: end; justify-content: space-between; }
+  h1 { font: 400 var(--h1-page)/.85 var(--display); text-transform: uppercase; text-wrap: balance; margin: 0; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); max-width: 52ch; margin: 0; text-wrap: pretty; }
+  .main { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+  @media (max-width: 900px) { .main { grid-template-columns: minmax(0, 1fr); } }
+  .dialbox { background: var(--bg); display: grid; place-items: center; gap: 10px; position: relative; }
+  .dialbox svg { width: 100%; max-width: 680px; height: auto; display: block; -webkit-user-select: none; user-select: none; }
+  .dialbox:fullscreen { padding: 4vmin; }
+  .dialbox:fullscreen svg { max-width: none; width: auto; height: 92vmin; }
+  #dial-handle { cursor: grab; touch-action: none; outline: none; }
+  .dialbox.scrubbing #dial-handle { cursor: grabbing; }
+  #dial-handle .knob-focus { opacity: 0; }
+  #dial-handle:focus-visible .knob-focus { opacity: 1; }
+  .scrub-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: center; width: 100%; font-size: var(--fs-sm); color: var(--dim); min-height: 32px; text-align: center; }
+  .scrub-bar b { color: var(--fg); }
+  .scrub-bar button { padding: 4px 10px; font-size: 11px; border-width: 1px; }
+  h2 { margin: 0 0 10px; }
+  ul.people { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+  ul.people li { display: grid; grid-template-columns: 10px minmax(0, 1fr) minmax(0, 1.6fr) auto; gap: 8px; align-items: center;
+                 border: 2px solid var(--line); background: var(--field); padding: 8px; }
+  ul.people .hrs { grid-row: 2; grid-column: 2 / 4; }
+  ul.people .now { grid-row: 2; grid-column: 4; }
+  ul.people .x { grid-row: 1; grid-column: 4; justify-self: end; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+  /* lab.css fields, on --bg so they stand out from the --field row, and a little tighter */
+  input, select { background: var(--bg); padding: 6px; min-width: 0; width: 100%; box-sizing: border-box; }
+  .hrs { display: flex; gap: 4px; align-items: center; font-size: var(--fs-sm); color: var(--dim); }
+  .hrs select { width: auto; }
+  .now { font-size: var(--fs-sm); color: var(--dim); white-space: nowrap; }
+  .now b { color: var(--fg); }
+  button.x { padding: 2px 8px; border-width: 1px; }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; }
+  .summary { font-size: 13px; margin: 16px 0 0; color: var(--dim); }
+  .summary b { color: var(--fg); }
+
+  @media (pointer: coarse) { button.x { min-inline-size: 44px; } }
+
+  /* Paper dial: a two-disc volvelle. The discs stay paper-coloured in both themes, so dark mode frames them as a sheet */
+  .viewseg { justify-self: stretch; justify-content: center; }
+  .viewseg button { min-inline-size: 9em; }
+  .dialbox.paper svg { border-radius: 50%; }
+  #print-sheet { display: none; }
+  @media print {
+    body > :not(#print-sheet) { display: none !important; }
+    #print-sheet { display: block; }
+    #print-sheet svg { display: block; width: 186mm; height: 273mm; }
+  }
+  /* Phones: name and remove on the first row, the time zone on its own row, hours and local time under it */
+  @media (max-width: 560px) {
+    ul.people li { grid-template-columns: 10px minmax(0, 1fr) auto; }
+    ul.people .zone { grid-row: 2; grid-column: 2 / -1; }
+    ul.people .hrs { grid-row: 3; grid-column: 2; }
+    ul.people .now { grid-row: 3; grid-column: 3; }
+    ul.people .x { grid-column: 3; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <a class="back" href="../">← Creative Lab</a>
+  <header>
+    <h1>Shared<br>hour<span>.</span></h1>
+    <p class="lede">Friends in different time zones, one clock. Each ring is a person, solid while they're awake. The red outlined band is when everyone is up at once, in your time.</p>
+  </header>
+
+  <div class="main">
+    <div class="dialbox" id="dialbox">
+      <div class="seg viewseg" role="group" aria-label="Dial">
+        <button type="button" id="view-clock" aria-pressed="true">Clock</button>
+        <button type="button" id="view-paper" aria-pressed="false">Paper dial</button>
+      </div>
+      <svg id="dial" viewBox="0 0 640 640" role="group" aria-labelledby="dialdesc">
+        <desc id="dialdesc"></desc>
+        <g id="dial-art"></g>
+        <g id="dial-handle" tabindex="0" role="slider" aria-label="Preview time of day" aria-valuemin="0" aria-valuemax="1425" aria-valuenow="0" aria-valuetext="Now">
+          <line id="h-line" x1="320" y1="320" x2="320" y2="60" stroke="var(--fg)" stroke-width="3" stroke-linecap="round"/>
+          <circle id="h-hit" cx="320" cy="60" r="24" fill="transparent"/>
+          <circle id="h-focus" class="knob-focus" cx="320" cy="60" r="14" fill="none" stroke="var(--focus)" stroke-width="3"/>
+          <circle id="h-knob" cx="320" cy="60" r="8" fill="var(--fg)" stroke="var(--bg)" stroke-width="2"/>
+        </g>
+      </svg>
+      <div class="scrub-bar" id="scrub-bar">
+        <span id="scrub-text">Drag the dial or use ← / → to preview any hour.</span>
+        <button type="button" id="scrub-reset" hidden>Reset to now</button>
+      </div>
+    </div>
+    <div>
+      <h2 class="lbl">People</h2>
+      <ul class="people" id="people"></ul>
+      <div class="tools">
+        <button type="button" id="add">Add person</button>
+        <button type="button" id="copy-times">Copy meeting times</button>
+        <button type="button" id="export-ics">Export .ics</button>
+        <button type="button" id="print-dial">Print paper dial</button>
+        <button type="button" id="full">Ambient mode</button>
+        <button type="button" id="share">Copy share link</button>
+        <span class="sr" role="status" id="sharemsg"></span>
+      </div>
+      <p class="summary" id="summary"></p>
+      <p class="note" id="paper-note" hidden>Print it on card, cut out both discs and the window, and join the centres with a paper fastener. Turn the window to any hour on the rim to read every friend's own clock. The red arc on the rim is when everyone is up.</p>
+      <p class="credit">Time zones and daylight saving come from the IANA time zone database built into your browser. Friends stay in this browser, or in the link you share.</p>
+    </div>
+  </div>
+</main>
+
+<datalist id="zones"></datalist>
+<div id="print-sheet"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const HERE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const ZONES = Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : [HERE, 'UTC'];
+$('zones').append(...ZONES.map(z => new Option(z.replace(/_/g, ' '), z)));
+// No lab red here: red is kept for the shared band, so no person's ring is the same hue
+const COLORS = ['#2f6df6', '#1f9d6b', '#e0a100', '#9b4dff', '#00a3c4', '#e0459b', '#6b6862'];
+
+/* ---------- People: in the URL so a setup can be shared ---------- */
+let people = [];
+let scrubMin = null; // null = live "now", 0..1439 = previewing a chosen minute of your local day
+let lastResult = null;
+const defaults = () => [
+  { n: 'You', z: HERE, w: 8, s: 23 },
+  { n: 'New York', z: 'America/New_York', w: 8, s: 24 },
+  { n: 'Singapore', z: 'Asia/Singapore', w: 8, s: 24 },
+];
+const safeDecode = s => { try { return decodeURIComponent(s); } catch { return s; } };
+// Intl.supportedValuesOf lists canonical names only, so also accept your own zone and any alias Intl can format
+// (e.g. Asia/Calcutta), or a shared link from another browser would silently drop that person
+function validZone(z) {
+  if (ZONES.includes(z) || z === 'UTC' || z === HERE) return true;
+  try { new Intl.DateTimeFormat(undefined, { timeZone: z }); return true; } catch { return false; }
+}
+function sanitizePerson(raw) {
+  if (!raw || typeof raw.z !== 'string' || !raw.z || !validZone(raw.z)) return null;
+  const w = Number(raw.w), s = Number(raw.s);
+  if (!Number.isFinite(w) || !Number.isFinite(s)) return null;
+  const n = (typeof raw.n === 'string' ? raw.n.trim() : '').slice(0, 24) || 'Someone';
+  return { n, z: raw.z, w: Math.max(0, Math.min(23, Math.round(w))), s: Math.max(1, Math.min(24, Math.round(s))) };
+}
+function load() {
+  people = [];
+  const h = new URLSearchParams(location.hash.slice(1)).get('p');
+  if (h) {
+    people = h.split(';').map(s => {
+      const [n, z, w, sl] = s.split('|');
+      return sanitizePerson({ n: safeDecode(n || ''), z, w, s: sl });
+    }).filter(Boolean);
+  }
+  if (!people.length) {
+    try {
+      const saved = JSON.parse(localStorage.getItem('shared-hour'));
+      if (Array.isArray(saved)) people = saved.map(sanitizePerson).filter(Boolean);
+    } catch {}
+  }
+  if (!people.length) people = defaults();
+}
+function hashParam() {
+  return '#p=' + people.map(x => [encodeURIComponent(x.n), x.z, x.w, x.s].join('|')).join(';');
+}
+function persist() {
+  history.replaceState(null, '', hashParam());
+  try { localStorage.setItem('shared-hour', JSON.stringify(people)); } catch {}
+}
+
+/* ---------- Time maths ---------- */
+// Minutes a zone is ahead of UTC right now
+function offset(zone, at = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(at).map(x => [x.type, x.value]));
+  return Math.round((Date.UTC(+p.year, p.month - 1, +p.day, +p.hour, +p.minute) - Math.floor(at.getTime() / 60000) * 60000) / 60000);
+}
+const awakeAt = (p, localMin) => { const h = ((localMin % 1440) + 1440) % 1440 / 60; return p.s > p.w ? h >= p.w && h < p.s : h >= p.w || h < p.s; };
+const fmt = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+const dur = m => m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`;
+
+// For each minute of your day: who is awake. Returns per-person masks and the best-overlap mask.
+function compute() {
+  const me = offset(HERE), now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const rel = people.map(p => offset(p.z) - me);
+  const masks = people.map((p, i) => Uint8Array.from({ length: 1440 }, (_, m) => awakeAt(p, m + rel[i])));
+  const count = Uint8Array.from({ length: 1440 }, (_, m) => masks.reduce((s, k) => s + k[m], 0));
+  const most = Math.max(...count);
+  const hasOverlap = people.length >= 2 ? most >= 2 : most > 0;
+  const all = hasOverlap && most === people.length;
+  const best = Uint8Array.from(count, c => hasOverlap && c === most);
+  return { rel, masks, count, best, all, most, nowMin };
+}
+// Contiguous runs of 1s on a circular day: [{ a, b }] in minutes, b exclusive
+function runs(mask) {
+  const out = []; let start = -1;
+  for (let m = 0; m <= 1440; m++) {
+    const on = m < 1440 && mask[m];
+    if (on && start < 0) start = m; else if (!on && start >= 0) { out.push({ a: start, b: m }); start = -1; }
+  }
+  if (out.length > 1 && out[0].a === 0 && out.at(-1).b === 1440) { const f = out.shift(); out.at(-1).b = 1440 + f.b; } // join across midnight
+  return out;
+}
+
+/* ---------- Dial ---------- */
+const C = 320, ang = m => (m / 1440) * Math.PI * 2 - Math.PI / 2, pt = (r, m) => [C + r * Math.cos(ang(m)), C + r * Math.sin(ang(m))];
+const arc = (r, a, b) => { const [x1, y1] = pt(r, a), [x2, y2] = pt(r, b - .01); return `M${x1.toFixed(1)} ${y1.toFixed(1)}A${r} ${r} 0 ${b - a > 720 ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`; };
+const wedge = (r0, r1, a, b) => { const [x1, y1] = pt(r1, a), [x2, y2] = pt(r1, b), [x3, y3] = pt(r0, b), [x4, y4] = pt(r0, a), L = b - a > 720 ? 1 : 0;
+  return `M${x1} ${y1}A${r1} ${r1} 0 ${L} 1 ${x2} ${y2}L${x3} ${y3}A${r0} ${r0} 0 ${L} 0 ${x4} ${y4}Z`; };
+
+// Phones draw the dial at about half size: bigger labels, and only every 6 hours
+const narrow = matchMedia('(max-width: 560px)');
+const activeMin = r => scrubMin !== null ? scrubMin : r.nowMin;
+
+function draw(r) {
+  lastResult = r;
+  const n = people.length, outer = 262, step = Math.min(30, 150 / Math.max(1, n)), sw = step * .62, inner = outer - step * (n - 1) - sw, small = narrow.matches;
+  const curMin = activeMin(r), scrubbing = scrubMin !== null;
+  $('dialdesc').textContent = desc(r);
+  if (view === 'paper') { drawPaper(r, curMin, scrubbing); return; }
+  // The hatch pattern lives inside #dial-art; #dial-handle stays mounted so keyboard focus never drops
+  let s = `<defs><pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="9" fill="var(--acc-text)"/></pattern></defs>`;
+  // Hour ticks and labels
+  for (let h = 0; h < 24; h++) {
+    const [x1, y1] = pt(outer + sw / 2 + 10, h * 60), [x2, y2] = pt(outer + sw / 2 + (h % 6 ? 16 : 22), h * 60), [lx, ly] = pt(outer + sw / 2 + (small ? 34 : 38), h * 60);
+    s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--fg)" stroke-width="${h % 6 ? 1 : 2}"/>`;
+    if (h % 3 === 0 && !(small && h % 6)) s += `<text x="${lx}" y="${ly}" text-anchor="middle" dominant-baseline="central" font-family="Space Mono, monospace" font-size="${small ? 22 : h % 6 ? 12 : 15}" font-weight="700" fill="var(${h % 6 ? '--dim' : '--fg'})">${String(h).padStart(2, '0')}</text>`;
+  }
+  // One ring per person: faint all round, solid while awake
+  people.forEach((p, i) => {
+    const rr = outer - i * step, col = COLORS[i % COLORS.length];
+    s += `<circle cx="${C}" cy="${C}" r="${rr}" fill="none" stroke="var(--sleep)" stroke-width="${sw}"/>`;
+    for (const w of runs(r.masks[i])) s += `<path d="${arc(rr, w.a, w.b)}" fill="none" stroke="${col}" stroke-width="${sw}"/>`;
+  });
+  // Shared window(s) on top of the rings: a light hatch so the rings show through, and a solid red outline (dashed when only most are up)
+  for (const w of runs(r.best)) {
+    const d = wedge(inner - 6, outer + sw / 2 + 6, w.a, w.b);
+    s += `<path d="${d}" fill="url(#hatch)" opacity="${r.all ? .32 : .2}" pointer-events="none"/>`;
+    s += `<path class="band" d="${d}" fill="none" stroke="var(--acc-text)" stroke-width="3" stroke-linejoin="round"${r.all ? '' : ' stroke-dasharray="8 6"'} pointer-events="none"/>`;
+  }
+  // Faint live "now" reference hand while scrubbing
+  if (scrubbing) {
+    const [nx, ny] = pt(outer + sw / 2 + 20, r.nowMin), [nbx, nby] = pt(Math.max(0, inner - 10), r.nowMin);
+    s += `<line x1="${nbx}" y1="${nby}" x2="${nx}" y2="${ny}" stroke="var(--dim)" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round" pointer-events="none"/>`;
+  }
+  // Centre text
+  const t = headline(r), cr = inner - 14, big = Math.max(18, Math.min(small ? 64 : 52, cr * .36)), sm = small ? 20 : Math.max(10, big * .27);
+  s += `<text x="${C}" y="${C - big * .2}" text-anchor="middle" font-family="Anton, Impact, sans-serif" font-size="${big}" fill="var(${t.hot ? '--acc-text' : '--fg'})">${esc(t.big)}</text>`;
+  // On phones the small line splits at " · " so it stays inside the rings at a readable size
+  const lines = small ? t.small.split(' · ') : [t.small];
+  lines.forEach((l, i) => { s += `<text x="${C}" y="${C + big * .55 + i * sm * 1.3}" text-anchor="middle" font-family="Space Mono, monospace" font-size="${sm}" fill="var(--dim)">${esc(l)}</text>`; });
+  $('dial-art').innerHTML = s;
+
+  // Position persistent draggable / focusable hand
+  const [hx, hy] = pt(outer + sw / 2 + 24, curMin), [bx, by] = pt(Math.max(0, inner - 10), curMin);
+  const col = scrubbing ? 'var(--acc-text)' : 'var(--fg)';
+  const hl = $('h-line'), hh = $('h-hit'), hf = $('h-focus'), hk = $('h-knob'), handle = $('dial-handle');
+  hl.setAttribute('x1', bx); hl.setAttribute('y1', by); hl.setAttribute('x2', hx); hl.setAttribute('y2', hy); hl.setAttribute('stroke', col);
+  hh.setAttribute('cx', hx); hh.setAttribute('cy', hy);
+  hf.setAttribute('cx', hx); hf.setAttribute('cy', hy);
+  hk.setAttribute('cx', hx); hk.setAttribute('cy', hy); hk.setAttribute('fill', col);
+  const awakeNow = r.count[curMin] || 0;
+  handle.setAttribute('aria-valuenow', String(curMin));
+  handle.setAttribute('aria-valuetext', `${fmt(curMin)} your time, ${awakeNow} of ${people.length} awake${scrubbing ? ' (preview)' : ' (now)'}`);
+
+  // Scrub bar readout
+  $('scrub-reset').hidden = !scrubbing;
+  $('scrub-text').innerHTML = scrubbing
+    ? `Previewing <b>${esc(fmt(curMin))}</b> your time · <b>${awakeNow} of ${people.length}</b> awake`
+    : 'Drag the dial or use ← / → to preview any hour.';
+}
+
+function nextWindow(r) {
+  const ws = runs(r.best);
+  for (const w of ws) if (r.nowMin >= w.a && r.nowMin < w.b || r.nowMin + 1440 >= w.a && r.nowMin + 1440 < w.b) return { w, inside: true, left: (w.b - r.nowMin + 1440) % 1440 || 1440 };
+  let bestW = null, wait = Infinity;
+  for (const w of ws) { const d = (w.a - r.nowMin + 1440) % 1440; if (d < wait) { wait = d; bestW = w; } }
+  return bestW ? { w: bestW, inside: false, wait } : null;
+}
+function headline(r) {
+  if (people.length < 2) return { big: 'ADD SOMEONE', small: 'at least two people', hot: false };
+  if (scrubMin !== null) {
+    const awakeNow = r.count[scrubMin] || 0;
+    const who = awakeNow === people.length ? 'everyone awake' : `${awakeNow} of ${people.length} awake`;
+    return { big: fmt(scrubMin), small: `${who} · preview`, hot: awakeNow === r.most && r.most >= 2 };
+  }
+  const nw = nextWindow(r);
+  if (!nw) return { big: 'NO OVERLAP', small: 'nobody is awake together', hot: false };
+  const range = `${fmt(nw.w.a)}–${fmt(nw.w.b)} your time`;
+  const who = r.all ? '' : ` · ${r.most} of ${people.length}`;
+  return nw.inside ? { big: r.all ? 'SHARED NOW' : 'MOST ARE UP', small: `${dur(nw.left)} left${who}`, hot: true }
+                   : { big: `IN ${dur(nw.wait).toUpperCase()}`, small: range + who, hot: false };
+}
+function desc(r) {
+  const ws = runs(r.best).map(w => `${fmt(w.a)} to ${fmt(w.b)}`).join(' and ');
+  const when = scrubMin !== null ? `Previewing ${fmt(scrubMin)}` : `Now ${fmt(r.nowMin)}`;
+  return `24-hour clock for ${people.length} people. ${r.all ? 'Everyone is awake' : `At most ${r.most} of ${people.length} are awake`} from ${ws || 'never'}, in your time. ${when}.`;
+}
+
+/* ---------- Paper dial: a volvelle of two card discs, drawn in millimetres ----------
+   Base disc (140 mm): your 24 hours round the rim, the shared window as a red arc beside it, and one ring per
+   friend printed with that friend's own clock, shaded while they're awake. Top disc (116 mm): opaque, with a
+   one-hour window and a pointer tab. Turn the pointer to an hour on the rim; the window shows every friend's
+   local hour at that moment. Offsets are fixed at print time, so the dial says until when they hold. */
+let view = 'clock';
+const PAPER = '#fbfaf6', INK = '#111', RED = '#c2210b', SLEEP = '#ebe8e1', MUTED = '#8d8a83';
+const BASE_R = 70, TOP_R = 58, TAB = 64.5, RING_OUT = 55, RING_IN = 16.5, WIN = 7.5;   // mm; WIN is half the window, in degrees
+const mpt = (r, deg) => { const a = deg * Math.PI / 180; return [+(r * Math.sin(a)).toFixed(2), +(-r * Math.cos(a)).toFixed(2)]; };
+const mdeg = m => m / 1440 * 360;
+const marc = (r, a, b) => { const [x1, y1] = mpt(r, mdeg(a)), [x2, y2] = mpt(r, mdeg(b - .01)); return `M${x1} ${y1}A${r} ${r} 0 ${b - a > 720 ? 1 : 0} 1 ${x2} ${y2}`; };
+const mwedge = (r0, r1, d0, d1) => { const [x1, y1] = mpt(r1, d0), [x2, y2] = mpt(r1, d1), [x3, y3] = mpt(r0, d1), [x4, y4] = mpt(r0, d0), L = d1 - d0 > 180 ? 1 : 0;
+  return `M${x1} ${y1}A${r1} ${r1} 0 ${L} 1 ${x2} ${y2}L${x3} ${y3}A${r0} ${r0} 0 ${L} 0 ${x4} ${y4}Z`; };
+// Ring colours lightened toward the paper, so the black hour numbers stay readable on them (and print in grey on mono printers)
+const tint = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = c => Math.round(c + (255 - c) * k); return `rgb(${f(n >> 16)} ${f((n >> 8) & 255)} ${f(n & 255)})`; };
+const city = z => (z.split('/').pop() || z).replace(/_/g, ' ');
+const relLabel = m => m === 0 ? 'your time' : `${m > 0 ? '+' : '−'}${Math.floor(Math.abs(m) / 60)}${Math.abs(m) % 60 ? ':' + String(Math.abs(m) % 60).padStart(2, '0') : ''}h`;
+const ringGeom = n => { const w = Math.min(7.5, (RING_OUT - RING_IN) / Math.max(1, n)); return i => ({ rc: RING_OUT - i * w - w / 2, w }); };
+
+function baseDisc(r) {
+  const n = people.length, ring = ringGeom(n);
+  let s = `<circle r="${BASE_R}" fill="${PAPER}" stroke="${INK}" stroke-width=".3"/>`;
+  // Your day round the rim
+  for (let q = 0; q < 96; q++) {
+    const h = q / 4, major = q % 24 === 0, hour = q % 4 === 0;
+    const [x1, y1] = mpt(BASE_R - (major ? 5 : hour ? 3.6 : 1.6), q * 3.75), [x2, y2] = mpt(BASE_R - .2, q * 3.75);
+    s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${INK}" stroke-width="${major ? .5 : hour ? .3 : .18}"/>`;
+    if (hour) { const [lx, ly] = mpt(BASE_R - 7.6, q * 3.75); s += `<text x="${lx}" y="${ly}" text-anchor="middle" dominant-baseline="central" font-family="Space Mono, monospace" font-size="${major ? 3.9 : 3}" font-weight="700" fill="${major ? INK : '#57544f'}">${String(h).padStart(2, '0')}</text>`; }
+  }
+  // The shared window on the rim, outside the top disc, so it shows whichever way the dial is turned
+  for (const w of runs(r.best)) s += `<path d="${marc(TOP_R + 1.5, w.a, w.b)}" fill="none" stroke="${RED}" stroke-width="${r.all ? 2.2 : 1.2}"${r.all ? '' : ' stroke-dasharray="2.4 1.2"'}/>`;
+  // One ring per friend, in that friend's clock
+  people.forEach((p, i) => {
+    const { rc, w } = ring(i), sw = w * .9, col = COLORS[i % COLORS.length], fs = Math.min(2.9, w * .46);
+    s += `<circle r="${rc}" fill="none" stroke="${SLEEP}" stroke-width="${sw}"/>`;
+    for (const run of runs(r.masks[i])) s += `<path d="${marc(rc, run.a, run.b)}" fill="none" stroke="${tint(col, .55)}" stroke-width="${sw}"/>`;
+    for (let h = 0; h < 24; h++) {
+      const m = h * 60 - r.rel[i], up = awakeAt(p, h * 60), [x, y] = mpt(rc, mdeg(m));
+      s += `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-family="Space Mono, monospace" font-size="${fs}" font-weight="${up ? 700 : 400}" fill="${up ? INK : MUTED}">${String(h).padStart(2, '0')}</text>`;
+    }
+  });
+  // The shared window across the rings too, for when the window sits on it
+  for (const w of runs(r.best)) s += `<path d="${mwedge(RING_OUT - ringGeom(n)(n - 1).w * n, RING_OUT, mdeg(w.a), mdeg(w.b))}" fill="${RED}" fill-opacity=".1" stroke="${RED}" stroke-width=".35"${r.all ? '' : ' stroke-dasharray="1.2 .9"'}/>`;
+  s += centreMark();
+  return s;
+}
+const centreMark = () => `<circle r="1.3" fill="none" stroke="${INK}" stroke-width=".25"/><path d="M-3 0h6M0 -3v6" stroke="${INK}" stroke-width=".18"/>`;
+
+// The days the printed offsets hold: the first date any friend's clock moves against yours (daylight saving)
+let validCache = null;
+function validUntil() {
+  const key = new Date().toDateString() + JSON.stringify(people.map(p => p.z));
+  if (validCache?.key !== key) validCache = { key, v: findValidUntil() };
+  return validCache.v;
+}
+function findValidUntil() {
+  const day = 864e5, now = Date.now(), at = t => people.map(p => offset(p.z, new Date(t)) - offset(HERE, new Date(t))).join();
+  const today = at(now);
+  for (let d = 1; d <= 400; d++) {
+    if (at(now + d * day) === today) continue;
+    const t = new Date(now + d * day), who = people.find(p => offset(p.z, new Date(now + (d - 1) * day)) !== offset(p.z, t)) || { n: 'You', z: HERE };
+    return { date: t, who: who.z === HERE ? 'your clocks change' : `${who.n}'s clocks change` };
+  }
+  return null;
+}
+
+function topDisc(r, valid) {
+  const n = people.length, ring = ringGeom(n);
+  const [ax, ay] = mpt(TOP_R, WIN * .8), [bx, by] = mpt(TOP_R, -WIN * .8);
+  const outer = `M${ax} ${ay}A${TOP_R} ${TOP_R} 0 1 1 ${bx} ${by}L0 ${-TAB}Z`;
+  const win = mwedge(RING_IN, RING_OUT + .4, -WIN, WIN);
+  let s = `<path d="${outer} ${win}" fill-rule="evenodd" fill="${PAPER}" stroke="${INK}" stroke-width=".3"/>`;
+  s += `<path d="M0 ${-TOP_R + 1}V${-TAB + 2.2}" stroke="${RED}" stroke-width=".5"/>`;
+  // Who each ring is, beside the window: name on the right, their offset on the left
+  const fs = Math.min(2.5, ring(0).w * .42);
+  people.forEach((p, i) => {
+    const { rc } = ring(i), y = -rc + .1, x = rc * Math.sin(WIN * Math.PI / 180) + 1.4;
+    s += `<circle cx="${x + .8}" cy="${y}" r=".8" fill="${COLORS[i % COLORS.length]}"/>`;
+    s += `<text x="${x + 2.4}" y="${y}" dominant-baseline="central" font-family="Space Mono, monospace" font-size="${fs}" font-weight="700" fill="${INK}">${esc(p.n.slice(0, 14).toUpperCase())}</text>`;
+    s += `<text x="${-x}" y="${y}" text-anchor="end" dominant-baseline="central" font-family="Space Mono, monospace" font-size="${fs * .9}" fill="#57544f">${esc(i && r.rel[i] === 0 ? city(p.z) : relLabel(r.rel[i]))}</text>`;
+  });
+  // Title and how to read it, on the half below the pivot
+  const lines = [
+    'Turn the window to an hour on the rim:',
+    'each ring is a friend’s own clock,',
+    'bold while they’re awake. Red: everyone up.',
+  ];
+  s += `<text y="13" text-anchor="middle" font-family="Anton, Impact, sans-serif" font-size="8" fill="${INK}">SHARED HOUR</text>`;
+  lines.forEach((l, i) => { s += `<text y="${19.5 + i * 3.4}" text-anchor="middle" font-family="Space Mono, monospace" font-size="2.3" fill="${INK}">${esc(l)}</text>`; });
+  const fmtD = d => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(d);
+  const v = valid ? [`Good until ${fmtD(valid.date)},`, `when ${valid.who}.`] : ['Nobody here changes clocks:', 'good all year.'];
+  v.forEach((l, i) => { s += `<text y="${33 + i * 3.2}" text-anchor="middle" font-family="Space Mono, monospace" font-size="2.2" fill="${RED}">${esc(l)}</text>`; });
+  s += `<text y="44" text-anchor="middle" font-family="Space Mono, monospace" font-size="1.9" fill="${MUTED}">${esc(`Printed ${fmtD(new Date())} · ${city(HERE)}`)}</text>`;
+  s += centreMark();
+  return s;
+}
+
+const S = 300 / BASE_R;   // screen: the base disc fills the 640 dial
+function drawPaper(r, curMin, scrubbing) {
+  const valid = validUntil();
+  $('dial-art').innerHTML = `<defs><filter id="lift" x="-15%" y="-15%" width="130%" height="130%"><feDropShadow dx=".5" dy="1.1" stdDeviation=".9" flood-color="#000" flood-opacity=".32"/></filter></defs>
+    <g transform="translate(${C} ${C}) scale(${S})">
+      <g filter="url(#lift)">${baseDisc(r)}</g>
+      <g transform="rotate(${mdeg(curMin)})" filter="url(#lift)">${topDisc(r, valid)}</g>
+    </g>`;
+  // The handle rides on the pointer tab: drag it, or use the arrow keys, to turn the top disc
+  const [hx, hy] = pt(TAB * S, curMin), hl = $('h-line');
+  hl.setAttribute('x1', hx); hl.setAttribute('y1', hy); hl.setAttribute('x2', hx); hl.setAttribute('y2', hy);
+  for (const id of ['h-hit', 'h-focus', 'h-knob']) { $(id).setAttribute('cx', hx); $(id).setAttribute('cy', hy); }
+  $('h-knob').setAttribute('fill', RED);
+  const awakeNow = r.count[curMin] || 0, handle = $('dial-handle');
+  handle.setAttribute('aria-valuenow', String(curMin));
+  const readout = people.map((p, i) => `${p.n} ${fmt(curMin + r.rel[i])}${r.masks[i][curMin] ? '' : ' asleep'}`).join(', ');
+  handle.setAttribute('aria-label', 'Turn the paper dial');
+  handle.setAttribute('aria-valuetext', `${fmt(curMin)} your time: ${readout}`);
+  $('scrub-reset').hidden = !scrubbing;
+  $('scrub-text').innerHTML = `Window at <b>${esc(fmt(curMin))}</b> your time · <b>${awakeNow} of ${people.length}</b> awake · ${valid ? `good until ${esc(new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(valid.date))}` : 'good all year'}`;
+}
+
+function setView(v) {
+  view = v;
+  $('view-clock').setAttribute('aria-pressed', String(v === 'clock'));
+  $('view-paper').setAttribute('aria-pressed', String(v === 'paper'));
+  $('dialbox').classList.toggle('paper', v === 'paper');
+  $('paper-note').hidden = v !== 'paper';
+  if (v === 'clock') { $('h-knob').setAttribute('fill', 'var(--fg)'); $('dial-handle').setAttribute('aria-label', 'Preview time of day'); }
+  draw(compute());
+}
+$('view-clock').onclick = () => setView('clock');
+$('view-paper').onclick = () => setView('paper');
+
+// Print: base disc above, top disc below, on one A4 sheet at true size (186 × 273 mm inside the lab's 12 mm margins)
+function buildSheet() {
+  const r = compute(), valid = validUntil();
+  const steps = ['1 Print at 100%,', '  on card if you can.', '2 Cut out both discs', '  and the window.', '3 Pierce both centres.', '  Join them with a', '  paper fastener, top', '  disc over the base.'];
+  const txt = (lines, x, y, size = 2.6, fill = INK) => lines.map((l, i) => `<text x="${x}" y="${y + i * size * 1.45}" font-family="Space Mono, monospace" font-size="${size}" fill="${fill}" xml:space="preserve">${esc(l)}</text>`).join('');
+  const who = people.flatMap((p, i) => [p.n.slice(0, 18).toUpperCase(), `${city(p.z).slice(0, 13)}${i ? ' ' + relLabel(r.rel[i]) : ''}`, '']);
+  $('print-sheet').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 186 273" width="186mm" height="273mm" role="img" aria-label="Shared Hour paper dial, two discs to cut out">
+    <g transform="translate(93 71)">${baseDisc(r)}</g>
+    <g transform="translate(93 ${142 + 2 + TAB})">${topDisc(r, valid)}</g>
+    ${txt(['BASE'], 0, 4, 3)}${txt(['TOP'], 0, 150, 3)}
+    ${txt(steps, 0, 186, 2.2)}
+    ${txt(who, 152, 186, 2)}
+    <path d="M0 268h50M0 266.5v3M50 266.5v3" stroke="${INK}" stroke-width=".3"/>${txt(['50 mm: check this before cutting'], 0, 272.4, 2)}
+  </svg>`;
+}
+$('print-dial').onclick = () => { buildSheet(); print(); };
+addEventListener('beforeprint', buildSheet);
+
+/* ---------- Dial scrubbing (pointer + keyboard) ---------- */
+function minuteFromEvent(e) {
+  const rect = $('dial').getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  const x = (e.clientX - rect.left) * (640 / rect.width);
+  const y = (e.clientY - rect.top) * (640 / rect.height);
+  let a = Math.atan2(y - C, x - C) + Math.PI / 2;
+  if (a < 0) a += Math.PI * 2;
+  return (Math.round((a / (Math.PI * 2)) * 1440 / 15) * 15) % 1440;
+}
+function setScrub(m) {
+  scrubMin = m === null ? null : ((m % 1440) + 1440) % 1440;
+  const r = lastResult || compute();
+  draw(r);
+  nowLabels(r);
+}
+let dragging = false, touchStart = null;
+const dial = $('dial'), dialHandle = $('dial-handle');
+dialHandle.addEventListener('pointerdown', e => {
+  if (e.button && e.button !== 0) return;
+  e.stopPropagation();
+  dragging = true;
+  $('dialbox').classList.add('scrubbing');
+  try { dialHandle.setPointerCapture(e.pointerId); } catch {}
+  const m = minuteFromEvent(e);
+  if (m !== null) setScrub(m);
+});
+dialHandle.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const m = minuteFromEvent(e);
+  if (m !== null) setScrub(m);
+});
+const endDrag = () => { dragging = false; $('dialbox').classList.remove('scrubbing'); };
+dialHandle.addEventListener('pointerup', endDrag);
+dialHandle.addEventListener('pointercancel', endDrag);
+
+// Mouse drag anywhere on the dial face; touch taps jump to an hour without hijacking page scroll
+dial.addEventListener('pointerdown', e => {
+  if (e.target.closest('#dial-handle')) return;
+  if (e.pointerType === 'mouse' && e.button === 0) {
+    dragging = true;
+    $('dialbox').classList.add('scrubbing');
+    try { dial.setPointerCapture(e.pointerId); } catch {}
+    const m = minuteFromEvent(e);
+    if (m !== null) setScrub(m);
+  } else if (e.pointerType !== 'mouse') {
+    touchStart = { x: e.clientX, y: e.clientY };
+  }
+});
+dial.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const m = minuteFromEvent(e);
+  if (m !== null) setScrub(m);
+});
+dial.addEventListener('pointerup', e => {
+  if (dragging) { endDrag(); return; }
+  if (touchStart) {
+    const moved = Math.hypot(e.clientX - touchStart.x, e.clientY - touchStart.y);
+    touchStart = null;
+    if (moved < 10) {
+      const m = minuteFromEvent(e);
+      if (m !== null) setScrub(m);
+    }
+  }
+});
+dial.addEventListener('pointercancel', () => { endDrag(); touchStart = null; });
+
+dialHandle.addEventListener('keydown', e => {
+  const step = e.shiftKey ? 60 : 15;
+  const base = scrubMin !== null ? scrubMin : (Math.round((lastResult?.nowMin || 0) / 15) * 15) % 1440;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); setScrub(base + step); }
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); setScrub(base - step); }
+  else if (e.key === 'Home') { e.preventDefault(); setScrub(0); }
+  else if (e.key === 'End') { e.preventDefault(); setScrub(1425); }
+  else if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'r' || e.key === 'R') { e.preventDefault(); setScrub(null); }
+});
+$('scrub-reset').onclick = () => setScrub(null);
+
+/* ---------- Meeting times copy & .ics calendar invite ---------- */
+function activeSlot(r) {
+  if (people.length < 2) return null;
+  if (scrubMin !== null) return { a: scrubMin, b: scrubMin + 60, preview: true, inside: false };
+  const nw = nextWindow(r);
+  if (nw) return { a: nw.w.a, b: nw.w.b, preview: false, inside: nw.inside };
+  return null;
+}
+function dayTag(min) {
+  const d = Math.floor(min / 1440);
+  return d > 0 ? ' (+1d)' : d < 0 ? ' (-1d)' : '';
+}
+// The local day the slot falls on: tomorrow when it is already over, or when a previewed minute is before now;
+// yesterday when we are in the after-midnight tail of a window that started last night (01:00 inside 22:00–02:00)
+function slotDate(r, slot) {
+  const base = new Date();
+  base.setHours(0, 0, 0, 0);
+  if (slot.preview ? slot.a < r.nowMin : !slot.inside && slot.b <= r.nowMin) base.setDate(base.getDate() + 1);
+  else if (!slot.preview && slot.inside && r.nowMin < slot.a) base.setDate(base.getDate() - 1);
+  return base;
+}
+// Wall-clock minute `min` of that day (may pass 1440), built from local date and time parts
+const slotTime = (base, min) => new Date(base.getFullYear(), base.getMonth(), base.getDate() + Math.floor(min / 1440), Math.floor(min % 1440 / 60), min % 60);
+// Start and end of the slot. On a DST day a wall-clock time can be skipped (02:30 on spring-forward resolves to 03:30),
+// which could leave the event shorter or empty: then keep the slot's length from the start instead
+function slotRange(base, slot) {
+  const start = slotTime(base, slot.a), len = (slot.b - slot.a) * 60000;
+  let end = slotTime(base, slot.b);
+  if (end - start !== len) end = new Date(start.getTime() + len);
+  return [start, end];
+}
+function formatMeetingTimes(r, slot) {
+  const base = slotDate(r, slot);
+  const dateLabel = new Intl.DateTimeFormat(navigator.language || 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).format(base);
+  const awakeCount = slot.preview ? (r.count[slot.a % 1440] || 0) : r.most;
+  const tag = awakeCount === people.length ? 'everyone awake' : `${awakeCount} of ${people.length} awake`;
+  const lines = [`Shared Hour (${tag}) — ${dateLabel}`];
+  people.forEach((p, i) => {
+    const startLocal = slot.a + r.rel[i], endLocal = slot.b + r.rel[i];
+    const up = r.masks[i][((slot.a % 1440) + 1440) % 1440];
+    lines.push(`- ${p.n} (${p.z.replace(/_/g, ' ')}): ${fmt(startLocal)}–${fmt(endLocal)}${dayTag(startLocal)}${up ? '' : ' [asleep]'}`);
+  });
+  return lines.join('\n');
+}
+function escIcs(s) {
+  return String(s).replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/;/g, '\\;').replace(/,/g, '\\,');
+}
+function utcStamp(d) {
+  return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+}
+// RFC 5545: lines longer than 75 octets fold onto continuation lines that start with a space.
+// Counted in UTF-8 bytes and split between code points (the text has –, — and ·)
+function foldIcs(line) {
+  const enc = new TextEncoder(), out = [];
+  let cur = '', bytes = 0;
+  for (const ch of line) {
+    const n = enc.encode(ch).length;
+    if (bytes + n > 75) { out.push(cur); cur = ' '; bytes = 1; }
+    cur += ch; bytes += n;
+  }
+  out.push(cur);
+  return out.join('\r\n');
+}
+function buildIcs(r, slot) {
+  const base = slotDate(r, slot);
+  const [start, end] = slotRange(base, slot);
+  const descText = formatMeetingTimes(r, slot);
+  const names = people.map(p => p.n).join(', ');
+  const stamp = utcStamp(new Date());
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Creative Lab//Shared Hour//EN',
+    'CALSCALE:GREGORIAN',
+    'BEGIN:VEVENT',
+    `UID:shared-hour-${stamp}@creativelab`,
+    `DTSTAMP:${stamp}`,
+    `DTSTART:${utcStamp(start)}`,
+    `DTEND:${utcStamp(end)}`,
+    `SUMMARY:${escIcs(`Shared Hour (${names})`)}`,
+    `DESCRIPTION:${escIcs(descText)}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].map(foldIcs).join('\r\n') + '\r\n';
+}
+
+/* ---------- People list ---------- */
+const hourOpts = (sel, max) => Array.from({ length: max + 1 }, (_, h) => `<option value="${h}"${h === sel ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
+function renderList(r) {
+  const m = activeMin(r);
+  $('people').replaceChildren(...people.map((p, i) => {
+    const li = document.createElement('li'), localNow = m + r.rel[i], up = r.masks[i][m];
+    li.innerHTML = `<span class="dot" style="background:${COLORS[i % COLORS.length]}"></span>
+      <input aria-label="Name" maxlength="24">
+      <input class="zone" aria-label="Time zone" list="zones" spellcheck="false" autocapitalize="none" autocorrect="off">
+      <span class="hrs"><select aria-label="Wakes up">${hourOpts(p.w, 23)}</select>–<select aria-label="Goes to sleep">${hourOpts(p.s, 24)}</select></span>
+      <span class="now"><b>${fmt(localNow)}</b> ${up ? 'awake' : 'asleep'}</span>
+      <button type="button" class="x">×</button>`;
+    const [name, zone] = li.querySelectorAll('input'), [w, s] = li.querySelectorAll('select');
+    // Per-person labels, so a list of rows doesn't read as "Time zone, Time zone, Time zone". Names come from shared links: never into innerHTML
+    const label = () => {
+      name.setAttribute('aria-label', `Name, person ${i + 1}`); zone.setAttribute('aria-label', `Time zone for ${p.n}`);
+      w.setAttribute('aria-label', `${p.n} wakes up`); s.setAttribute('aria-label', `${p.n} goes to sleep`); li.querySelector('.x').setAttribute('aria-label', `Remove ${p.n}`);
+    };
+    name.value = p.n; zone.value = p.z; label();
+    // Field edits refresh the dial and labels in place, so focus stays where it is
+    name.onchange = () => { p.n = name.value.trim() || 'Someone'; label(); refresh(); };
+    zone.onchange = () => { const z = ZONES.find(x => x.toLowerCase() === zone.value.trim().toLowerCase().replace(/ /g, '_')); if (z) { p.z = z; zone.value = z; refresh(); } else zone.setCustomValidity('Pick a time zone from the list'), zone.reportValidity(); };
+    zone.oninput = () => zone.setCustomValidity('');
+    w.onchange = () => { p.w = +w.value; refresh(); }; s.onchange = () => { p.s = +s.value; refresh(); };
+    li.querySelector('.x').onclick = () => { people.splice(i, 1); update(); };
+    return li;
+  }));
+}
+function summary(r) {
+  const ws = runs(r.best);
+  $('summary').innerHTML = !ws.length ? 'No hour where anyone overlaps.'
+    : `${r.all ? 'Everyone is awake' : `Best you can do: <b>${r.most} of ${people.length}</b> awake`} <b>${ws.map(w => `${fmt(w.a)}–${fmt(w.b)}`).join(', ')}</b> your time (${ws.reduce((s, w) => s + w.b - w.a, 0) / 60} h a day).`;
+}
+
+function nowLabels(r) {
+  const m = activeMin(r);
+  $('people').querySelectorAll('li').forEach((li, i) => { li.querySelector('.now').innerHTML = `<b>${fmt(m + r.rel[i])}</b> ${r.masks[i][m] ? 'awake' : 'asleep'}`; });
+}
+function drawAll() { const r = compute(); draw(r); summary(r); renderList(r); return r; }
+function refresh() { persist(); const r = compute(); draw(r); summary(r); nowLabels(r); return r; }
+function update() { const r = refresh(); renderList(r); }
+
+function announce(btn, label, doneLabel) {
+  btn.textContent = doneLabel;
+  $('sharemsg').textContent = doneLabel;
+  setTimeout(() => { btn.textContent = label; $('sharemsg').textContent = ''; }, 2000);
+}
+$('add').onclick = () => { people.push({ n: 'Someone', z: 'Europe/London', w: 8, s: 23 }); update(); $('people').lastElementChild.querySelector('input').select(); };
+$('copy-times').onclick = async () => {
+  const r = lastResult || compute(), slot = activeSlot(r);
+  if (!slot) { announce($('copy-times'), 'Copy meeting times', 'No shared window'); return; }
+  const txt = formatMeetingTimes(r, slot);
+  try { await navigator.clipboard.writeText(txt); announce($('copy-times'), 'Copy meeting times', 'Times copied'); }
+  catch { announce($('copy-times'), 'Copy meeting times', 'Copy failed'); }
+};
+$('export-ics').onclick = () => {
+  const r = lastResult || compute(), slot = activeSlot(r);
+  if (!slot) { announce($('export-ics'), 'Export .ics', 'No shared window'); return; }
+  const base = slotDate(r, slot);
+  const ymd = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(base.getDate()).padStart(2, '0')}`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([buildIcs(r, slot)], { type: 'text/calendar;charset=utf-8' }));
+  a.download = `shared-hour-${ymd}.ics`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  announce($('export-ics'), 'Export .ics', 'Invite downloaded');
+};
+$('full').hidden = !document.fullscreenEnabled; // iPhone Safari has no element fullscreen
+$('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('dialbox').requestFullscreen?.();
+$('share').onclick = async () => {
+  const url = `${location.origin}${location.pathname}${hashParam()}`;
+  try { await navigator.clipboard.writeText(url); announce($('share'), 'Copy share link', 'Link copied'); }
+  catch { announce($('share'), 'Copy share link', 'Copy failed'); }
+};
+addEventListener('hashchange', () => { load(); scrubMin = null; drawAll(); });
+// Initial load renders without calling persist(), so visiting Shared Hour never pollutes localStorage with unedited defaults
+load(); drawAll();
+narrow.addEventListener('change', () => draw(compute()));
+// Tick on the minute; don't rebuild the list while someone is typing in it
+setInterval(() => { const r = compute(); draw(r); summary(r); nowLabels(r); }, 30000);
+</script>
+</body>
+</html>
