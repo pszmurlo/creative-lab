@@ -74,8 +74,11 @@
     .wrap { padding: 0; max-width: none; display: block; }
     .intro, .controls, .msg { display: none !important; }
     .stage-first > .stagewrap, .stagewrap { position: static; margin: 0 !important; }
-    .paper { border: 0; box-shadow: none; background: #fff !important; opacity: 1 !important; width: auto; margin: 0; }
-    .paper svg { width: var(--pw); height: var(--ph); max-width: 100%; max-height: 100vh; }
+    /* Safari: 100vh is the window, not the page, so the sheet is sized in mm only. A box as tall
+       as the page spills onto a second one, so trim .5mm of empty edge */
+    .paper, #acetate-print { width: var(--pw); max-width: none; height: calc(var(--ph) - .5mm); overflow: hidden; }
+    .paper { border: 0; box-shadow: none; background: #fff !important; opacity: 1 !important; margin: 0; }
+    .paper svg { width: var(--pw); height: var(--ph); max-width: none; max-height: none; }
     #acetate-preview { display: none; } /* the paper plot prints single-day */
     /* Print acetate: only the film sheet */
     body.acetate-print #sheet { display: none !important; }

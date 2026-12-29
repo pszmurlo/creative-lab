@@ -26,7 +26,7 @@ header, .controls, .stage-bar, #placeholder, noscript { display: none; }
 .page:nth-child(8) { grid-area: 2 / 3; }
 #guide.reading-print { display: block; width: auto; height: auto; break-inside: auto; }
 #guide.reading-print::after { display: none; }
-#guide.reading-print .page { display: block; transform: none; break-before: page; border: 0; padding: 8mm; }
+#guide.reading-print .page { display: block; transform: none; break-before: page; border: 0; padding: 8mm 8mm 0; }
 #guide.reading-print .page:first-child { break-before: auto; }
 #guide.reading-print .page h3 { font-size: 24pt; }
 #guide.reading-print .page p { font-size: 11pt; line-height: 1.5; }
