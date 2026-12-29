@@ -6,19 +6,19 @@ const vm = require('node:vm');
 function setup(overflow) {
   const classes = new Set();
   const events = {};
-  const stylesheet = { media: 'print' };
+  const media = { mediaText: 'print' };
   const guide = {
     hidden: false,
     classList: { add: value => classes.add(value), remove: value => classes.delete(value) },
     children: [{
       get scrollHeight() {
-        assert.equal(stylesheet.media, 'all', 'measure using physical print styles, not screen styles');
+        assert.equal(media.mediaText, 'all', 'measure using physical print styles, not screen styles');
         return overflow.value ? 600 : 300;
       },
       clientHeight: 340,
     }],
   };
-  const elements = new Map([['guide', guide], ['print-style', stylesheet]]);
+  const elements = new Map([['guide', guide], ['print-style', { sheet: { media } }]]);
   const document = {
     getElementById(id) {
       if (!elements.has(id)) elements.set(id, { addEventListener() {} });
@@ -29,14 +29,14 @@ function setup(overflow) {
     document,
     window: { addEventListener: (type, callback) => { events[type] = callback; } },
   });
-  return { events, classes, stylesheet };
+  return { events, classes, media };
 }
 
 test('long credits select reading pages before pagination and restore the stylesheet', () => {
-  const { events, classes, stylesheet } = setup({ value: true });
+  const { events, classes, media } = setup({ value: true });
   events.beforeprint();
   assert.equal(classes.has('reading-print'), true);
-  assert.equal(stylesheet.media, 'print');
+  assert.equal(media.mediaText, 'print');
   events.afterprint();
   assert.equal(classes.has('reading-print'), false);
 });
