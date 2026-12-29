@@ -62,8 +62,10 @@
     body { background: #fff; }
     .wrap { display: none !important; }
     #kitprint { display: block; }
-    #kitprint svg { display: block; break-after: page; }
-    #kitprint svg:last-child { break-after: auto; }
+    /* .5mm short of the page: Safari spills a sheet as tall as the paper onto a blank second page */
+    #kitprint > div { width: 210mm; height: 296.5mm; overflow: hidden; break-after: page; }
+    #kitprint > div:last-child { break-after: auto; }
+    #kitprint svg { display: block; }
   }
 </style>
 <style id="pagesize">@page { size: 210mm 297mm; margin: 0; }</style>
@@ -684,7 +686,7 @@ function renderKit(sheets) {
 // Rebuild after the place, height or card changes settle; tracing a tall block takes a moment
 const kitSoon = () => { clearTimeout(KIT.timer); KIT.timer = setTimeout(buildKit, 250); };
 $('thick').onchange = kitSoon;
-const preparePrint = () => { $('kitprint').innerHTML = KIT.sheets.map(s => s.svg).join(''); };
+const preparePrint = () => { $('kitprint').innerHTML = KIT.sheets.map(s => `<div>${s.svg}</div>`).join(''); };
 addEventListener('beforeprint', preparePrint);
 addEventListener('afterprint', () => $('kitprint').replaceChildren());
 $('kprint').onclick = () => { preparePrint(); print(); };

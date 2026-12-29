@@ -198,15 +198,17 @@
     const guide = $('guide');
     guide.classList.remove('reading-print');
     if (guide.hidden) return;
-    const stylesheet = $('print-style');
-    // Measure the physical panels before the browser chooses its page count.
-    stylesheet.media = 'all';
+    // Measure the physical panels before the browser chooses its page count. Switch the sheet's own
+    // media list: changing the link's media attribute here makes Safari count pages from the screen layout.
+    const media = $('print-style').sheet?.media;
+    if (!media) return;
+    media.mediaText = 'all';
     try {
       if ([...guide.children].some(sheet => sheet.scrollHeight > sheet.clientHeight + 1)) {
         guide.classList.add('reading-print');
       }
     } finally {
-      stylesheet.media = 'print';
+      media.mediaText = 'print';
     }
   }
   window.addEventListener('beforeprint', preparePrint);

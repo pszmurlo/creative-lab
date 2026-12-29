@@ -111,8 +111,10 @@
     html, body { background: #fff !important; color: #111 !important; color-scheme: light !important; margin: 0; }
     #dash, #tap, dialog { display: none !important; }
     .sheetprint { display: block !important; }
-    .sheetprint svg { display: block; width: 210mm; height: 297mm; break-after: page; }
-    .sheetprint svg:last-child { break-after: auto; }
+    /* .5mm short of the page: Safari spills a sheet as tall as the paper onto a blank second page */
+    .sheetprint > div { width: 210mm; height: 296.5mm; overflow: hidden; break-after: page; }
+    .sheetprint > div:last-child { break-after: auto; }
+    .sheetprint svg { display: block; width: 210mm; height: 297mm; }
   }
 </style>
 </head>
@@ -646,7 +648,9 @@ function renderSheet() {
   const count = sheetPrefs.copies === 'fill' ? Math.ceil(n / L.per) * L.per : n;
   preview[0].setAttribute('aria-label', `A4 sticker sheet preview: ${Math.min(count, L.per)} ${sheetPrefs.shape === 'round' ? 'round stickers' : 'cards'}, each with its QR code and name`);
   $('sheet').replaceChildren(preview[0]);
-  $('sheetprint').replaceChildren(...sheetPages('pr'));
+  $('sheetprint').replaceChildren(...sheetPages('pr').map(svg => {
+    const page = document.createElement('div'); page.append(svg); return page;
+  }));
   const pages = Math.ceil(count / L.per);
   $('sheetnote').textContent = (sheetPrefs.shape === 'round'
     ? '40 mm rounds on sticker paper, 24 to a sheet. Stick a 25 or 30 mm NFC tag first and the printed round on top: one tap or one scan logs it.'

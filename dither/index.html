@@ -63,7 +63,8 @@
     .wrap { display: none; }
     #printout { display: block; width: var(--print-w); image-rendering: pixelated; }
     body.mask-print #printout { display: none; }
-    body.mask-print #maskout { display: grid; grid-template-columns: repeat(2, max-content); gap: 12mm 16mm; }
+    /* As wide as A4 inside its margins: Safari prints anything narrower 7% too large (webkit.org/b/164201) */
+    body.mask-print #maskout { display: grid; grid-template-columns: repeat(2, max-content); gap: 12mm 16mm; width: 186mm; }
     #maskout svg { display: block; }
   }
 </style>
