@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9e6df">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151514">
+<title>Bent Light</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../lab.css">
+<style>
+  /* Layout: title and controls on the left, the table in the sun on the right. Narrow screens put the table under the title.
+     Printing shows only the two sheets: the target and the card. */
+  *, *::before, *::after { box-sizing: border-box; }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 32px max(16px, 3vw) 64px; }
+  .stage-first { --side: 340px; grid-template-rows: auto auto 1fr; grid-template-areas: "intro stage" "controls stage" "controls howto"; }
+  .stage-first > .howto { grid-area: howto; min-width: 0; }
+  @media (max-width: 860px) { .stage-first { grid-template-rows: none; grid-template-areas: "intro" "stage" "controls" "howto"; } }
+  h1 { font: 400 var(--h1-tool)/.85 var(--display); text-transform: uppercase; margin: 14px 0 12px; }
+  h1 span { color: var(--acc); }
+  .lede { color: var(--dim); margin: 0 0 22px; }
+  fieldset { display: grid; gap: 8px; margin: 0 0 20px; border: 0; padding: 0; min-width: 0; }
+  legend { padding: 0; margin-bottom: 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+  .seg button { padding: 7px 10px; font-size: 11px; min-block-size: 36px; }
+  @media (pointer: coarse) { .seg button { min-block-size: 44px; } }
+  .field-label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .field-label output { font-weight: 400; color: var(--dim); letter-spacing: .04em; text-transform: none; }
+  input[type=range] { width: 100%; accent-color: var(--acc); margin: 2px 0 0; }
+  input[type=number] { width: 11ch; }
+  .note { margin: 0; }
+  .picks { display: flex; gap: 8px; }
+  .pick { padding: 0; border: 3px solid transparent; background: none; line-height: 0; }
+  .pick img { width: 72px; height: 72px; object-fit: cover; display: block; }
+  @media (hover: hover) and (pointer: fine) { .pick:hover { background: none; border-color: var(--dim); } }
+  .stagewrap { min-width: 0; }
+  .viewbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 10px; }
+  .stage { background: #14100e; line-height: 0; }
+  #view { display: block; width: 100%; aspect-ratio: 1.12; max-height: calc(100svh - 230px); touch-action: pan-y; cursor: grab; }
+  #view:active { cursor: grabbing; }
+  @media (max-width: 860px) { #view { aspect-ratio: .95; max-height: none; } }
+  #view:focus-visible { outline: none; }
+  .stage:has(#view:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .stage.over { outline: 3px dashed var(--acc); outline-offset: 3px; }
+  #flat { display: block; width: 100%; aspect-ratio: 1; image-rendering: auto; }
+  .busy { position: absolute; inset: auto 0 0; height: 6px; width: 100%; appearance: none; border: 0; background: transparent; accent-color: var(--acc); }
+  .busy::-webkit-progress-bar { background: transparent; }
+  .busy::-webkit-progress-value { background: var(--acc); }
+  .busy::-moz-progress-bar { background: var(--acc); }
+  .height { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; align-items: center; margin: 14px 0 0; }
+  .height .field-label { grid-column: 1 / -1; }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px 18px; margin: 18px 0 0; padding: 14px 0 0; border-top: 3px solid var(--line); }
+  .facts div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+  .facts dt { color: var(--dim); font-size: var(--fs-xs); }
+  .facts dd { margin: 0; font: 400 28px/1.1 var(--display); }
+  .facts small { font: 400 var(--fs-xs) var(--mono); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  h2 { font: 700 var(--fs-xs) var(--mono); letter-spacing: .1em; text-transform: uppercase; margin: 26px 0 8px; }
+  .steps { color: var(--dim); font-size: var(--fs-sm); padding-left: 20px; margin: 0; max-width: 72ch; }
+  .steps li + li { margin-top: 6px; }
+  .steps b { color: var(--fg); }
+  video { display: block; width: 100%; background: #000; }
+  #sheets { display: none; }
+  @media print {
+    @page { size: A4 portrait; margin: 0; }
+    body > :not(#sheets) { display: none !important; }
+    #sheets { display: block; }
+    #sheets svg { display: block; width: 210mm; height: 296.5mm; break-after: page; }
+    #sheets svg:last-child { break-after: auto; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="stage-first">
+    <div class="intro">
+      <a class="back" href="../">← Creative Lab</a>
+      <h1>Bent<br>light<span>.</span></h1>
+      <p class="lede">A clear piece of glass with no picture in it. Hold it in the sun and its slopes push the light aside until your photo
+      appears in its shadow. The page works out the shape and gives you the file to 3D print.</p>
+    </div>
+
+    <div class="stagewrap">
+      <div class="viewbar">
+        <div class="seg" id="views" role="group" aria-label="View">
+          <button type="button" data-v="table" aria-pressed="true">On the table</button>
+          <button type="button" data-v="above" aria-pressed="false">The picture</button>
+          <button type="button" data-v="glass" aria-pressed="false">The glass</button>
+        </div>
+      </div>
+      <div class="frame stage" id="stage">
+        <canvas id="view" tabindex="0" role="img" aria-label="Working out the glass"></canvas>
+        <canvas id="flat" hidden role="img" aria-label="The picture the glass casts"></canvas>
+        <progress id="busy" class="busy" max="1" value="0" aria-label="Working out the glass"></progress>
+      </div>
+      <div class="height" id="heightBox">
+        <label class="field-label lbl" for="height">Lift the glass <output id="heightVal" for="height"></output></label>
+        <input id="height" type="range" min="10" max="280" value="10">
+        <button id="focus" type="button">Focus</button>
+      </div>
+      <dl class="facts">
+        <div><dt>thickest point of the glass</dt><dd id="fDeep">–</dd></div>
+        <div><dt>clear resin</dt><dd id="fVol">–</dd></div>
+        <div><dt>finest detail the sun allows</dt><dd id="fSun">–</dd></div>
+        <div><dt>match to your photo, from a million rays traced through the print file</dt><dd id="fLike">–</dd></div>
+      </dl>
+    </div>
+
+    <div class="controls">
+      <fieldset>
+        <legend class="lbl">Picture</legend>
+        <div class="picks" role="group" aria-label="Samples">
+          <button class="pick" type="button" id="s1" aria-pressed="true"><img src="magdalen.webp" width="72" height="72" alt="The Penitent Magdalen by candlelight"></button>
+          <button class="pick" type="button" id="s2" aria-pressed="false"><img src="laugh.webp" width="72" height="72" alt="A man laughing, chin in someone’s hand"></button>
+        </div>
+        <div class="row">
+          <button id="open" type="button">Open photo…</button>
+          <button id="cam" type="button">Use camera</button>
+          <input id="file" type="file" accept="image/*" hidden>
+        </div>
+        <div id="camBox" class="frame" hidden><video id="video" playsinline muted aria-label="Camera preview"></video></div>
+        <div class="row" id="camBtns" hidden>
+          <button id="shot" class="primary" type="button">Capture</button>
+          <button id="camStop" type="button">Stop camera</button>
+        </div>
+        <p id="status" class="status" role="status">Your photo stays on this device.</p>
+        <label class="field-label lbl" for="dark">Shadows keep <output id="darkVal" for="dark"></output></label>
+        <input id="dark" type="range" min="2" max="40" value="6">
+        <p class="note">The light a black area still gets. Less makes a bolder picture and a deeper glass.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend class="lbl">Glass</legend>
+        <div class="seg" id="size" role="group" aria-label="Glass width">
+          <button type="button" data-v="60" aria-pressed="false">60 mm</button>
+          <button type="button" data-v="80" aria-pressed="true">80 mm</button>
+          <button type="button" data-v="100" aria-pressed="false">100 mm</button>
+        </div>
+        <label class="field-label lbl" for="throw">In focus at <output id="throwVal" for="throw"></output></label>
+        <input id="throw" type="range" min="80" max="250" step="5" value="140">
+        <p class="note">Closer is sharper, because the sun is a disc and blurs with distance. It also needs a deeper glass.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend class="lbl">Material</legend>
+        <div class="row">
+          <div class="seg" id="mat" role="group" aria-label="Material">
+            <button type="button" data-v="1.54" aria-pressed="true">Clear resin</button>
+            <button type="button" data-v="1.49" aria-pressed="false">Acrylic</button>
+          </div>
+        </div>
+        <label class="lbl" for="index">Refractive index</label>
+        <input id="index" type="number" min="1.3" max="1.8" step="0.01" value="1.54" inputmode="decimal">
+      </fieldset>
+    </div>
+
+    <div class="howto">
+      <div class="actions">
+        <button id="stl" class="primary" type="button" disabled>Download STL</button>
+        <button id="print" type="button" disabled>Print target and card</button>
+      </div>
+      <h2>Make it</h2>
+      <ol class="steps">
+        <li><b>Print the glass</b> in clear resin on an SLA printer, tilted about 30°, with supports only at the edges. A filament printer won’t do: its layers scatter the light.</li>
+        <li><b>Clear it.</b> Dip it in the same resin, let it drain to the thinnest coat that hides the layer lines, and cure it.</li>
+        <li><b>Cut the card</b> from the second sheet, in something dark. Push the glass up into the window until its flat face is level with the card, and tape the edges.</li>
+        <li><b>Go out in the sun.</b> Hold the card, flat face up, <span class="mm"></span> mm from the target. Tilt both until the card’s shadow fills the dashed square. Put it away afterwards: like any lens, it can scorch things if left in the sun.</li>
+        <li><b>No sun?</b> A phone torch 2 m away works too, in a dark room. Lift the glass to <span id="torch"></span> mm; the picture comes out a little larger.</li>
+      </ol>
+      <p class="credit">Light transport: the Monge–Ampère equation, solved after Benamou, Froese &amp; Oberman (2010). Resin index and finishing from
+      <a href="https://formlabs.com/blog/creating-camera-lenses-with-stereolithography/">Formlabs’ printed camera lenses</a>.
+      Georges de La Tour, <i>The Penitent Magdalen</i>, about 1640, The Met, public domain. The portrait is AI-generated.</p>
+    </div>
+  </div>
+</main>
+<div id="sheets" aria-hidden="true"></div>
+<script type="module" src="page.mjs"></script>
+</body>
+</html>
