@@ -17,7 +17,20 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
 const svg = (box, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}" style="display:block;width:100%;height:100%">${body}</svg>`;
 // Each recipe opens a piece and returns prints: name → { w, h } in pixels (about 2 per mm) and html to draw at that size,
 // or src, an image of that size. in: names for smaller rectangles inside a print, [x, y, w, h] in its own pixels
+// data: goes into table/scene.json under the piece's own key
+const DATA = {};
 const RECIPES = {
+  // The cat, folded at 13 cm: its drawing as one print, its body as corners and faces, the band's colours at its corners
+  'paper-creature': async page => {
+    const { src, body } = await page.evaluate(async () => {
+      const { draw, SAMPLES } = await import('/paper-creature/drawing.mjs'), { trace, build } = await import('/paper-creature/shape.mjs');
+      const page = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); draw(g, SAMPLES.cat.marks, w / 1000); return [c, g]; };
+      const [big] = page(1000, 800), [small, g] = page(420, 336); void small; const b = build(trace(g.getImageData(0, 0, 420, 336)), { size: 130, detail: 'medium' }), r = v => Math.round(v * 100) / 100;
+      const [art, a] = page(340, 272); a.drawImage(big, 0, 0, 340, 272); const at = ([u, v]) => [...a.getImageData(Math.round(u / 420 * 340), Math.round(v / 336 * 272), 1, 1).data].slice(0, 3);
+      return { src: art.toDataURL(), body: { size: [b.width, b.depth, b.height].map(r), v: b.V.map(p => p.map(r)), uv: b.uv.map(([u, v]) => [u / 420, v / 336].map(x => Math.round(x * 1000) / 1000)), f: b.F.filter(f => f.part !== 'band').map(f => f.v), band: b.F.filter(f => f.part === 'band').map(f => f.v), dye: b.inset.map(at) } };
+    });
+    DATA.creature = body; return { creature: { w: 340, h: 272, src } };
+  },
   // Both wheels, unturned. The mask comes twice, because its hours move with daylight saving
   'night-sky': async page => {
     const art = await page.evaluate(() => {
@@ -106,5 +119,5 @@ const webp = await page.evaluate(async src => {
 }, png);
 await browser.close();
 writeFileSync(join(ROOT, 'table', PAGE), Buffer.from(webp, 'base64'));
-writeFileSync(join(ROOT, 'table/scene.json'), JSON.stringify(scene));
+writeFileSync(join(ROOT, 'table/scene.json'), JSON.stringify(Object.assign(scene, DATA)));
 console.log(`table/${PAGE}: ${order.length} prints, ${W} × ${H}, ${Math.round(webp.length * 0.75 / 1024)} KB`);
