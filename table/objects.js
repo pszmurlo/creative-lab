@@ -394,6 +394,16 @@ export const PIECES = {
       M.part(s => (open(s) ? stand : new Array(16).fill(0))); spots(letter.back.slice(0, letter.count), GAP + 0.4, 1.25, [10, 7.4, 3.9]);
     },
   },
+  'paper-creature': {
+    size: [135, 110, 100],
+    build(M, scene) {
+      // The cat from its own felt-tip drawing, folded and glued, a little turned towards you
+      const { v, uv, f, band, dye } = scene.creature, R = band.length, at = M.uv('creature'), a = 0.42, [c, s] = [Math.cos(a), Math.sin(a)], put = ([x, y, z]) => [x * c + z * s, x * s - z * c, y], white = [1, 1, 1];
+      M.part();
+      for (const t of f) { const p = t.map(k => put(v[k])), n = norm(cross(sub(p[1], p[0]), sub(p[2], p[0]))); M.tri(...t.map((k, i) => M.vert(p[i], n, at(...uv[k]), white, MAT.sheet))); }
+      band.forEach((q, i) => { const p = q.map(k => put(v[k])), n = norm(cross(sub(p[1], p[0]), sub(p[2], p[0]))), [A, B] = [dye[i], dye[(i + 1) % R]].map(d => d.map(x => lin(x / 255))), k = p.map((o, j) => M.vert(o, n, [0, 0], j === 0 || j === 1 ? A : B, MAT.solid)); M.tri(k[0], k[1], k[2]); M.tri(k[0], k[2], k[3]); });
+    },
+  },
   'bent-light': {
     size: [120, 120, 131], clock: true,
     build(M) {
@@ -500,7 +510,7 @@ export const LAYOUTS = {
       'moodboard': [864, 20], 'acoustic-postcard': [864, 250], 'sunprint': [864, 372], 'morning-slip': [978, 390], 'light-brush': [864, 546],
       'city-score': [1070, 20], 'zine': [1078, 337], 'bent-light': [1062, 528], 'flipbook': [1158, 462],
       'ascii-mirror': [1334, 20], 'overhead-receipt': [1410, 20], 'dither': [1498, 20], 'shared-hour': [1310, 300], 'paintings': [1310, 480], 'pocket-wilderness': [1340, 584],
-      'double-shadow': [1478, 308], 'phonograph-card': [1686, 196], 'night-sky': [1682, 322], 'solar-canticle': [1690, 512], 'paper-sundial': [1638, 40], 'paper-automaton': [1760, 640], 'sun-letter': [1600, 775],
+      'double-shadow': [1478, 308], 'phonograph-card': [1686, 196], 'night-sky': [1682, 322], 'solar-canticle': [1690, 512], 'paper-sundial': [1638, 40], 'paper-automaton': [1760, 640], 'sun-letter': [1600, 775], 'paper-creature': [1618, 640],
     },
   },
   tall: {
@@ -514,7 +524,7 @@ export const LAYOUTS = {
       'life-almanac': [20, 920], 'poster-machine': [330, 920], 'tap': [566, 886], 'pocket-wilderness': [526, 1056],
       'brick-block': [20, 1180], 'diorama': [230, 1180], 'scanimation': [410, 1180],
       'morphogenesis': [20, 1392], 'acoustic-postcard': [248, 1366], 'zine': [246, 1486], 'double-shadow': [452, 1368],
-      'punch-card': [18, 1560], 'impossible-group-photo': [18, 1634], 'light-brush': [250, 1616], 'paintings': [462, 1863], 'paper-automaton': [366, 1863], 'sun-letter': [392, 1676],
+      'punch-card': [18, 1560], 'impossible-group-photo': [18, 1634], 'light-brush': [250, 1616], 'paintings': [462, 1863], 'paper-automaton': [366, 1863], 'sun-letter': [392, 1676], 'paper-creature': [70, 1722],
     },
   },
 };

@@ -26,6 +26,8 @@ const W = 256, H = 160;
 // Each recipe: hash or query for the URL, optional setup(page), the artwork selector,
 // focus ('center', 'top' or 'left') for the 8:5 crop, and hide: overlays to leave out of the shot.
 const RECIPES = {
+  // It rises from its page on arrival; wait until it stands and the light has settled
+  'paper-creature': { el: '#view', wait: 9000 },
   // The phone's framing, closer to the letter. It opens once on arrival, so wait for that to finish
   'sun-letter': { setup: p => p.setViewportSize({ width: 700, height: 900 }), el: '#view', wait: 9000 },
   'phonograph-card': { setup: p => p.click('[data-id=slide]'), el: '#card' },
